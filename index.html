@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kibotos</title>
+<meta name="description" content="kibotos: a self-hosted git forge that does not hate you. Rust, Svelte, real git on disk.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M10 4v24M10 20c0-6 12-6 12-12' fill='none' stroke='%231d3a5c' stroke-width='3'/%3E%3Ccircle cx='22' cy='8' r='4' fill='%23c4841d'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ground: #e9edf0;
+    --ink: #1d3a5c;
+    --text: #22303d;
+    --muted: #5b6b7a;
+    --rail: #b9c4ce;
+    --ochre: #c4841d;
+    --teal: #2e7d77;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #15202b;
+      --ink: #dbe6f0;
+      --text: #c9d4de;
+      --muted: #8a9aa9;
+      --rail: #34465a;
+      --ochre: #e0a446;
+      --teal: #5fb3ac;
+      color-scheme: dark;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--text);
+    font: 400 1.125rem/1.65 "Source Serif 4", Georgia, serif;
+    padding-inline: 1.25rem;
+  }
+  main {
+    max-width: 40rem;
+    margin: 0 auto;
+    padding-block: clamp(3rem, 10vh, 7rem) 4rem;
+  }
+  a { color: var(--ink); text-underline-offset: 0.2em; }
+  a:focus-visible { outline: 3px solid var(--ochre); outline-offset: 3px; border-radius: 2px; }
+
+  h1 {
+    font: 800 clamp(5rem, 22vw, 10rem)/0.85 "Bricolage Grotesque", system-ui, sans-serif;
+    letter-spacing: -0.05em;
+    color: var(--ink);
+    margin: 0 0 1.5rem;
+  }
+  h2 {
+    font: 500 1.5rem/1.2 "Bricolage Grotesque", system-ui, sans-serif;
+    color: var(--ink);
+    margin: 3.5rem 0 1rem;
+  }
+  p { margin: 0 0 1rem; }
+  .lede { font-size: 1.375rem; line-height: 1.5; color: var(--ink); }
+
+  .log { list-style: none; margin: 0; padding: 0; position: relative; }
+  .log::before {
+    content: "";
+    position: absolute;
+    left: 0.5rem;
+    top: 0.75rem;
+    bottom: 0.75rem;
+    width: 2px;
+    background: var(--rail);
+    transform-origin: top;
+    animation: draw 1.4s cubic-bezier(.6, 0, .2, 1) both;
+  }
+  .log li { position: relative; padding: 0 0 1.1rem 2.25rem; }
+  .log li:last-child { padding-bottom: 0; }
+  .log li::before {
+    content: "";
+    position: absolute;
+    left: 0.1875rem;
+    top: 0.45rem;
+    width: 0.875rem;
+    height: 0.875rem;
+    border-radius: 50%;
+    border: 2px solid var(--rail);
+    background: var(--ground);
+  }
+  .log li.head::before { border-color: var(--ochre); background: var(--ochre); }
+  .log b { font-weight: 600; color: var(--ink); }
+  .log span { color: var(--muted); }
+
+  footer {
+    margin-top: 4rem;
+    padding-top: 1.5rem;
+    border-top: 2px solid var(--rail);
+    color: var(--muted);
+    font-size: 1rem;
+  }
+
+  @keyframes draw { from { transform: scaleY(0); } }
+  @media (prefers-reduced-motion: reduce) { .log::before { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>kibotos</h1>
+  <p class="lede">A self-hosted git forge that does not hate you. One Rust binary, one database, real git on disk.</p>
+  <p>Repositories, code review, issues and CI, without the marketplace, the chatbot and the seventeen dashboards. Git already did the hard part. A forge should stay out of its way.</p>
+  <p>The name is Greek: <i lang="el">κιβωτός</i>, a chest. You put things in it you don’t want to lose. Your code, for instance.</p>
+  <p>Nothing runs yet. There is a plan, and you can read it.</p>
+
+  <h2>The plan, oldest first</h2>
+  <ol class="log">
+    <li class="head"><b>Foundation.</b> <span>Workspace, auth, repo create, the layout shell. Working on it.</span></li>
+    <li><b>Git hosting.</b> <span>Clone and push over HTTP, file tree, blob view.</span></li>
+    <li><b>History.</b> <span>Log, diffs, branches, README on the front page.</span></li>
+    <li><b>Collaboration.</b> <span>Issues, then pull requests that actually merge.</span></li>
+    <li><b>CI.</b> <span>A <code>.ci.yml</code>, jobs in containers, logs streamed live.</span></li>
+    <li><b>Platform.</b> <span>Orgs, teams, tokens, webhooks, SSH.</span></li>
+    <li><b>Delivery.</b> <span>Docker image, backups, docs, a demo you can poke.</span></li>
+  </ol>
+
+  <h2>Want to help?</h2>
+  <p>Send small patches with a commit message that says why. Read the <a href="https://github.com/adarshba/kibotos/blob/main/plans/product-spec.md">product spec</a> first, then <a href="https://github.com/adarshba/kibotos">open an issue</a> and argue for your idea.</p>
+
+  <footer>kibotos is open source and lives on <a href="https://github.com/adarshba/kibotos">GitHub</a>.</footer>
+</main>
+</body>
+</html>
