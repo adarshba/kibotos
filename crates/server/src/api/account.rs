@@ -19,6 +19,7 @@ use crate::error::{AppError, ErrorBody};
 pub struct Meta {
     version: &'static str,
     signup: Signup,
+    ssh_port: u16,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -81,12 +82,13 @@ pub async fn create_user(
     get,
     path = "/meta",
     tag = "meta",
-    responses((status = 200, description = "Server version and signup policy", body = Meta))
+    responses((status = 200, description = "Server version, signup policy and the port git listens on over SSH", body = Meta))
 )]
 pub async fn meta(State(state): State<AppState>) -> Json<Meta> {
     Json(Meta {
         version: env!("CARGO_PKG_VERSION"),
         signup: state.signup,
+        ssh_port: state.ssh_port,
     })
 }
 
@@ -316,7 +318,7 @@ mod tests {
         assert_eq!(reply.status, StatusCode::OK);
         assert_eq!(
             reply.json,
-            json!({ "version": env!("CARGO_PKG_VERSION"), "signup": "open" })
+            json!({ "version": env!("CARGO_PKG_VERSION"), "signup": "open", "ssh_port": 2222 })
         );
         let closed = TestApp::with_signup(db, Signup::Closed).await;
         assert_eq!(closed.get("/meta").send().await.json["signup"], "closed");

@@ -1,0 +1,605 @@
+use std::io::{BufRead, BufReader, Write};
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use kibotos_core::{Scope, Visibility};
+use kibotos_db::repos::{self, NewRepo};
+use kibotos_db::ssh_keys::{self, NewKey};
+use kibotos_db::tokens::{self, NewToken};
+use kibotos_db::users::{self, NewUser, User};
+use kibotos_git::Store;
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use tempfile::TempDir;
+
+const BIN: &str = env!("CARGO_BIN_EXE_kibotos");
+
+struct Server {
+    child: Child,
+    http: SocketAddr,
+    ssh: SocketAddr,
+    data: TempDir,
+    home: TempDir,
+    db: PgPool,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn database_url(db: &PgPool) -> String {
+    let base = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+    let name = db.connect_options().get_database().unwrap().to_owned();
+    let (server, _) = base.rsplit_once('/').unwrap();
+    format!("{server}/{name}")
+}
+
+async fn start(db: PgPool) -> Server {
+    kibotos_db::migrate(&db).await.unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let mut child = Command::new(BIN)
+        .arg("serve")
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .env("NO_COLOR", "1")
+        .env("RUST_LOG", "info")
+        .env("KIBOTOS_DATABASE_URL", database_url(&db))
+        .env("KIBOTOS_BIND", "127.0.0.1:0")
+        .env("KIBOTOS_SSH_BIND", "127.0.0.1:0")
+        .env("KIBOTOS_DATA_DIR", data.path())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let (found, addresses) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            eprintln!("server: {line}");
+            for (marker, kind) in [
+                (" ssh listening addr=", "ssh"),
+                (" listening addr=", "http"),
+            ] {
+                if let Some((_, addr)) = line.split_once(marker) {
+                    let _ = found.send((kind, addr.trim().parse::<SocketAddr>().unwrap()));
+                    break;
+                }
+            }
+        }
+    });
+    let (mut http, mut ssh) = (None, None);
+    while http.is_none() || ssh.is_none() {
+        match addresses
+            .recv_timeout(Duration::from_secs(30))
+            .expect("server did not start")
+        {
+            ("http", addr) => http = Some(addr),
+            (_, addr) => ssh = Some(addr),
+        }
+    }
+    Server {
+        child,
+        http: http.unwrap(),
+        ssh: ssh.unwrap(),
+        data,
+        home: tempfile::tempdir().unwrap(),
+        db,
+    }
+}
+
+impl Server {
+    async fn user(&self, name: &str) -> User {
+        users::create(
+            &self.db,
+            NewUser {
+                username: name,
+                email: &format!("{name}@example.com"),
+                display_name: "",
+                password_hash: "unused",
+                is_admin: false,
+            },
+        )
+        .await
+        .unwrap()
+    }
+
+    async fn token(&self, user: &User, scope: Scope) -> String {
+        let secret = format!(
+            "kbt_{}_{}_{}",
+            user.username,
+            scope.as_str(),
+            "x".repeat(40)
+        );
+        tokens::create(
+            &self.db,
+            NewToken {
+                user_id: user.id,
+                name: scope.as_str(),
+                token_hash: &Sha256::digest(secret.as_bytes()),
+                scopes: &[scope],
+                expires_at: None,
+            },
+        )
+        .await
+        .unwrap();
+        secret
+    }
+
+    async fn repo(&self, owner: &User, name: &str) -> repos::Repo {
+        let mut conn = self.db.acquire().await.unwrap();
+        let repo = repos::insert(
+            &mut conn,
+            NewRepo {
+                owner_id: owner.id,
+                name,
+                description: "",
+                visibility: Visibility::Private,
+            },
+        )
+        .await
+        .unwrap();
+        Store::open(self.data.path())
+            .await
+            .unwrap()
+            .init_bare(&repo.owner, &repo.name, repo.id)
+            .await
+            .unwrap();
+        repo
+    }
+
+    async fn reload(&self, repo: &repos::Repo) -> repos::Repo {
+        repos::find(&self.db, &repo.owner, &repo.name, None)
+            .await
+            .unwrap()
+            .unwrap()
+            .repo
+    }
+
+    fn bare(&self, repo: &repos::Repo) -> PathBuf {
+        self.data
+            .path()
+            .join(format!("repos/{}/{}.git", repo.owner, repo.name))
+    }
+
+    fn http_url(&self, login: Option<(&str, &str)>, path: &str) -> String {
+        let login = login.map_or(String::new(), |(user, password)| {
+            format!("{user}:{password}@")
+        });
+        format!("http://{login}{}/{path}", self.http)
+    }
+
+    fn git(&self, dir: &Path, args: &[&str]) -> Output {
+        Command::new("git")
+            .args(["-c", "user.name=A", "-c", "user.email=a@example.com"])
+            .args(["-c", "init.defaultBranch=main", "-c", "protocol.version=2"])
+            .args(args)
+            .current_dir(dir)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", self.home.path())
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_SSH_COMMAND", self.ssh_command())
+            .output()
+            .unwrap()
+    }
+
+    fn ok(&self, dir: &Path, args: &[&str]) -> String {
+        let output = self.git(dir, args);
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(output.status.success(), "git {args:?}: {stderr}");
+        stderr
+    }
+
+    fn fails(&self, dir: &Path, args: &[&str]) -> String {
+        let output = self.git(dir, args);
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(!output.status.success(), "git {args:?} succeeded: {stderr}");
+        stderr
+    }
+
+    fn ssh_command(&self) -> String {
+        let home = self.home.path().display();
+        format!(
+            "ssh -F /dev/null -i {home}/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes \
+             -o UserKnownHostsFile={home}/known_hosts -o StrictHostKeyChecking=accept-new -p {}",
+            self.ssh.port()
+        )
+    }
+
+    fn ssh_url(&self, path: &str) -> String {
+        format!("ssh://git@127.0.0.1:{}/{path}", self.ssh.port())
+    }
+
+    fn keygen(&self) -> String {
+        let key = self.home.path().join("id_ed25519");
+        let _ = std::fs::remove_file(&key);
+        let _ = std::fs::remove_file(key.with_extension("pub"));
+        let made = Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", "test", "-f"])
+            .arg(&key)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        std::fs::read_to_string(key.with_extension("pub")).unwrap()
+    }
+
+    async fn register(&self, user: &User, public: &str) -> i64 {
+        let key = ssh_key::PublicKey::from_openssh(public.trim()).unwrap();
+        let fingerprint = key.fingerprint(ssh_key::HashAlg::Sha256).to_string();
+        ssh_keys::create(
+            &self.db,
+            NewKey {
+                user_id: user.id,
+                title: "laptop",
+                public_key: public.trim(),
+                fingerprint: &fingerprint,
+            },
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    fn ssh(&self, command: &[&str]) -> Output {
+        Command::new("sh")
+            .arg("-c")
+            .arg(format!("{} git@127.0.0.1 \"$@\"", self.ssh_command()))
+            .arg("ssh")
+            .args(command)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", self.home.path())
+            .output()
+            .unwrap()
+    }
+}
+
+fn work(name: &str, root: &TempDir) -> PathBuf {
+    let dir = root.path().join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn write(dir: &Path, file: &str, text: &str) {
+    let path = dir.join(file);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::File::create(path)
+        .unwrap()
+        .write_all(text.as_bytes())
+        .unwrap();
+}
+
+fn head(bare: &Path) -> String {
+    std::fs::read_to_string(bare.join("HEAD")).unwrap()
+}
+
+#[sqlx::test]
+async fn http_clone_and_push_with_a_token(db: PgPool) {
+    let server = start(db).await;
+    let alice = server.user("alice").await;
+    let repo = server.repo(&alice, "kibotos").await;
+    let write_token = server.token(&alice, Scope::RepoWrite).await;
+    let read_token = server.token(&alice, Scope::RepoRead).await;
+    let root = tempfile::tempdir().unwrap();
+
+    let url = server.http_url(Some(("alice", &write_token)), "alice/kibotos.git");
+    server.ok(root.path(), &["clone", &url, "first"]);
+    let first = root.path().join("first");
+    write(&first, "README.md", "# kibotos\n");
+    write(&first, "src/main.rs", "fn main() {}\n");
+    server.ok(&first, &["add", "."]);
+    server.ok(&first, &["commit", "-m", "first"]);
+    server.ok(&first, &["push", "origin", "main"]);
+
+    let pushed = server.reload(&repo).await;
+    assert!(pushed.pushed_at.is_some());
+    assert_eq!(pushed.default_branch, "main");
+    assert_eq!(head(&server.bare(&repo)), "ref: refs/heads/main\n");
+
+    let url = server.http_url(Some(("alice", &read_token)), "alice/kibotos");
+    server.ok(root.path(), &["clone", &url, "second"]);
+    let second = root.path().join("second");
+    assert_eq!(
+        std::fs::read_to_string(second.join("src/main.rs")).unwrap(),
+        "fn main() {}\n"
+    );
+    write(&second, "more.txt", "x");
+    server.ok(&second, &["add", "."]);
+    server.ok(&second, &["commit", "-m", "more"]);
+    let refused = server.fails(&second, &["push", "origin", "main"]);
+    assert!(
+        refused.contains("403"),
+        "a repo:read token cannot push: {refused}"
+    );
+
+    let anonymous = server.http_url(None, "alice/kibotos.git");
+    let refused = server.fails(root.path(), &["clone", &anonymous, "third"]);
+    assert!(refused.contains("could not read Username"), "{refused}");
+    let wrong = server.http_url(Some(("alice", "kbt_wrong")), "alice/kibotos.git");
+    let refused = server.fails(root.path(), &["clone", &wrong, "fourth"]);
+    assert!(refused.contains("Authentication failed"), "{refused}");
+}
+
+#[sqlx::test]
+async fn first_push_of_trunk_makes_it_the_default_branch(db: PgPool) {
+    let server = start(db).await;
+    let alice = server.user("alice").await;
+    let repo = server.repo(&alice, "kibotos").await;
+    let token = server.token(&alice, Scope::RepoWrite).await;
+    let root = tempfile::tempdir().unwrap();
+    let dir = work("trunk", &root);
+    server.ok(&dir, &["init", "-b", "trunk"]);
+    write(&dir, "a.txt", "a");
+    server.ok(&dir, &["add", "."]);
+    server.ok(&dir, &["commit", "-m", "a"]);
+    let url = server.http_url(Some(("alice", &token)), "alice/kibotos.git");
+    server.ok(&dir, &["push", &url, "trunk", "trunk:refs/tags/v1"]);
+
+    assert_eq!(head(&server.bare(&repo)), "ref: refs/heads/trunk\n");
+    assert_eq!(server.reload(&repo).await.default_branch, "trunk");
+    server.ok(root.path(), &["clone", &url, "clone"]);
+    assert!(
+        root.path().join("clone/a.txt").exists(),
+        "clone checks out trunk"
+    );
+}
+
+#[sqlx::test]
+async fn the_hook_refuses_refs_outside_branches_and_tags(db: PgPool) {
+    let server = start(db).await;
+    let alice = server.user("alice").await;
+    let repo = server.repo(&alice, "kibotos").await;
+    let token = server.token(&alice, Scope::RepoWrite).await;
+    let root = tempfile::tempdir().unwrap();
+    let dir = work("work", &root);
+    server.ok(&dir, &["init"]);
+    write(&dir, "a.txt", "a");
+    server.ok(&dir, &["add", "."]);
+    server.ok(&dir, &["commit", "-m", "a"]);
+    let url = server.http_url(Some(("alice", &token)), "alice/kibotos.git");
+
+    let refused = server.fails(&dir, &["push", &url, "HEAD:refs/pull/1/head"]);
+    assert!(
+        refused.contains("remote: kibotos: refs/pull/1/head refused: only branches"),
+        "{refused}"
+    );
+    assert!(!server.bare(&repo).join("refs/pull").exists());
+    assert_eq!(server.reload(&repo).await.pushed_at, None);
+}
+
+#[sqlx::test]
+async fn pushes_of_objects_that_fail_fsck_are_rejected(db: PgPool) {
+    let server = start(db).await;
+    let alice = server.user("alice").await;
+    let repo = server.repo(&alice, "kibotos").await;
+    let token = server.token(&alice, Scope::RepoWrite).await;
+    let root = tempfile::tempdir().unwrap();
+    let dir = work("work", &root);
+    server.ok(&dir, &["init"]);
+    write(
+        &dir,
+        ".gitmodules",
+        "[submodule \"x\"]\n\tpath = x\n\turl = -u./payload\n",
+    );
+    server.ok(&dir, &["add", "."]);
+    server.ok(&dir, &["commit", "-m", "a"]);
+    let url = server.http_url(Some(("alice", &token)), "alice/kibotos.git");
+
+    let refused = server.fails(&dir, &["push", &url, "main"]);
+    assert!(refused.contains("gitmodulesUrl"), "{refused}");
+    assert!(
+        Store::open(server.data.path())
+            .await
+            .unwrap()
+            .is_empty("alice", "kibotos")
+            .await
+            .unwrap()
+    );
+    assert_eq!(server.reload(&repo).await.pushed_at, None);
+}
+
+#[sqlx::test]
+async fn a_phase_one_repo_without_hooks_takes_a_push_and_gets_them(db: PgPool) {
+    let server = start(db).await;
+    let alice = server.user("alice").await;
+    let repo = server.repo(&alice, "kibotos").await;
+    let token = server.token(&alice, Scope::RepoWrite).await;
+    let hooks = server.bare(&repo).join("hooks");
+    std::fs::remove_file(hooks.join("pre-receive")).unwrap();
+    std::fs::remove_file(hooks.join("post-receive")).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let dir = work("work", &root);
+    server.ok(&dir, &["init"]);
+    write(&dir, "a.txt", "a");
+    server.ok(&dir, &["add", "."]);
+    server.ok(&dir, &["commit", "-m", "a"]);
+    let url = server.http_url(Some(("alice", &token)), "alice/kibotos.git");
+    server.ok(&dir, &["push", &url, "main"]);
+
+    assert!(hooks.join("pre-receive").exists());
+    assert!(
+        server.reload(&repo).await.pushed_at.is_some(),
+        "post-receive ran"
+    );
+}
+
+#[sqlx::test]
+async fn ssh_clone_and_push_with_a_registered_key(db: PgPool) {
+    let server = start(db).await;
+    let alice = server.user("alice").await;
+    let bob = server.user("bob").await;
+    let repo = server.repo(&alice, "kibotos").await;
+    server.repo(&bob, "private").await;
+    let key = server.register(&alice, &server.keygen()).await;
+    let root = tempfile::tempdir().unwrap();
+
+    let url = server.ssh_url("alice/kibotos.git");
+    server.ok(root.path(), &["clone", &url, "first"]);
+    let first = root.path().join("first");
+    server.ok(&first, &["checkout", "-b", "feature/x"]);
+    write(&first, "new.txt", "new\n");
+    server.ok(&first, &["add", "."]);
+    server.ok(&first, &["commit", "-m", "new"]);
+    server.ok(&first, &["push", "origin", "feature/x"]);
+
+    let pushed = server.reload(&repo).await;
+    assert!(pushed.pushed_at.is_some());
+    assert_eq!(
+        pushed.default_branch, "feature/x",
+        "the only branch becomes HEAD"
+    );
+    let (used,): (Option<time::OffsetDateTime>,) =
+        sqlx::query_as("select last_used_at from ssh_keys where id = $1")
+            .bind(key)
+            .fetch_one(&server.db)
+            .await
+            .unwrap();
+    assert!(used.is_some());
+
+    server.ok(
+        root.path(),
+        &["clone", "--branch", "feature/x", &url, "second"],
+    );
+    assert!(root.path().join("second/new.txt").exists());
+
+    let refused = server.fails(
+        root.path(),
+        &["clone", &server.ssh_url("bob/private.git"), "x"],
+    );
+    assert!(
+        refused.contains("kibotos: repository bob/private not found"),
+        "{refused}"
+    );
+
+    let shell = server.ssh(&[]);
+    assert!(!shell.status.success());
+    let stderr = String::from_utf8_lossy(&shell.stderr);
+    assert!(
+        stderr.contains("Hi alice, kibotos has no shell access"),
+        "{stderr}"
+    );
+    let exec = server.ssh(&["ls", "/"]);
+    let stderr = String::from_utf8_lossy(&exec.stderr);
+    assert!(
+        stderr.contains("only git-upload-pack and git-receive-pack are allowed"),
+        "{stderr}"
+    );
+
+    server.keygen();
+    let refused = server.fails(root.path(), &["clone", &url, "third"]);
+    assert!(
+        refused.contains("Permission denied (publickey)"),
+        "{refused}"
+    );
+}
+
+#[sqlx::test]
+async fn ssh_push_needs_write_access(db: PgPool) {
+    let server = start(db).await;
+    let alice = server.user("alice").await;
+    let bob = server.user("bob").await;
+    let repo = server.repo(&alice, "kibotos").await;
+    sqlx::query("insert into collaborators (repo_id, user_id, role) values ($1, $2, 'reporter')")
+        .bind(repo.id)
+        .bind(bob.id)
+        .execute(&server.db)
+        .await
+        .unwrap();
+    server.register(&bob, &server.keygen()).await;
+    let root = tempfile::tempdir().unwrap();
+    let dir = work("work", &root);
+    server.ok(&dir, &["init"]);
+    write(&dir, "a.txt", "a");
+    server.ok(&dir, &["add", "."]);
+    server.ok(&dir, &["commit", "-m", "a"]);
+
+    let refused = server.fails(&dir, &["push", &server.ssh_url("alice/kibotos"), "main"]);
+    assert!(
+        refused.contains("kibotos: you have no write access to alice/kibotos"),
+        "{refused}"
+    );
+    server.ok(
+        root.path(),
+        &["clone", "git@127.0.0.1:/alice/kibotos.git", "read"],
+    );
+}
+
+#[sqlx::test]
+async fn serve_stops_cleanly_on_sigterm(db: PgPool) {
+    let mut server = start(db).await;
+    let killed = Command::new("kill")
+        .args(["-TERM", &server.child.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(killed.success());
+    for _ in 0..100 {
+        if let Some(status) = server.child.try_wait().unwrap() {
+            assert!(status.success(), "{status}");
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    panic!("serve did not stop within 10 s");
+}
+
+#[test]
+fn post_receive_keeps_the_push_when_the_database_is_down() {
+    let dir = tempfile::tempdir().unwrap();
+    let bare = dir.path().join("kibotos.git");
+    let repo = git2::Repository::init_bare(&bare).unwrap();
+    repo.set_head("refs/heads/main").unwrap();
+    let tree = repo
+        .find_tree(repo.treebuilder(None).unwrap().write().unwrap())
+        .unwrap();
+    let who = git2::Signature::now("A", "a@example.com").unwrap();
+    let commit = repo
+        .commit(Some("refs/heads/trunk"), &who, &who, "x", &tree, &[])
+        .unwrap();
+
+    let mut hook = Command::new(BIN)
+        .args(["hook", "post-receive"])
+        .current_dir(&bare)
+        .env_clear()
+        .env(
+            "KIBOTOS_DATABASE_URL",
+            "postgres://kibotos@127.0.0.1:1/kibotos",
+        )
+        .env("KIBOTOS_REPO_ID", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(
+        hook.stdin.take().unwrap(),
+        "{} {commit} refs/heads/trunk",
+        "0".repeat(40)
+    )
+    .unwrap();
+    let output = hook.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(stderr.contains("the push was not recorded"), "{stderr}");
+    assert_eq!(
+        head(&bare),
+        "ref: refs/heads/trunk\n",
+        "HEAD adopted anyway"
+    );
+}
+
+#[test]
+fn hooks_fail_closed_without_the_kibotos_environment() {
+    let output = Command::new(BIN)
+        .args(["hook", "pre-receive"])
+        .env_clear()
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+}

@@ -1,4 +1,5 @@
 mod account;
+mod files;
 mod keys;
 mod repos;
 mod tokens;
@@ -17,8 +18,8 @@ use utoipa_axum::routes;
 
 pub use self::account::{SignupRequest, create_user};
 use crate::app::AppState;
-use crate::auth;
 use crate::error::AppError;
+use crate::{auth, git_http};
 
 #[derive(utoipa::OpenApi)]
 #[openapi(info(title = "kibotos", description = "Self-hosted git forge"))]
@@ -140,9 +141,13 @@ pub fn routes() -> (Router<AppState>, OpenApi) {
         .routes(routes!(repos::mine))
         .routes(routes!(repos::list, repos::create))
         .routes(routes!(repos::show, repos::update, repos::delete))
+        .routes(routes!(files::refs))
+        .routes(routes!(files::contents))
+        .routes(routes!(files::raw))
         .layer(middleware::from_fn(auth::csrf));
     let (router, mut spec) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", v1)
+        .merge(git_http::routes())
         .split_for_parts();
     finish(&mut spec);
     (router, spec)
@@ -167,6 +172,10 @@ fn finish(spec: &mut OpenApi) {
                 .build(),
         ),
     );
+    components.add_security_scheme(
+        "basic",
+        SecurityScheme::Http(HttpBuilder::new().scheme(HttpAuthScheme::Basic).build()),
+    );
     let error = |description: &str| {
         ResponseBuilder::new()
             .description(description)
@@ -178,7 +187,12 @@ fn finish(spec: &mut OpenApi) {
             )
             .build()
     };
-    for item in spec.paths.paths.values_mut() {
+    let api = spec
+        .paths
+        .paths
+        .iter_mut()
+        .filter(|(path, _)| path.starts_with("/api/"));
+    for (_, item) in api {
         let operations = [
             (&mut item.get, false),
             (&mut item.post, true),
@@ -224,6 +238,7 @@ pub(crate) mod testing {
 
     use crate::app::{AppState, Signup, router};
     use crate::auth::{COOKIE, CSRF_HEADER};
+    use crate::hook::HookEnv;
 
     pub const PASSWORD: &str = "correct horse battery";
 
@@ -291,7 +306,7 @@ pub(crate) mod testing {
             kibotos_db::migrate(&db).await.unwrap();
             let dir = tempfile::tempdir().unwrap();
             let repos = Store::open(dir.path()).await.unwrap();
-            let state = AppState::new(db, repos, signup, secure_cookies);
+            let state = AppState::new(db, repos, signup, secure_cookies, HookEnv::default(), 2222);
             let router = router(state.clone())
                 .layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 4000))));
             Self { state, router, dir }
@@ -375,6 +390,79 @@ pub(crate) mod testing {
                 .await;
             assert_eq!(reply.status, StatusCode::CREATED, "{reply:?}");
             reply.json
+        }
+
+        pub async fn request(&self, req: Request<Body>) -> Raw {
+            let res = self.router.clone().oneshot(req).await.unwrap();
+            let status = res.status();
+            let headers = res.headers().clone();
+            let body = to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap()
+                .to_vec();
+            Raw {
+                status,
+                headers,
+                body,
+            }
+        }
+
+        pub fn commit(
+            &self,
+            owner: &str,
+            name: &str,
+            branch: &str,
+            files: &[(&str, &[u8])],
+        ) -> String {
+            let path = self.dir.path().join(format!("repos/{owner}/{name}.git"));
+            let repo = git2::Repository::open_bare(path).unwrap();
+            let parent = repo
+                .find_reference(&format!("refs/heads/{branch}"))
+                .and_then(|tip| tip.peel_to_commit())
+                .ok();
+            let base = match &parent {
+                Some(parent) => parent.tree().unwrap(),
+                None => repo
+                    .find_tree(repo.treebuilder(None).unwrap().write().unwrap())
+                    .unwrap(),
+            };
+            let mut update = git2::build::TreeUpdateBuilder::new();
+            for (file, bytes) in files {
+                update.upsert(*file, repo.blob(bytes).unwrap(), git2::FileMode::Blob);
+            }
+            let tree = repo
+                .find_tree(update.create_updated(&repo, &base).unwrap())
+                .unwrap();
+            let who = git2::Signature::now("A", "a@example.com").unwrap();
+            repo.commit(
+                Some(&format!("refs/heads/{branch}")),
+                &who,
+                &who,
+                "x",
+                &tree,
+                &parent.iter().collect::<Vec<_>>(),
+            )
+            .unwrap()
+            .to_string()
+        }
+    }
+
+    #[derive(Debug)]
+    pub struct Raw {
+        pub status: StatusCode,
+        pub headers: HeaderMap,
+        pub body: Vec<u8>,
+    }
+
+    impl Raw {
+        pub fn header(&self, name: impl header::AsHeaderName) -> &str {
+            self.headers
+                .get(name)
+                .map_or("", |value| value.to_str().unwrap())
+        }
+
+        pub fn text(&self) -> String {
+            String::from_utf8_lossy(&self.body).into_owned()
         }
     }
 
@@ -513,10 +601,14 @@ mod tests {
                 "GET /api/v1/meta",
                 "GET /api/v1/repos",
                 "GET /api/v1/repos/{owner}/{name}",
+                "GET /api/v1/repos/{owner}/{name}/contents",
+                "GET /api/v1/repos/{owner}/{name}/raw",
+                "GET /api/v1/repos/{owner}/{name}/refs",
                 "GET /api/v1/user",
                 "GET /api/v1/user/keys",
                 "GET /api/v1/user/repos",
                 "GET /api/v1/user/tokens",
+                "GET /{owner}/{repo}/info/refs",
                 "PATCH /api/v1/repos/{owner}/{name}",
                 "PATCH /api/v1/user",
                 "POST /api/v1/auth/login",
@@ -525,6 +617,8 @@ mod tests {
                 "POST /api/v1/repos",
                 "POST /api/v1/user/keys",
                 "POST /api/v1/user/tokens",
+                "POST /{owner}/{repo}/git-receive-pack",
+                "POST /{owner}/{repo}/git-upload-pack",
                 "PUT /api/v1/user/password",
             ]
         );

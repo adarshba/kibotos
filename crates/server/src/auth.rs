@@ -11,6 +11,8 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
+use axum_extra::headers::authorization::Basic;
+use axum_extra::headers::{Authorization, HeaderMapExt};
 use kibotos_core::{Action, Scope, permits};
 use kibotos_db::repos::RepoAccess;
 use kibotos_db::users::User;
@@ -43,6 +45,7 @@ pub struct Auth {
 pub enum Via {
     Session { id: i64 },
     Token { scopes: Vec<Scope> },
+    Key { id: i64 },
 }
 
 #[derive(Debug, Clone)]
@@ -54,7 +57,7 @@ pub struct Session {
 impl Auth {
     pub fn require(&self, action: Action) -> Result<(), AppError> {
         let allowed = match &self.via {
-            Via::Session { .. } => true,
+            Via::Session { .. } | Via::Key { .. } => true,
             Via::Token { scopes, .. } => scopes.iter().any(|scope| scope.covers(action)),
         };
         if allowed {
@@ -107,6 +110,42 @@ async fn authenticate(parts: &Parts, state: &AppState) -> Result<Option<Auth>, A
     Ok(found.map(|session| Auth {
         user: session.user,
         via: Via::Session { id: session.id },
+    }))
+}
+
+pub async fn basic(headers: &HeaderMap, state: &AppState) -> Result<Option<Auth>, AppError> {
+    if !headers.contains_key(header::AUTHORIZATION) {
+        return Ok(None);
+    }
+    let Ok(Some(Authorization(basic))) = headers.typed_try_get::<Authorization<Basic>>() else {
+        tracing::warn!("git request refused: Authorization is not Basic");
+        return Err(AppError::Unauthenticated);
+    };
+    let username = basic.username();
+    if !basic.password().starts_with(TOKEN_PREFIX) {
+        tracing::warn!(
+            username,
+            "git request refused: password is not an access token"
+        );
+        return Err(AppError::Unauthenticated);
+    }
+    let Some(bearer) = kibotos_db::tokens::find(&state.db, &digest(basic.password())).await? else {
+        tracing::warn!(username, "git request refused: token unknown or expired");
+        return Err(AppError::Unauthenticated);
+    };
+    if bearer.user.username != username {
+        tracing::warn!(
+            username,
+            token = bearer.id,
+            "git request refused: token belongs to another user"
+        );
+        return Err(AppError::Unauthenticated);
+    }
+    Ok(Some(Auth {
+        user: bearer.user,
+        via: Via::Token {
+            scopes: bearer.scopes,
+        },
     }))
 }
 

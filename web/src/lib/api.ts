@@ -3,6 +3,7 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { ERRORS, ROLES } from '#lib/constants.ts';
 import type {
+	Contents,
 	CreatedToken,
 	ErrorBody,
 	KeyRequest,
@@ -11,6 +12,7 @@ import type {
 	Method,
 	PasswordRequest,
 	ProfileRequest,
+	Refs,
 	Repo,
 	RepoDetail,
 	RepoRequest,
@@ -43,6 +45,37 @@ type Origin = Pick<URL, 'pathname' | 'search'>;
 
 export const loginHref = ({ pathname, search }: Origin) =>
 	resolve(`/login?next=${encodeURIComponent(pathname + search)}`);
+
+export const treeHref = (owner: string, repo: string, ref: string, path = '') =>
+	resolve('/[owner]/[repo]/tree/[ref]/[...path]', {
+		owner,
+		repo,
+		ref: encodeURIComponent(ref),
+		path: path.split('/').map(encodeURIComponent).join('/')
+	});
+
+const qualified = (name: string) => name.startsWith('refs/heads/') || name.startsWith('refs/tags/');
+
+export const refChoices = ({ branches, tags }: Refs, current: string) => {
+	const branchNames = new Set(branches.map(({ name }) => name));
+	const choose = (
+		kind: 'Branch' | 'Tag',
+		refs: Refs['tags'],
+		shadowed: (name: string) => boolean
+	) =>
+		refs.map(({ name }) => {
+			const full = `refs/${kind === 'Branch' ? 'heads' : 'tags'}/${name}`;
+			return { kind, name, full, rev: shadowed(name) || qualified(name) ? full : name };
+		});
+	const choices = {
+		branches: choose('Branch', branches, () => false),
+		tags: choose('Tag', tags, (name) => branchNames.has(name))
+	};
+	const selected = [...choices.branches, ...choices.tags].find(
+		({ rev, full }) => current === rev || current === full
+	);
+	return { ...choices, selected };
+};
 
 export const pageOf = (url: URL) =>
 	Math.max(1, Math.trunc(Number(url.searchParams.get('page'))) || 1);
@@ -134,6 +167,9 @@ const done = () => undefined;
 const repoPath = (owner: string, name: string) =>
 	`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
 
+export const rawHref = (owner: string, name: string, commit: string, path: string) =>
+	`/api/v1${repoPath(owner, name)}/raw?${new URLSearchParams({ ref: commit, path })}`;
+
 export const api = {
 	meta: () => call('GET', '/meta').then(read<Meta>),
 	viewer: () => call('GET', '/user').then(read<User>),
@@ -155,5 +191,12 @@ export const api = {
 	repo: (owner: string, name: string) => call('GET', repoPath(owner, name)).then(read<RepoDetail>),
 	updateRepo: (owner: string, name: string, body: RepoUpdateRequest) =>
 		send('PATCH', repoPath(owner, name), body).then(read<RepoDetail>),
-	deleteRepo: (owner: string, name: string) => send('DELETE', repoPath(owner, name)).then(done)
+	deleteRepo: (owner: string, name: string) => send('DELETE', repoPath(owner, name)).then(done),
+	refs: (owner: string, name: string) =>
+		call('GET', `${repoPath(owner, name)}/refs`).then(read<Refs>),
+	contents: (owner: string, name: string, ref?: string, path = '') =>
+		call(
+			'GET',
+			`${repoPath(owner, name)}/contents?${new URLSearchParams(ref === undefined ? { path } : { ref, path })}`
+		).then(read<Contents>)
 };

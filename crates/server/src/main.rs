@@ -2,21 +2,32 @@ mod api;
 mod app;
 mod auth;
 mod error;
+mod git_http;
+mod hook;
+mod render;
+mod ssh;
 mod web;
 
 use std::io::{BufRead, IsTerminal};
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Duration;
 
 use anyhow::{Context, bail};
 use clap::{Args, Parser, Subcommand};
 use kibotos_git::Store;
 use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use tracing_subscriber::EnvFilter;
 
 use crate::api::SignupRequest;
 use crate::app::{AppState, Signup};
 use crate::auth::Passwords;
+use crate::hook::{HookArgs, HookEnv};
+
+const DRAIN: Duration = Duration::from_secs(30);
 
 #[derive(Parser)]
 #[command(name = "kibotos", version, about = "Self-hosted git forge")]
@@ -33,6 +44,8 @@ enum Command {
     Openapi,
     #[command(subcommand)]
     Admin(AdminCommand),
+    #[command(hide = true)]
+    Hook(HookArgs),
 }
 
 #[derive(Subcommand)]
@@ -74,15 +87,21 @@ struct ServeArgs {
     /// Base URL users reach the server at; https:// marks the session cookie Secure
     #[arg(long, env = "KIBOTOS_PUBLIC_URL")]
     public_url: Option<String>,
+    #[arg(long, env = "KIBOTOS_SSH_BIND", default_value = "127.0.0.1:2222")]
+    ssh_bind: SocketAddr,
 }
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn main() -> anyhow::Result<ExitCode> {
+    let command = Cli::parse().command;
+    if let Command::Hook(args) = command {
+        return Ok(hook::run(args).await);
+    }
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
 
-    match Cli::parse().command {
+    match command {
         Command::Serve(args) => serve(args).await,
         Command::Migrate(args) => migrate(args).await,
         Command::Openapi => {
@@ -90,32 +109,99 @@ async fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Command::Admin(AdminCommand::CreateUser(args)) => create_user(args).await,
+        Command::Hook(_) => unreachable!("hooks return above"),
     }
+    .map(|()| ExitCode::SUCCESS)
 }
 
 async fn serve(args: ServeArgs) -> anyhow::Result<()> {
+    let version = kibotos_git::version()
+        .await
+        .context("running `git --version`; kibotos needs git on PATH")?;
+    tracing::info!(%version, "git found");
     let db = kibotos_db::connect(&args.db.database_url)
         .await
         .context("connecting to database")?;
     let repos = Store::open(&args.data_dir)
         .await
         .with_context(|| format!("opening data dir {}", args.data_dir.display()))?;
+    let key = ssh::host_key(&args.data_dir).with_context(|| {
+        format!(
+            "loading the SSH host key under {}",
+            args.data_dir.join("ssh").display()
+        )
+    })?;
     let listener = TcpListener::bind(args.bind)
         .await
         .with_context(|| format!("binding {}", args.bind))?;
+    let ssh_listener = TcpListener::bind(args.ssh_bind)
+        .await
+        .with_context(|| format!("binding {} for ssh", args.ssh_bind))?;
+    let ssh_addr = ssh_listener.local_addr()?;
     tracing::info!(addr = %listener.local_addr()?, "listening");
+    tracing::info!(addr = %ssh_addr, "ssh listening");
 
     let secure = args
         .public_url
         .as_deref()
         .is_some_and(|url| url.starts_with("https://"));
-    let state = AppState::new(db.clone(), repos, args.signup, secure);
-    axum::serve(
-        listener,
-        app::router(state).into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown())
-    .await?;
+    let hook = HookEnv {
+        bin: std::env::current_exe().context("locating the kibotos binary for git hooks")?,
+        database_url: args.db.database_url.clone(),
+    };
+    let state = AppState::new(
+        db.clone(),
+        repos,
+        args.signup,
+        secure,
+        hook,
+        ssh_addr.port(),
+    );
+
+    let stop = CancellationToken::new();
+    let sessions = TaskTracker::new();
+    tokio::spawn({
+        let stop = stop.clone();
+        async move {
+            shutdown().await;
+            stop.cancel();
+        }
+    });
+    let ssh = tokio::spawn(ssh::serve(
+        ssh_listener,
+        key,
+        state.clone(),
+        stop.clone(),
+        sessions.clone(),
+    ));
+    let mut http = tokio::spawn(
+        axum::serve(
+            listener,
+            app::router(state).into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(stop.clone().cancelled_owned())
+        .into_future(),
+    );
+    tokio::select! {
+        () = stop.cancelled() => {}
+        served = &mut http => {
+            stop.cancel();
+            served??;
+            bail!("http server stopped");
+        }
+    }
+    sessions.close();
+    let drained = tokio::time::timeout(DRAIN, async {
+        let (served, _) = tokio::join!(http, ssh);
+        sessions.wait().await;
+        served
+    })
+    .await;
+    if let Ok(served) = drained {
+        served??;
+    } else {
+        tracing::warn!("requests still running after 30 s; stopping anyway");
+    }
     db.close().await;
     tracing::info!("stopped");
     Ok(())

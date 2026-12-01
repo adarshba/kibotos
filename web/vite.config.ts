@@ -19,7 +19,8 @@ export default defineConfig({
 	server: {
 		proxy: {
 			'^/api([/?]|$)': api,
-			'^/(healthz|readyz)([?]|$)': api
+			'^/(healthz|readyz)([?]|$)': api,
+			'^/[^/]+/[^/]+/(info/refs|git-upload-pack|git-receive-pack)([?]|$)': api
 		}
 	}
 });

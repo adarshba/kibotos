@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { FullConfig } from '@playwright/test';
-import { ADMIN } from './fixtures.ts';
+import { ADMIN, SSH_BIND } from './fixtures.ts';
 
 const run = (command: string, args: string[], env: NodeJS.ProcessEnv = {}, input?: string) => {
 	const done = spawnSync(command, args, {
@@ -44,6 +44,7 @@ export default async (config: FullConfig) => {
 		KIBOTOS_DATABASE_URL: database.toString(),
 		KIBOTOS_DATA_DIR: dataDir,
 		KIBOTOS_BIND: new URL(config.projects[0]?.use.baseURL ?? '').host,
+		KIBOTOS_SSH_BIND: SSH_BIND,
 		KIBOTOS_SIGNUP: 'open'
 	};
 

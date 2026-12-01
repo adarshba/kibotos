@@ -16,6 +16,10 @@
 	--color-accent: #c4841d;
 	--color-ok: #2e7d77;
 	--color-danger: #b5452f;
+	--color-code-keyword: #8a3b74;
+	--color-code-constant: #975a0d;
+	--color-code-function: #1f5fa8;
+	--color-code-type: #5b3fa6;
 	--color-masthead: #1d3a5c;
 	--color-on-masthead: #eef2f6;
 	--color-transparent: transparent;
@@ -45,6 +49,10 @@
 			--color-accent: #e0a446;
 			--color-ok: #5fb3ac;
 			--color-danger: #e07a62;
+			--color-code-keyword: #e39bd0;
+			--color-code-constant: #e0a446;
+			--color-code-function: #86b8ef;
+			--color-code-type: #c3b1f0;
 			--color-masthead: #101a24;
 			--color-on-masthead: #dbe6f0;
 		}
@@ -112,14 +120,51 @@
 			@apply mt-8 mb-3 border-b border-line pb-1 text-xl font-semibold;
 		}
 
+		& h3,
+		& h4 {
+			@apply mt-6 mb-2 text-lg font-semibold;
+		}
+
+		& > :first-child {
+			@apply mt-0;
+		}
+
 		& p,
 		& ul,
-		& pre {
+		& ol,
+		& pre,
+		& blockquote,
+		& table {
 			@apply mb-4;
 		}
 
 		& ul {
 			@apply list-disc pl-6;
+		}
+
+		& ol {
+			@apply list-decimal pl-6;
+		}
+
+		& img {
+			@apply inline max-w-full;
+		}
+
+		& blockquote {
+			@apply border-l-4 border-line pl-4 text-muted;
+		}
+
+		& hr {
+			@apply my-6 border-line;
+		}
+
+		& table {
+			@apply block overflow-x-auto;
+		}
+
+		& th,
+		& td {
+			@apply border border-line px-3 py-1.5 text-left;
 		}
 
 		& a {
@@ -137,5 +182,66 @@
 				@apply bg-transparent p-0;
 			}
 		}
+	}
+
+	.hl-comment {
+		@apply text-muted italic;
+	}
+
+	.hl-string {
+		@apply text-ok;
+	}
+
+	.hl-keyword,
+	.hl-storage,
+	.hl-entity.hl-name.hl-tag {
+		@apply text-code-keyword;
+	}
+
+	.hl-keyword.hl-operator {
+		@apply text-current;
+	}
+
+	.hl-constant {
+		@apply text-code-constant;
+	}
+
+	.hl-entity.hl-name.hl-function,
+	.hl-support.hl-function,
+	.hl-variable.hl-function,
+	.hl-entity.hl-other.hl-attribute-name {
+		@apply text-code-function;
+	}
+
+	.hl-entity.hl-name.hl-type,
+	.hl-entity.hl-name.hl-class,
+	.hl-entity.hl-name.hl-struct,
+	.hl-entity.hl-name.hl-enum,
+	.hl-entity.hl-name.hl-trait,
+	.hl-entity.hl-other.hl-inherited-class,
+	.hl-support.hl-type,
+	.hl-support.hl-class {
+		@apply text-code-type;
+	}
+
+	.hl-markup.hl-heading {
+		@apply font-bold text-ink;
+	}
+
+	.hl-markup.hl-bold {
+		@apply font-bold;
+	}
+
+	.hl-markup.hl-italic {
+		@apply italic;
+	}
+
+	.hl-markup.hl-inserted {
+		@apply text-ok;
+	}
+
+	.hl-markup.hl-deleted,
+	.hl-invalid {
+		@apply text-danger;
 	}
 }

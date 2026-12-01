@@ -3,6 +3,7 @@ use sqlx::{FromRow, PgPool};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
+use crate::users::{User, user_columns};
 use crate::{Error, unique_violation};
 
 macro_rules! columns {
@@ -23,6 +24,14 @@ pub struct SshKey {
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(required = true)]
     pub last_used_at: Option<OffsetDateTime>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct Signer {
+    #[sqlx(rename = "key_id")]
+    pub id: i64,
+    #[sqlx(flatten)]
+    pub user: User,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -78,6 +87,28 @@ pub async fn delete(pool: &PgPool, user_id: i64, id: i64) -> Result<bool, Error>
     Ok(done.rows_affected() == 1)
 }
 
+pub async fn find(pool: &PgPool, fingerprint: &str) -> Result<Option<Signer>, Error> {
+    let signer = sqlx::query_as(concat!(
+        "with found as (
+            select k.id as key_id, ",
+        user_columns!(),
+        " from ssh_keys k
+            join users u on u.id = k.user_id
+            join owners o on o.id = u.id
+            where k.fingerprint = $1
+        ), touched as (
+            update ssh_keys set last_used_at = now()
+            where id = (select key_id from found)
+                and (last_used_at is null or last_used_at < now() - interval '1 minute')
+        )
+        select * from found"
+    ))
+    .bind(fingerprint)
+    .fetch_optional(pool)
+    .await?;
+    Ok(signer)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,6 +153,46 @@ mod tests {
         let second = create(&pool, key(alice.id, "SHA256:b")).await.unwrap();
         create(&pool, key(bob.id, "SHA256:c")).await.unwrap();
         assert_eq!(list(&pool, alice.id).await.unwrap(), [second, first]);
+    }
+
+    async fn last_used(pool: &PgPool, id: i64) -> Option<OffsetDateTime> {
+        let (at,) = sqlx::query_as("select last_used_at from ssh_keys where id = $1")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        at
+    }
+
+    #[sqlx::test]
+    async fn find_returns_the_key_and_its_user_and_records_use(pool: PgPool) {
+        let alice = fixture(&pool, "alice").await;
+        let created = create(&pool, key(alice.id, "SHA256:a")).await.unwrap();
+
+        let signer = find(&pool, "SHA256:a").await.unwrap().unwrap();
+        assert_eq!(signer.id, created.id);
+        assert_eq!(signer.user, alice);
+        assert!(last_used(&pool, created.id).await.is_some());
+        assert!(find(&pool, "SHA256:b").await.unwrap().is_none());
+    }
+
+    #[sqlx::test]
+    async fn key_use_is_recorded_at_most_once_a_minute(pool: PgPool) {
+        let alice = fixture(&pool, "alice").await;
+        let created = create(&pool, key(alice.id, "SHA256:a")).await.unwrap();
+        find(&pool, "SHA256:a").await.unwrap();
+        let first = last_used(&pool, created.id).await;
+
+        find(&pool, "SHA256:a").await.unwrap();
+        assert_eq!(last_used(&pool, created.id).await, first);
+
+        sqlx::query("update ssh_keys set last_used_at = now() - interval '2 minutes'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let stale = last_used(&pool, created.id).await;
+        find(&pool, "SHA256:a").await.unwrap();
+        assert!(last_used(&pool, created.id).await > stale);
     }
 
     #[sqlx::test]

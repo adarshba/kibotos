@@ -1,3 +1,7 @@
+mod browse;
+mod hooks;
+mod service;
+
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -6,6 +10,10 @@ use kibotos_core::{NameError, validate_owner, validate_repo};
 use rustix::fs::{Access, access};
 use thiserror::Error;
 use tokio::task::{self, JoinError};
+
+pub use self::browse::{Body, Content, Entry, EntryKind, Node, Raw, Ref, Refs, Rev, TreePath};
+pub use self::hooks::adopt_head;
+pub use self::service::{Mode, Service, version};
 
 #[derive(Debug, Error)]
 pub enum Error {
@@ -19,6 +27,12 @@ pub enum Error {
     Occupied(PathBuf),
     #[error("{} does not exist", .0.display())]
     Missing(PathBuf),
+    #[error("no branch, tag or commit named {0}")]
+    UnknownRev(String),
+    #[error("nothing at {0}")]
+    NoPath(String),
+    #[error("git --version failed: {0}")]
+    NoGit(String),
     #[error("git task failed: {0}")]
     Join(#[from] JoinError),
 }
@@ -30,7 +44,7 @@ pub struct Store {
 
 impl Store {
     pub async fn open(data_dir: &Path) -> Result<Self, Error> {
-        let root = data_dir.join("repos");
+        let root = std::path::absolute(data_dir.join("repos"))?;
         tokio::fs::create_dir_all(&root).await?;
         let store = Self { root };
         store.check().await?;
@@ -67,7 +81,8 @@ impl Store {
         let target = path.clone();
         task::spawn_blocking(move || {
             if target.try_exists()? {
-                return reuse(&target);
+                reuse(&target)?;
+                return hooks::write(&target);
             }
             remove_dir(&temp)?;
             Repository::init_opts(
@@ -79,6 +94,7 @@ impl Store {
                     .external_template(false)
                     .initial_head("main"),
             )?;
+            hooks::write(&temp)?;
             std::fs::rename(&temp, &target)?;
             Ok(())
         })
@@ -104,11 +120,14 @@ impl Store {
 
     pub async fn is_empty(&self, owner: &str, name: &str) -> Result<bool, Error> {
         let path = self.path(owner, name)?;
-        task::spawn_blocking(move || match Repository::open_bare(&path) {
-            Err(err) if err.code() == ErrorCode::NotFound => Err(Error::Missing(path)),
-            opened => Ok(has_no_refs(&opened?)?),
-        })
-        .await?
+        task::spawn_blocking(move || Ok(has_no_refs(&open(&path)?)?)).await?
+    }
+}
+
+fn open(path: &Path) -> Result<Repository, Error> {
+    match Repository::open_bare(path) {
+        Err(err) if err.code() == ErrorCode::NotFound => Err(Error::Missing(path.to_owned())),
+        opened => Ok(opened?),
     }
 }
 
@@ -240,6 +259,10 @@ mod tests {
             Some("refs/heads/main")
         );
         assert!(!path.join("hooks").join("pre-commit.sample").exists());
+        for hook in ["pre-receive", "post-receive"] {
+            let script = std::fs::read_to_string(path.join("hooks").join(hook)).unwrap();
+            assert!(script.contains(&format!("hook {hook}")), "{script}");
+        }
         assert!(store.is_empty("alice", "kibotos").await.unwrap());
         assert_eq!(
             std::fs::read_dir(dir.path().join("repos/alice"))

@@ -228,7 +228,7 @@
 				"operationId": "meta",
 				"responses": {
 					"200": {
-						"description": "Server version and signup policy",
+						"description": "Server version, signup policy and the port git listens on over SSH",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -715,6 +715,328 @@
 					}
 				},
 				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/contents": {
+			"get": {
+				"tags": ["files"],
+				"operationId": "contents",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "ref",
+						"in": "query",
+						"description": "Branch or tag name, full ref name (refs/heads/… or refs/tags/…) or full commit id; the default branch when absent",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "path",
+						"in": "query",
+						"description": "Path from the repository root; the root when absent",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A directory listing (folders first, at most 2,000 entries, with its rendered README) or a file: highlighted text up to 256 KiB, escaped text up to 1 MiB, or image, binary or large",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Contents"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "unknown_ref: no branch, tag or commit by that name; not_found: the repository or path does not exist",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid ref or path",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/raw": {
+			"get": {
+				"tags": ["files"],
+				"operationId": "raw",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "ref",
+						"in": "query",
+						"description": "Branch or tag name, full ref name (refs/heads/… or refs/tags/…) or full commit id; the default branch when absent",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "path",
+						"in": "query",
+						"description": "Path from the repository root; the root when absent",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The file's bytes, streamed: text as text/plain; charset=utf-8, PNG, JPEG, GIF, WebP and AVIF as their type, anything else as an application/octet-stream attachment. Always nosniff with a sandbox CSP",
+						"content": {
+							"application/octet-stream": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"type": "integer",
+										"format": "int32",
+										"minimum": 0
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "unknown_ref: no branch, tag or commit by that name; not_found: the repository or file does not exist, or the path is a directory",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid ref or path",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/refs": {
+			"get": {
+				"tags": ["files"],
+				"operationId": "refs",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Branches, default branch first then by name, and tags by name, each with its commit",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Refs"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found, also for a private repository you cannot read",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
 					{
 						"session": []
 					},
@@ -1553,10 +1875,434 @@
 					}
 				]
 			}
+		},
+		"/{owner}/{repo}/git-receive-pack": {
+			"post": {
+				"tags": ["git"],
+				"operationId": "receive_pack",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "repo",
+						"in": "path",
+						"description": "Repository name, with or without .git",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"description": "Ref updates and pack, optionally with Content-Encoding: gzip",
+					"content": {
+						"application/x-git-receive-pack-request": {
+							"schema": {
+								"type": "array",
+								"items": {
+									"type": "integer",
+									"format": "int32",
+									"minimum": 0
+								}
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Push report; hook refusals arrive inside it as remote: lines",
+						"content": {
+							"application/x-git-receive-pack-result": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"type": "integer",
+										"format": "int32",
+										"minimum": 0
+									}
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "credentials missing or wrong",
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "below developer, or the token lacks repo:write",
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "repository not found",
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "wrong Content-Type or an encoding other than gzip",
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"basic": []
+					}
+				]
+			}
+		},
+		"/{owner}/{repo}/git-upload-pack": {
+			"post": {
+				"tags": ["git"],
+				"operationId": "upload_pack",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "repo",
+						"in": "path",
+						"description": "Repository name, with or without .git",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"description": "Fetch negotiation, optionally with Content-Encoding: gzip",
+					"content": {
+						"application/x-git-upload-pack-request": {
+							"schema": {
+								"type": "array",
+								"items": {
+									"type": "integer",
+									"format": "int32",
+									"minimum": 0
+								}
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Pack stream",
+						"content": {
+							"application/x-git-upload-pack-result": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"type": "integer",
+										"format": "int32",
+										"minimum": 0
+									}
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "credentials missing or wrong",
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "your token scope does not allow reading",
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "repository not found",
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "wrong Content-Type or an encoding other than gzip",
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"basic": []
+					}
+				]
+			}
+		},
+		"/{owner}/{repo}/info/refs": {
+			"get": {
+				"tags": ["git"],
+				"operationId": "info_refs",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "repo",
+						"in": "path",
+						"description": "Repository name, with or without .git",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "service",
+						"in": "query",
+						"description": "git-upload-pack to fetch, git-receive-pack to push",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Ref advertisement for git's smart HTTP protocol",
+						"content": {
+							"application/x-git-upload-pack-advertisement": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"type": "integer",
+										"format": "int32",
+										"minimum": 0
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "service missing (dumb HTTP is not served) or unknown",
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "credentials missing or wrong; anonymous clients also get this for a private or missing repository and for any push",
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "your role or token scope does not allow this service",
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "repository not found",
+						"content": {
+							"text/plain": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"basic": []
+					}
+				]
+			}
 		}
 	},
 	"components": {
 		"schemas": {
+			"BlobBody": {
+				"oneOf": [
+					{
+						"type": "object",
+						"required": ["language", "lines", "html", "kind"],
+						"properties": {
+							"html": {
+								"type": "string"
+							},
+							"kind": {
+								"type": "string",
+								"enum": ["text"]
+							},
+							"language": {
+								"type": "string"
+							},
+							"lines": {
+								"type": "integer",
+								"minimum": 0
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["image"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["binary"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["large"]
+							}
+						}
+					}
+				]
+			},
+			"Contents": {
+				"oneOf": [
+					{
+						"type": "object",
+						"required": ["commit", "path", "entries", "truncated", "readme", "kind"],
+						"properties": {
+							"commit": {
+								"type": "string"
+							},
+							"entries": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/Entry"
+								}
+							},
+							"kind": {
+								"type": "string",
+								"enum": ["tree"]
+							},
+							"path": {
+								"type": "string"
+							},
+							"readme": {
+								"oneOf": [
+									{
+										"$ref": "#/components/schemas/Readme"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"truncated": {
+								"type": "boolean"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["commit", "path", "size", "body", "kind"],
+						"properties": {
+							"body": {
+								"$ref": "#/components/schemas/BlobBody"
+							},
+							"commit": {
+								"type": "string"
+							},
+							"kind": {
+								"type": "string",
+								"enum": ["blob"]
+							},
+							"path": {
+								"type": "string"
+							},
+							"size": {
+								"type": "integer",
+								"format": "int64",
+								"minimum": 0
+							}
+						}
+					}
+				]
+			},
 			"CreatedToken": {
 				"type": "object",
 				"required": ["token", "secret"],
@@ -1568,6 +2314,30 @@
 						"$ref": "#/components/schemas/Token"
 					}
 				}
+			},
+			"Entry": {
+				"type": "object",
+				"required": ["name", "path", "kind", "size"],
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/EntryKind"
+					},
+					"name": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string"
+					},
+					"size": {
+						"type": ["integer", "null"],
+						"format": "int64",
+						"minimum": 0
+					}
+				}
+			},
+			"EntryKind": {
+				"type": "string",
+				"enum": ["tree", "blob", "symlink", "submodule"]
 			},
 			"ErrorBody": {
 				"type": "object",
@@ -1619,10 +2389,15 @@
 			},
 			"Meta": {
 				"type": "object",
-				"required": ["version", "signup"],
+				"required": ["version", "signup", "ssh_port"],
 				"properties": {
 					"signup": {
 						"$ref": "#/components/schemas/Signup"
+					},
+					"ssh_port": {
+						"type": "integer",
+						"format": "int32",
+						"minimum": 0
 					},
 					"version": {
 						"type": "string"
@@ -1652,6 +2427,51 @@
 					}
 				}
 			},
+			"Readme": {
+				"type": "object",
+				"required": ["path", "html"],
+				"properties": {
+					"html": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string"
+					}
+				}
+			},
+			"Ref": {
+				"type": "object",
+				"required": ["name", "commit"],
+				"properties": {
+					"commit": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					}
+				}
+			},
+			"Refs": {
+				"type": "object",
+				"required": ["default_branch", "branches", "tags"],
+				"properties": {
+					"branches": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Ref"
+						}
+					},
+					"default_branch": {
+						"type": ["string", "null"]
+					},
+					"tags": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Ref"
+						}
+					}
+				}
+			},
 			"Repo": {
 				"type": "object",
 				"required": [
@@ -1662,7 +2482,8 @@
 					"visibility",
 					"default_branch",
 					"created_at",
-					"updated_at"
+					"updated_at",
+					"pushed_at"
 				],
 				"properties": {
 					"created_at": {
@@ -1684,6 +2505,10 @@
 					},
 					"owner": {
 						"type": "string"
+					},
+					"pushed_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
 					},
 					"updated_at": {
 						"type": "string",
@@ -1899,6 +2724,10 @@
 			}
 		},
 		"securitySchemes": {
+			"basic": {
+				"type": "http",
+				"scheme": "basic"
+			},
 			"session": {
 				"type": "apiKey",
 				"in": "cookie",

@@ -20,8 +20,8 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
 
 - [x] 0. Starters (#1): Cargo workspace, crates, first migration, `kibotos serve` with `/healthz`, SvelteKit shell embedded, dev scripts, repo CI
 - [x] 1. Foundation: signup, login, sessions, tokens, repo create/list/delete, Pagure-style shell
-- [ ] 2. Git hosting: smart HTTP clone/push with PATs, SSH, file tree, blob view, raw
-- [ ] 3. History: commit log, commit diff, branches, tags, README rendering
+- [x] 2. Git hosting: smart HTTP clone/push with PATs, SSH, hooks, file tree, blob view, raw, README rendering
+- [ ] 3. History: commit log, commit diff, branches, tags
 - [ ] 4. Issues: create, comment, close, labels, milestones, assignees, #refs
 - [ ] 5. Pull requests: compare, inline review, approvals, tasks, merge checks, merge/squash/ff
 - [ ] 6. Branch permissions and default reviewers, enforced in hooks
@@ -33,5 +33,6 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
 ## Deferred
 
 - `web/vite.config.ts`: drop the `compilerOptions.runes` override once on Svelte 6, where runes mode is the default.
-- Clone box labels the protocol "HTTPS" even when the server runs on plain http; label from the URL scheme.
 - Masthead "+New" link has no space or icon between "+" and "New".
+- `kibotos serve` against an unmigrated database starts and answers every API call with 500. It should
+  refuse to start while migrations are pending (phase 10, with the container entrypoint).

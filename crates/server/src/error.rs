@@ -32,8 +32,12 @@ pub enum AppError {
     Forbidden,
     #[error("not found")]
     NotFound,
+    #[error("no branch, tag or commit by that name")]
+    UnknownRef,
     #[error("{message}")]
     Conflict { code: &'static str, message: String },
+    #[error("{0}")]
+    UnsupportedMedia(&'static str),
     #[error("too many failed attempts, try again later")]
     RateLimited { retry_after: u64 },
     #[error("{0} unavailable")]
@@ -68,7 +72,7 @@ impl AppError {
         AppError::Internal(err.into())
     }
 
-    fn status(&self) -> StatusCode {
+    pub fn status(&self) -> StatusCode {
         match self {
             AppError::BadRequest(_) => StatusCode::BAD_REQUEST,
             AppError::Invalid { .. } => StatusCode::UNPROCESSABLE_ENTITY,
@@ -77,8 +81,9 @@ impl AppError {
             | AppError::CsrfRequired
             | AppError::SignupClosed
             | AppError::Forbidden => StatusCode::FORBIDDEN,
-            AppError::NotFound => StatusCode::NOT_FOUND,
+            AppError::NotFound | AppError::UnknownRef => StatusCode::NOT_FOUND,
             AppError::Conflict { .. } => StatusCode::CONFLICT,
+            AppError::UnsupportedMedia(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             AppError::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             AppError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             AppError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -95,6 +100,8 @@ impl AppError {
             AppError::SignupClosed => "signup_closed",
             AppError::Forbidden => "forbidden",
             AppError::NotFound => "not_found",
+            AppError::UnknownRef => "unknown_ref",
+            AppError::UnsupportedMedia(_) => "unsupported_media_type",
             AppError::RateLimited { .. } => "rate_limited",
             AppError::Unavailable(_) => "unavailable",
             AppError::Internal(_) => "internal",
@@ -128,7 +135,16 @@ impl From<sqlx::Error> for AppError {
 
 impl From<kibotos_git::Error> for AppError {
     fn from(err: kibotos_git::Error) -> Self {
-        AppError::internal(err)
+        use kibotos_git::Error;
+        match err {
+            Error::Missing(path) => {
+                tracing::warn!(path = %path.display(), "repository directory missing");
+                AppError::NotFound
+            }
+            Error::UnknownRev(_) => AppError::UnknownRef,
+            Error::NoPath(_) => AppError::NotFound,
+            err => AppError::internal(err),
+        }
     }
 }
 

@@ -10,11 +10,11 @@ publish.workspace = true
 git2.workspace = true
 kibotos-core.workspace = true
 rustix.workspace = true
-thiserror.workspace = true
-tokio = { workspace = true, features = ["fs"] }
-
-[dev-dependencies]
+serde.workspace = true
 tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "process", "io-util"] }
+utoipa.workspace = true
 
 [lints]
 workspace = true

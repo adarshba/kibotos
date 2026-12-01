@@ -12,7 +12,7 @@ pub const PAGE_SIZE: i64 = 50;
 macro_rules! repo_columns {
     () => {
         "r.id, o.name as owner, r.name, r.description, r.visibility, r.default_branch, \
-         r.created_at, r.updated_at"
+         r.created_at, r.updated_at, r.pushed_at"
     };
 }
 
@@ -47,6 +47,9 @@ pub struct Repo {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = true)]
+    pub pushed_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,6 +193,17 @@ pub async fn update(pool: &PgPool, id: i64, patch: RepoPatch<'_>) -> Result<Opti
     Ok(repo)
 }
 
+pub async fn record_push(pool: &PgPool, id: i64, head: &str) -> Result<(), Error> {
+    sqlx::query(
+        "update repos set pushed_at = now(), updated_at = now(), default_branch = $2 where id = $1",
+    )
+    .bind(id)
+    .bind(head)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 pub async fn lock(conn: &mut PgConnection, id: i64) -> Result<bool, Error> {
     let row: Option<(i64,)> = sqlx::query_as("select id from repos where id = $1 for update")
         .bind(id)
@@ -280,6 +294,7 @@ mod tests {
         assert_eq!(created.description, "forge");
         assert_eq!(created.visibility, Visibility::Public);
         assert_eq!(created.default_branch, "main");
+        assert_eq!(created.pushed_at, None);
         let found = find(&pool, "alice", "kibotos", None)
             .await
             .unwrap()
@@ -427,6 +442,45 @@ mod tests {
                 .await
                 .unwrap(),
             None
+        );
+    }
+
+    #[sqlx::test]
+    async fn record_push_sets_pushed_at_and_default_branch(pool: PgPool) {
+        let alice = fixture(&pool, "alice").await;
+        let created = repo(&pool, &alice, "kibotos", Visibility::Private).await;
+
+        record_push(&pool, created.id, "trunk").await.unwrap();
+        let pushed = find(&pool, "alice", "kibotos", None)
+            .await
+            .unwrap()
+            .unwrap()
+            .repo;
+        assert_eq!(pushed.default_branch, "trunk");
+        assert!(pushed.pushed_at.is_some());
+        assert!(pushed.updated_at > created.updated_at);
+
+        record_push(&pool, created.id, "trunk").await.unwrap();
+        let again = find(&pool, "alice", "kibotos", None)
+            .await
+            .unwrap()
+            .unwrap()
+            .repo;
+        assert_eq!(again.default_branch, "trunk");
+        assert!(again.pushed_at > pushed.pushed_at);
+    }
+
+    #[sqlx::test]
+    async fn record_push_on_a_deleted_repo_changes_nothing(pool: PgPool) {
+        let alice = fixture(&pool, "alice").await;
+        let created = repo(&pool, &alice, "kibotos", Visibility::Private).await;
+        let mut conn = pool.acquire().await.unwrap();
+        delete(&mut conn, created.id).await.unwrap();
+
+        record_push(&pool, created.id, "main").await.unwrap();
+        assert_eq!(
+            list_visible(&pool, Some(alice.id), 1).await.unwrap(),
+            Vec::<Repo>::new()
         );
     }
 

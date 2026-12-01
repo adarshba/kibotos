@@ -100,6 +100,54 @@ export interface paths {
 		patch: operations['update'];
 		trace?: never;
 	};
+	'/api/v1/repos/{owner}/{name}/contents': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['contents'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/raw': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['raw'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/refs': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['refs'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/user': {
 		parameters: {
 			query?: never;
@@ -228,14 +276,110 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/{owner}/{repo}/git-receive-pack': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['receive_pack'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/{owner}/{repo}/git-upload-pack': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['upload_pack'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/{owner}/{repo}/info/refs': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['info_refs'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 }
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		BlobBody:
+			| {
+					html: string;
+					/** @enum {string} */
+					kind: 'text';
+					language: string;
+					lines: number;
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'image';
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'binary';
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'large';
+			  };
+		Contents:
+			| {
+					commit: string;
+					entries: components['schemas']['Entry'][];
+					/** @enum {string} */
+					kind: 'tree';
+					path: string;
+					readme: components['schemas']['Readme'] | null;
+					truncated: boolean;
+			  }
+			| {
+					body: components['schemas']['BlobBody'];
+					commit: string;
+					/** @enum {string} */
+					kind: 'blob';
+					path: string;
+					/** Format: int64 */
+					size: number;
+			  };
 		CreatedToken: {
 			secret: string;
 			token: components['schemas']['Token'];
 		};
+		Entry: {
+			kind: components['schemas']['EntryKind'];
+			name: string;
+			path: string;
+			/** Format: int64 */
+			size: number | null;
+		};
+		/** @enum {string} */
+		EntryKind: 'tree' | 'blob' | 'symlink' | 'submodule';
 		ErrorBody: {
 			error: components['schemas']['ErrorDetail'];
 		};
@@ -254,6 +398,8 @@ export interface components {
 		};
 		Meta: {
 			signup: components['schemas']['Signup'];
+			/** Format: int32 */
+			ssh_port: number;
 			version: string;
 		};
 		PasswordRequest: {
@@ -264,6 +410,19 @@ export interface components {
 			display_name?: string | null;
 			email?: string | null;
 		};
+		Readme: {
+			html: string;
+			path: string;
+		};
+		Ref: {
+			commit: string;
+			name: string;
+		};
+		Refs: {
+			branches: components['schemas']['Ref'][];
+			default_branch: string | null;
+			tags: components['schemas']['Ref'][];
+		};
 		Repo: {
 			/** Format: date-time */
 			created_at: string;
@@ -273,6 +432,8 @@ export interface components {
 			id: number;
 			name: string;
 			owner: string;
+			/** Format: date-time */
+			pushed_at: string | null;
 			/** Format: date-time */
 			updated_at: string;
 			visibility: components['schemas']['Visibility'];
@@ -553,7 +714,7 @@ export interface operations {
 		};
 		requestBody?: never;
 		responses: {
-			/** @description Server version and signup policy */
+			/** @description Server version, signup policy and the port git listens on over SSH */
 			200: {
 				headers: {
 					[name: string]: unknown;
@@ -912,6 +1073,217 @@ export interface operations {
 			};
 			/** @description invalid description */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	contents: {
+		parameters: {
+			query?: {
+				/** @description Branch or tag name, full ref name (refs/heads/… or refs/tags/…) or full commit id; the default branch when absent */
+				ref?: string;
+				/** @description Path from the repository root; the root when absent */
+				path?: string;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description A directory listing (folders first, at most 2,000 entries, with its rendered README) or a file: highlighted text up to 256 KiB, escaped text up to 1 MiB, or image, binary or large */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Contents'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unknown_ref: no branch, tag or commit by that name; not_found: the repository or path does not exist */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid ref or path */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	raw: {
+		parameters: {
+			query?: {
+				/** @description Branch or tag name, full ref name (refs/heads/… or refs/tags/…) or full commit id; the default branch when absent */
+				ref?: string;
+				/** @description Path from the repository root; the root when absent */
+				path?: string;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The file's bytes, streamed: text as text/plain; charset=utf-8, PNG, JPEG, GIF, WebP and AVIF as their type, anything else as an application/octet-stream attachment. Always nosniff with a sandbox CSP */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/octet-stream': number[];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unknown_ref: no branch, tag or commit by that name; not_found: the repository or file does not exist, or the path is a directory */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid ref or path */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	refs: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Branches, default branch first then by name, and tags by name, each with its commit */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Refs'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found, also for a private repository you cannot read */
+			404: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -1630,6 +2002,202 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	receive_pack: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name, with or without .git */
+				repo: string;
+			};
+			cookie?: never;
+		};
+		/** @description Ref updates and pack, optionally with Content-Encoding: gzip */
+		requestBody: {
+			content: {
+				'application/x-git-receive-pack-request': number[];
+			};
+		};
+		responses: {
+			/** @description Push report; hook refusals arrive inside it as remote: lines */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/x-git-receive-pack-result': number[];
+				};
+			};
+			/** @description credentials missing or wrong */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
+				};
+			};
+			/** @description below developer, or the token lacks repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
+				};
+			};
+			/** @description repository not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
+				};
+			};
+			/** @description wrong Content-Type or an encoding other than gzip */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
+				};
+			};
+		};
+	};
+	upload_pack: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name, with or without .git */
+				repo: string;
+			};
+			cookie?: never;
+		};
+		/** @description Fetch negotiation, optionally with Content-Encoding: gzip */
+		requestBody: {
+			content: {
+				'application/x-git-upload-pack-request': number[];
+			};
+		};
+		responses: {
+			/** @description Pack stream */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/x-git-upload-pack-result': number[];
+				};
+			};
+			/** @description credentials missing or wrong */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
+				};
+			};
+			/** @description your token scope does not allow reading */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
+				};
+			};
+			/** @description repository not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
+				};
+			};
+			/** @description wrong Content-Type or an encoding other than gzip */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
+				};
+			};
+		};
+	};
+	info_refs: {
+		parameters: {
+			query?: {
+				/** @description git-upload-pack to fetch, git-receive-pack to push */
+				service?: string;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name, with or without .git */
+				repo: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Ref advertisement for git's smart HTTP protocol */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/x-git-upload-pack-advertisement': number[];
+				};
+			};
+			/** @description service missing (dumb HTTP is not served) or unknown */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
+				};
+			};
+			/** @description credentials missing or wrong; anonymous clients also get this for a private or missing repository and for any push */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
+				};
+			};
+			/** @description your role or token scope does not allow this service */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
+				};
+			};
+			/** @description repository not found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': string;
 				};
 			};
 		};

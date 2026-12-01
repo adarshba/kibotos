@@ -2,17 +2,18 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import CopyButton from '#lib/components/CopyButton.svelte';
-	import { relativeTime, remoteUrl } from '#lib/format.ts';
+	import Readme from '#lib/components/Readme.svelte';
+	import { httpLabel, relativeTime, remoteUrl } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const repo = $derived(data.repo);
 
-	const remotes = [
+	const remotes = $derived([
 		{
-			remote: 'https',
-			label: 'HTTPS',
+			remote: 'http',
+			label: httpLabel(page.url),
 			setup: '/settings/tokens',
 			action: 'Create a token',
 			hint: 'Use a personal access token as the password.'
@@ -24,7 +25,9 @@
 			action: 'Manage SSH keys',
 			hint: 'Git signs in with one of your SSH keys.'
 		}
-	] as const;
+	] as const);
+
+	const cloneUrl = $derived(remoteUrl('http', repo, page.url, data.meta.ssh_port));
 
 	const commands = (url: string) => [
 		{ label: 'Clone it', script: `git clone ${url}` },
@@ -51,7 +54,7 @@
 							{action}
 						</a>
 					</p>
-					{#each commands(remoteUrl(remote, repo, page.url)) as command (command.label)}
+					{#each commands(remoteUrl(remote, repo, page.url, data.meta.ssh_port)) as command (command.label)}
 						<h3 class="mt-4 mb-1 font-sans text-sm font-semibold">{command.label}</h3>
 						<div class="flex items-stretch overflow-hidden rounded-md border border-line">
 							<pre class="min-w-0 flex-1 overflow-x-auto bg-band px-3 py-2 font-mono text-sm"><code
@@ -71,15 +74,24 @@
 				<h2 id="clone-heading" class="mb-2 text-lg font-semibold">Clone this repository</h2>
 				<div class="flex items-stretch overflow-hidden rounded-md border border-line">
 					<pre class="min-w-0 flex-1 overflow-x-auto bg-band px-3 py-2 font-mono text-sm"><code
-							>git clone {remoteUrl('https', repo, page.url)}</code
+							>git clone {cloneUrl}</code
 						></pre>
-					<CopyButton
-						text="git clone {remoteUrl('https', repo, page.url)}"
-						label="clone command"
-						class="border-l"
-					/>
+					<CopyButton text="git clone {cloneUrl}" label="clone command" class="border-l" />
 				</div>
 			</section>
+			{#if data.readme}
+				<Readme
+					owner={repo.owner}
+					repo={repo.name}
+					ref={repo.default_branch}
+					readme={data.readme}
+				/>
+			{:else if data.missing}
+				<p class="rounded-md border border-dashed border-line px-4 py-10 text-center text-muted">
+					The default branch <code class="font-mono">{repo.default_branch}</code> has no commits. Push
+					it to see its files here.
+				</p>
+			{/if}
 		{/if}
 	</div>
 
@@ -94,6 +106,14 @@
 			<dd><time datetime={repo.created_at}>{relativeTime(repo.created_at)}</time></dd>
 			<dt class="text-muted">Updated</dt>
 			<dd><time datetime={repo.updated_at}>{relativeTime(repo.updated_at)}</time></dd>
+			<dt class="text-muted">Last push</dt>
+			<dd>
+				{#if repo.pushed_at}
+					<time datetime={repo.pushed_at}>{relativeTime(repo.pushed_at)}</time>
+				{:else}
+					Never
+				{/if}
+			</dd>
 			{#if repo.role}
 				<dt class="text-muted">Your role</dt>
 				<dd class="capitalize">{repo.role}</dd>

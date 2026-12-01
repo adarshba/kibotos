@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { compactCount, relativeTime } from './format.ts';
+import { byteSize, compactCount, httpLabel, relativeTime, remoteUrl } from './format.ts';
 
 describe('compactCount', () => {
 	test('keeps small counts exact', () => {
@@ -36,5 +36,34 @@ describe('relativeTime', () => {
 
 	test('handles timestamps in the future', () => {
 		expect(relativeTime('2026-12-01T14:00:00Z', now)).toBe('in 2 hours');
+	});
+});
+
+describe('byteSize', () => {
+	test('names bytes, then binary units with one decimal', () => {
+		expect(byteSize(0)).toBe('0 B');
+		expect(byteSize(1_023)).toBe('1,023 B');
+		expect(byteSize(1_536)).toBe('1.5 KiB');
+		expect(byteSize(1_048_576)).toBe('1 MiB');
+		expect(byteSize(5 * 1024 ** 4)).toBe('5,120 GiB');
+	});
+});
+
+describe('clone URLs', () => {
+	const repo = { owner: 'mira', name: 'dotfiles' };
+
+	test('the HTTP remote follows the page origin and its label follows the scheme', () => {
+		const local = new URL('http://127.0.0.1:38110/mira/dotfiles');
+		expect(remoteUrl('http', repo, local, 2222)).toBe('http://127.0.0.1:38110/mira/dotfiles.git');
+		expect(httpLabel(local)).toBe('HTTP');
+		expect(httpLabel(new URL('https://git.example.test/'))).toBe('HTTPS');
+	});
+
+	test('the SSH remote uses the server port and drops the default one', () => {
+		const site = new URL('https://git.example.test/mira/dotfiles');
+		expect(remoteUrl('ssh', repo, site, 38122)).toBe(
+			'ssh://git@git.example.test:38122/mira/dotfiles.git'
+		);
+		expect(remoteUrl('ssh', repo, site, 22)).toBe('ssh://git@git.example.test/mira/dotfiles.git');
 	});
 });

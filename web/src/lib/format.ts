@@ -1,9 +1,12 @@
-import { SSH_PORT } from '#lib/constants.ts';
 import type { Remote, Repo } from '#lib/types';
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
+
+const decimal = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
+
+const byteUnits = ['B', 'KiB', 'MiB', 'GiB'] as const;
 
 const units = [
 	['year', 31_536_000],
@@ -16,6 +19,11 @@ const units = [
 
 export const compactCount = (count: number) => compact.format(count);
 
+export const byteSize = (bytes: number) => {
+	const exponent = Math.min(byteUnits.length - 1, Math.floor(Math.log2(Math.max(bytes, 1)) / 10));
+	return `${decimal.format(bytes / 1024 ** exponent)} ${byteUnits[exponent]}`;
+};
+
 export const relativeTime = (iso: string, now = Date.now()) => {
 	const seconds = Math.round((Date.parse(iso) - now) / 1000);
 	const match = units.find(([, size]) => Math.abs(seconds) >= size);
@@ -24,11 +32,15 @@ export const relativeTime = (iso: string, now = Date.now()) => {
 	return relative.format(Math.round(seconds / size), unit);
 };
 
+export const httpLabel = ({ protocol }: Pick<URL, 'protocol'>) =>
+	protocol === 'https:' ? 'HTTPS' : 'HTTP';
+
 export const remoteUrl = (
 	remote: Remote,
-	{ owner, name }: Repo,
-	{ origin, hostname }: Pick<URL, 'origin' | 'hostname'>
+	{ owner, name }: Pick<Repo, 'owner' | 'name'>,
+	{ origin, hostname }: Pick<URL, 'origin' | 'hostname'>,
+	sshPort: number
 ) =>
-	remote === 'https'
+	remote === 'http'
 		? `${origin}/${owner}/${name}.git`
-		: `ssh://git@${hostname}:${SSH_PORT}/${owner}/${name}.git`;
+		: `ssh://git@${hostname}${sshPort === 22 ? '' : `:${sshPort}`}/${owner}/${name}.git`;

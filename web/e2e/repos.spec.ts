@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createRepo, signUp, unique } from './fixtures.ts';
+import { SSH_BIND, createRepo, signUp, unique } from './fixtures.ts';
 
 test('create a private repo, see it, list it, then publish it for anonymous readers', async ({
 	page,
@@ -19,7 +19,7 @@ test('create a private repo, see it, list it, then publish it for anonymous read
 		page.getByText(`git clone http://127.0.0.1:38110/${owner}/${name}.git`)
 	).toBeVisible();
 	await expect(
-		page.getByText(`git clone ssh://git@127.0.0.1:2222/${owner}/${name}.git`)
+		page.getByText(`git clone ssh://git@${SSH_BIND}/${owner}/${name}.git`)
 	).toBeVisible();
 	await expect(page.getByText('git push -u origin main').first()).toBeVisible();
 	await expect(page.getByText('Private', { exact: true })).toBeVisible();

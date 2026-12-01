@@ -6,10 +6,12 @@ use axum::{Json, Router};
 use kibotos_git::Store;
 use serde::Serialize;
 use sqlx::PgPool;
+use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 
 use crate::auth::{Limiter, Passwords};
 use crate::error::AppError;
+use crate::hook::HookEnv;
 use crate::{api, web};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum, Serialize, ToSchema)]
@@ -27,10 +29,21 @@ pub struct AppState {
     pub secure_cookies: bool,
     pub passwords: Arc<Passwords>,
     pub limiter: Arc<Limiter>,
+    pub hook: Arc<HookEnv>,
+    pub ssh_port: u16,
+    pub git_slots: Arc<Semaphore>,
 }
 
 impl AppState {
-    pub fn new(db: PgPool, repos: Store, signup: Signup, secure_cookies: bool) -> Self {
+    pub fn new(
+        db: PgPool,
+        repos: Store,
+        signup: Signup,
+        secure_cookies: bool,
+        hook: HookEnv,
+        ssh_port: u16,
+    ) -> Self {
+        let cpus = std::thread::available_parallelism().map_or(1, usize::from);
         Self {
             db,
             repos,
@@ -38,6 +51,9 @@ impl AppState {
             secure_cookies,
             passwords: Arc::new(Passwords::new()),
             limiter: Arc::default(),
+            hook: Arc::new(hook),
+            ssh_port,
+            git_slots: Arc::new(Semaphore::new(2 * cpus)),
         }
     }
 }
@@ -96,7 +112,14 @@ mod tests {
 
     async fn app(db: PgPool, dir: &tempfile::TempDir) -> Router {
         let repos = Store::open(dir.path()).await.unwrap();
-        router(AppState::new(db, repos, Signup::Closed, false))
+        router(AppState::new(
+            db,
+            repos,
+            Signup::Closed,
+            false,
+            HookEnv::default(),
+            2222,
+        ))
     }
 
     #[sqlx::test]

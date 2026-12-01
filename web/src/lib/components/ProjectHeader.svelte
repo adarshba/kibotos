@@ -3,14 +3,15 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import CopyButton from '#lib/components/CopyButton.svelte';
-	import { remoteUrl } from '#lib/format.ts';
+	import { httpLabel, remoteUrl } from '#lib/format.ts';
 	import type { Remote, RepoDetail } from '#lib/types';
 
-	let { repo, children }: { repo: RepoDetail; children: Snippet } = $props();
+	let { repo, sshPort, children }: { repo: RepoDetail; sshPort: number; children: Snippet } =
+		$props();
 
-	let remote: Remote = $state('https');
+	let remote: Remote = $state('http');
 
-	const url = $derived(remoteUrl(remote, repo, page.url));
+	const url = $derived(remoteUrl(remote, repo, page.url, sshPort));
 </script>
 
 <div class="border-b border-line bg-band">
@@ -40,10 +41,10 @@
 					<button
 						type="button"
 						class="px-2 font-semibold aria-pressed:bg-ink aria-pressed:text-surface"
-						aria-pressed={remote === 'https'}
-						onclick={() => (remote = 'https')}
+						aria-pressed={remote === 'http'}
+						onclick={() => (remote = 'http')}
 					>
-						HTTPS
+						{httpLabel(page.url)}
 					</button>
 					<button
 						type="button"

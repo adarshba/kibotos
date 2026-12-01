@@ -1,8 +1,6 @@
 import { createContext } from 'svelte';
 import type { Failure, FormState, Role, Scope } from '#lib/types';
 
-export const SSH_PORT = 2222;
-
 export const SOURCE_URL = 'https://github.com/adarshba/kibotos';
 
 export const PAGE_SIZE = 50;

@@ -10,7 +10,7 @@
 	<title>{data.repo.owner}/{data.repo.name} – kibotos</title>
 </svelte:head>
 
-<ProjectHeader repo={data.repo}>
+<ProjectHeader repo={data.repo} sshPort={data.meta.ssh_port}>
 	<Tabs repo={data.repo} />
 </ProjectHeader>
 

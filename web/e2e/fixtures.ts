@@ -10,6 +10,8 @@ export const PASSWORD = 'correct horse battery';
 
 export const CSRF = { 'x-kibotos-csrf': '1' };
 
+export const SSH_BIND = '127.0.0.1:38122';
+
 let sequence = 0;
 
 export const unique = (prefix: string) =>

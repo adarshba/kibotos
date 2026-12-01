@@ -9,9 +9,14 @@ await mock.module('$app/navigation', () => ({
 		return Promise.resolve();
 	}
 }));
-await mock.module('$app/paths', () => ({ resolve: (path: string) => path }));
+await mock.module('$app/paths', () => ({
+	resolve: (id: string, params: Record<string, string> = {}) =>
+		id.replace(/\/\[(?:\.\.\.)?(\w+)\]/g, (_, name: string) =>
+			params[name] ? `/${params[name]}` : ''
+		)
+}));
 
-const { api, ApiError, safeNext } = await import('./api.ts');
+const { api, ApiError, rawHref, refChoices, safeNext, treeHref } = await import('./api.ts');
 
 const requests: Request[] = [];
 let reply: () => Response | Promise<Response>;
@@ -88,6 +93,58 @@ describe('requests', () => {
 		reply = () => Response.json({});
 		await api.repo('mira', 'a b');
 		expect(new URL(requests[0]?.url ?? '').pathname).toBe('/api/v1/repos/mira/a%20b');
+	});
+});
+
+describe('browsing', () => {
+	test('a ref with a slash stays one segment and each path segment is escaped', () => {
+		expect(treeHref('mira', 'dotfiles', 'feature/x', 'docs/a b/#1.md')).toBe(
+			'/mira/dotfiles/tree/feature%2Fx/docs/a%20b/%231.md'
+		);
+		expect(treeHref('mira', 'dotfiles', 'main')).toBe('/mira/dotfiles/tree/main');
+	});
+
+	test('contents asks for the default branch unless a ref is given', async () => {
+		reply = () => Response.json({ kind: 'tree', entries: [] });
+		await api.contents('mira', 'dotfiles');
+		await api.contents('mira', 'dotfiles', 'feature/x', 'src/a b.rs');
+		const [root, file] = requests.map((request) => new URL(request.url));
+		expect(root?.pathname).toBe('/api/v1/repos/mira/dotfiles/contents');
+		expect(root?.searchParams.has('ref')).toBe(false);
+		expect(file?.searchParams.get('ref')).toBe('feature/x');
+		expect(file?.searchParams.get('path')).toBe('src/a b.rs');
+	});
+
+	test('a tag that shares a branch name links by its full name and is picked as the tag', () => {
+		const refs = {
+			default_branch: 'main',
+			branches: [
+				{ name: 'main', commit: 'a' },
+				{ name: 'v1', commit: 'b' }
+			],
+			tags: [
+				{ name: 'v1', commit: 'c' },
+				{ name: 'v2', commit: 'd' }
+			]
+		};
+		const bare = refChoices(refs, 'v1');
+		expect(bare.tags.map(({ rev }) => rev)).toEqual(['refs/tags/v1', 'v2']);
+		expect(bare.branches.map(({ rev }) => rev)).toEqual(['main', 'v1']);
+		expect(bare.selected).toMatchObject({ kind: 'Branch', name: 'v1' });
+		expect(refChoices(refs, 'refs/tags/v1').selected).toMatchObject({ kind: 'Tag', name: 'v1' });
+		expect(refChoices(refs, 'refs/heads/v1').selected).toMatchObject({
+			kind: 'Branch',
+			name: 'v1'
+		});
+		expect(refChoices(refs, 'v2').selected).toMatchObject({ kind: 'Tag', name: 'v2' });
+		expect(refChoices(refs, 'abc123').selected).toBeUndefined();
+	});
+
+	test('raw links pin the commit that was shown', () => {
+		const raw = new URL(rawHref('mira', 'dotfiles', 'abc123', 'img/logo&1.png'), 'http://k.test');
+		expect(raw.pathname).toBe('/api/v1/repos/mira/dotfiles/raw');
+		expect(raw.searchParams.get('ref')).toBe('abc123');
+		expect(raw.searchParams.get('path')).toBe('img/logo&1.png');
 	});
 });
 
