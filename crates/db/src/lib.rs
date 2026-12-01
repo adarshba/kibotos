@@ -1,0 +1,212 @@
+pub mod users;
+
+use std::time::Duration;
+
+use sqlx::PgPool;
+use sqlx::migrate::MigrateError;
+use sqlx::postgres::PgPoolOptions;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum Error {
+    #[error("username is taken")]
+    UsernameTaken,
+    #[error("email is taken")]
+    EmailTaken,
+    #[error(transparent)]
+    Sqlx(#[from] sqlx::Error),
+    #[error(transparent)]
+    Migrate(#[from] MigrateError),
+}
+
+pub async fn connect(url: &str) -> Result<PgPool, Error> {
+    let pool = PgPoolOptions::new()
+        .acquire_timeout(Duration::from_secs(5))
+        .connect(url)
+        .await?;
+    Ok(pool)
+}
+
+pub async fn migrate(pool: &PgPool) -> Result<(), Error> {
+    sqlx::migrate!().run(pool).await?;
+    Ok(())
+}
+
+pub async fn ping(pool: &PgPool) -> Result<(), Error> {
+    sqlx::query("select 1").execute(pool).await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use sqlx::PgPool;
+    use sqlx::error::{DatabaseError, ErrorKind};
+
+    async fn exec(pool: &PgPool, sql: &'static str) -> Result<(), sqlx::Error> {
+        sqlx::query(sql).execute(pool).await.map(drop)
+    }
+
+    async fn constraint(pool: &PgPool, sql: &'static str) -> Option<String> {
+        let err = exec(pool, sql).await.expect_err(sql);
+        err.as_database_error()
+            .and_then(|db| db.constraint())
+            .map(str::to_owned)
+    }
+
+    async fn two_repos(pool: &PgPool) {
+        for sql in [
+            "insert into owners (id, kind, name) overriding system value values (1, 'org', 'acme')",
+            "insert into repos (id, owner_id, name) overriding system value values (1, 1, 'one'), (2, 1, 'two')",
+            "insert into milestones (id, repo_id, title) overriding system value values (1, 1, 'm1'), (2, 2, 'm2')",
+            "insert into labels (id, repo_id, name, color) overriding system value values (1, 1, 'l1', '#000000'), (2, 2, 'l2', '#000000')",
+            "insert into issues (id, repo_id, number, title) overriding system value values (1, 1, 1, 'i1')",
+            "insert into pull_requests (id, repo_id, number, title, source_branch, target_branch, head_sha) overriding system value \
+             values (1, 1, 2, 'p1', 'topic', 'main', repeat('a', 40)), (2, 1, 3, 'p2', 'other', 'main', repeat('a', 40))",
+            "insert into pr_comments (id, pr_id, body) overriding system value values (1, 1, 'c1'), (2, 2, 'c2')",
+        ] {
+            exec(pool, sql).await.expect(sql);
+        }
+    }
+
+    #[sqlx::test]
+    async fn references_stay_inside_their_repo(pool: PgPool) {
+        two_repos(&pool).await;
+        let cases = [
+            (
+                "update issues set milestone_id = 2 where id = 1",
+                "issues_repo_id_milestone_id_fkey",
+            ),
+            (
+                "insert into issue_labels (repo_id, issue_id, label_id) values (1, 1, 2)",
+                "issue_labels_repo_id_label_id_fkey",
+            ),
+            (
+                "insert into issue_labels (repo_id, issue_id, label_id) values (2, 1, 2)",
+                "issue_labels_repo_id_issue_id_fkey",
+            ),
+            (
+                "insert into pipelines (repo_id, pr_id, ref, commit_sha, trigger) values (2, 1, 'refs/heads/main', repeat('a', 40), 'push')",
+                "pipelines_repo_id_pr_id_fkey",
+            ),
+            (
+                "insert into pr_comments (id, pr_id, parent_id, body) overriding system value values (3, 2, 1, 'reply')",
+                "pr_comments_pr_id_parent_id_fkey",
+            ),
+            (
+                "insert into pr_tasks (pr_id, comment_id, body) values (2, 1, 'task')",
+                "pr_tasks_pr_id_comment_id_fkey",
+            ),
+        ];
+        for (sql, name) in cases {
+            assert_eq!(constraint(&pool, sql).await.as_deref(), Some(name), "{sql}");
+        }
+    }
+
+    #[sqlx::test]
+    async fn same_repo_references_are_kept_and_cleared(pool: PgPool) {
+        two_repos(&pool).await;
+        for sql in [
+            "update issues set milestone_id = 1 where id = 1",
+            "insert into issue_labels (repo_id, issue_id, label_id) values (1, 1, 1)",
+            "insert into pipelines (repo_id, pr_id, ref, commit_sha, trigger) values (1, 1, 'refs/heads/main', repeat('a', 40), 'push')",
+            "insert into pr_comments (id, pr_id, parent_id, body) overriding system value values (3, 1, 1, 'reply')",
+            "insert into pr_tasks (pr_id, comment_id, body) values (1, 1, 'task')",
+            "delete from milestones where id = 1",
+            "delete from pull_requests where id = 1",
+        ] {
+            exec(&pool, sql).await.expect(sql);
+        }
+        let (repo, milestone): (i64, Option<i64>) =
+            sqlx::query_as("select repo_id, milestone_id from issues where id = 1")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!((repo, milestone), (1, None));
+        let (repo, pr): (i64, Option<i64>) = sqlx::query_as("select repo_id, pr_id from pipelines")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!((repo, pr), (1, None));
+    }
+
+    #[sqlx::test]
+    async fn merge_and_resolve_fields_follow_state(pool: PgPool) {
+        two_repos(&pool).await;
+        for sql in [
+            "insert into owners (id, kind, name) overriding system value values (2, 'user', 'alice')",
+            "insert into users (id, email, password_hash) values (2, 'alice@example.com', 'x')",
+            "insert into pr_tasks (id, pr_id, body) overriding system value values (1, 1, 'task')",
+        ] {
+            exec(&pool, sql).await.expect(sql);
+        }
+        for sql in [
+            "update pull_requests set state = 'declined', closed_at = now(), merged_at = now(), merge_sha = repeat('b', 40) where id = 1",
+            "update pull_requests set merge_strategy = 'squash', merge_sha = repeat('b', 40) where id = 1",
+            "update pull_requests set state = 'declined', closed_at = now(), merged_by = 2 where id = 1",
+            "update pull_requests set state = 'merged', closed_at = now(), merged_at = now(), merge_strategy = 'merge' where id = 1",
+            "update pr_tasks set resolved_by = 2 where id = 1",
+        ] {
+            let err = exec(&pool, sql).await.expect_err(sql);
+            assert!(
+                matches!(
+                    err.as_database_error().map(DatabaseError::kind),
+                    Some(ErrorKind::CheckViolation)
+                ),
+                "{sql}: {err}"
+            );
+        }
+        for sql in [
+            "update pull_requests set state = 'merged', closed_at = now(), merged_at = now(), \
+             merge_strategy = 'merge', merge_sha = repeat('b', 40), merged_by = 2 where id = 1",
+            "update pr_tasks set state = 'resolved', resolved_at = now(), resolved_by = 2 where id = 1",
+        ] {
+            exec(&pool, sql).await.expect(sql);
+        }
+    }
+
+    #[sqlx::test]
+    async fn owner_delete_is_refused_until_its_repos_leave_disk(pool: PgPool) {
+        two_repos(&pool).await;
+        assert_eq!(
+            constraint(&pool, "delete from owners where id = 1")
+                .await
+                .as_deref(),
+            Some("repos_owner_id_fkey")
+        );
+    }
+
+    #[sqlx::test]
+    async fn issues_and_pull_requests_share_numbers(pool: PgPool) {
+        two_repos(&pool).await;
+        let (next,): (i64,) = sqlx::query_as("select next_number from repos where id = 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(next, 1);
+        let columns: Vec<(String,)> = sqlx::query_as(
+            "select column_name::text from information_schema.columns \
+             where table_name = 'repos' and column_name like 'next\\_%'",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(columns, [("next_number".to_owned(),)]);
+    }
+
+    #[sqlx::test]
+    async fn every_foreign_key_has_an_index(pool: PgPool) {
+        let missing: Vec<(String,)> = sqlx::query_as(
+            "select c.conname::text from pg_constraint c \
+             where c.contype = 'f' and not exists ( \
+                 select 1 from pg_index i where i.indrelid = c.conrelid and ( \
+                     ((i.indkey::int2[])[0:cardinality(c.conkey) - 1] @> c.conkey \
+                         and (i.indkey::int2[])[0:cardinality(c.conkey) - 1] <@ c.conkey) \
+                     or (i.indisunique and i.indkey::int2[] <@ c.conkey))) \
+             order by 1",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(missing, []);
+    }
+}

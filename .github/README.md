@@ -8,9 +8,33 @@ seventeen dashboards, you know where to find one.
 The name is Greek: κιβωτός, a chest. You put things in it you don't
 want to lose. Your code, for instance.
 
-It does not exist yet. What exists is a spec (see plans/product-spec.md). Code comes
-next. Don't clone this expecting a product; clone it if you want to
-help write one.
+It is early. The server runs, serves the UI shell and answers health
+checks; repositories, issues and pull requests come next, in the order
+listed in tasks/todo.md. plans/architecture.md holds the decisions.
+Don't clone this expecting a product; clone it if you want to help
+write one.
+
+
+BUILDING
+
+You need rustup (rust-toolchain.toml picks the compiler), Bun 1.4 and
+Podman. Then, from the repo root:
+
+    make setup    # starts Postgres (podman container kibotos-pg on
+                  # 127.0.0.1:55432), installs web deps, runs migrations
+    make dev      # server on 127.0.0.1:3100, Vite on its own port with
+                  # /api, /healthz and /readyz proxied to the server
+    make check    # fmt, clippy, cargo tests, web check, lint and tests
+    make build    # builds the web UI, then target/release/kibotos
+
+The release binary carries the UI inside it. To run it:
+
+    export KIBOTOS_DATABASE_URL=postgres://kibotos:kibotos@127.0.0.1:55432/kibotos
+    ./target/release/kibotos migrate
+    ./target/release/kibotos serve --bind 127.0.0.1:3000 --data-dir ./data
+
+Every flag also reads a KIBOTOS_* variable; `kibotos serve --help`
+lists them.
 
 
 WHY
@@ -28,8 +52,8 @@ WHAT IT WILL DO
  - history: log, commits, diffs, branches, tags, README on the front page
  - issues: open, comment, close, labels, milestones, #123 references
  - pull requests: three-dot compare, inline review, merge, squash or
-   rebase, CI status on the page
- - CI: a .ci.yml in the repo, jobs in containers, logs streamed live
+   fast-forward, CI status on the page
+ - CI: a .kibotos-ci.yml in the repo, jobs in containers, logs streamed live
  - orgs, teams, tokens, webhooks, deploy keys, an OpenAPI that matches
    the code
 
@@ -42,10 +66,10 @@ is welcome to try, somewhere else.
 STACK
 
  - backend: Rust, axum, tokio, sqlx, git2
- - database: PostgreSQL (SQLite for small installs and dev)
+ - database: PostgreSQL 18
  - frontend: SvelteKit, TypeScript, Tailwind, built with Bun, embedded
    in the binary
- - CI runner: separate binary, talks to Docker
+ - CI runner: separate binary, runs jobs on Podman or Docker
 
 Repositories live on disk as bare repos under `data/repos/<owner>/<name>.git`.
 The database stores metadata. It never stores your code. If you lose

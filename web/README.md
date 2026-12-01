@@ -1,0 +1,10 @@
+# kibotos web
+
+The kibotos UI: SvelteKit, Svelte 5 runes, Tailwind v4, built as a static SPA that the server embeds.
+
+```sh
+bun install
+bun run dev      # proxies /api, /healthz and /readyz to $KIBOTOS_BIND (default 127.0.0.1:3000)
+bun run build    # writes build/, with index.html as the SPA fallback
+bun run check && bun run lint && bun run test
+```

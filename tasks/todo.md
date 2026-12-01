@@ -1,0 +1,35 @@
+# kibotos build checklist
+
+Decisions: `plans/architecture.md`.
+
+Done = all phases below merged to `main` through PRs, GitHub CI green, and the Playwright Firefox e2e suite
+passing against a release build.
+
+How each phase runs (pstack, `~/.claude/plugins/cache/cursor-plugins/pstack/0.15.50`):
+1. Branch `phase-N-<slug>` from `main`.
+Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never fable (user's rule).
+
+2. Feature playbook: shape first (architect), then `pstack:poteto-agent` delegates, whose kickoff
+   starts with `Read <pstack>/skills/poteto-mode/worker.md before anything else.`. Backend and web run in
+   parallel only on disjoint files.
+3. `pstack:comment-sicko` pass, then interrogate: three opus-high adversaries, each with a different lens, break the
+   branch in worktrees; only findings proven by a rerun survive; a fresh delegate fixes them.
+4. Verify in Firefox against the running build.
+5. PR titled `type(scope): subject`, body with Why / What changed / Scope / Tradeoffs / Blast Radius /
+   Verification. Push `--no-verify`, wait for CI green, squash-merge, tick the box here.
+
+- [ ] 0. Starters: Cargo workspace, crates, first migration, `kibotos serve` with `/healthz`, SvelteKit shell embedded, dev scripts, repo CI
+- [ ] 1. Foundation: signup, login, sessions, tokens, repo create/list/delete, Pagure-style shell
+- [ ] 2. Git hosting: smart HTTP clone/push with PATs, SSH, file tree, blob view, raw
+- [ ] 3. History: commit log, commit diff, branches, tags, README rendering
+- [ ] 4. Issues: create, comment, close, labels, milestones, assignees, #refs
+- [ ] 5. Pull requests: compare, inline review, approvals, tasks, merge checks, merge/squash/ff
+- [ ] 6. Branch permissions and default reviewers, enforced in hooks
+- [ ] 7. CI: `.kibotos-ci.yml`, queue, runner on Podman, live logs, PR status
+- [ ] 8. Platform: orgs, teams, webhooks, deploy keys, OpenAPI page, search
+- [ ] 9. Bitbucket DC importer
+- [ ] 10. Delivery: container image, compose, backup docs, full Playwright Firefox e2e, final review
+
+## Deferred
+
+- `web/vite.config.ts`: drop the `compilerOptions.runes` override once on Svelte 6, where runes mode is the default.

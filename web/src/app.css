@@ -1,0 +1,117 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque/wght.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+@import '@fontsource-variable/atkinson-hyperlegible-mono/wght.css';
+
+@theme {
+	--color-*: initial;
+	--color-canvas: #f3f5f7;
+	--color-surface: #ffffff;
+	--color-band: #e4eaf0;
+	--color-ink: #1d3a5c;
+	--color-text: #22303d;
+	--color-muted: #56677a;
+	--color-line: #cdd5dd;
+	--color-badge: #d5dee7;
+	--color-accent: #c4841d;
+	--color-ok: #2e7d77;
+	--color-danger: #b5452f;
+	--color-masthead: #1d3a5c;
+	--color-on-masthead: #eef2f6;
+	--color-transparent: transparent;
+	--color-current: currentColor;
+
+	--font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+	--font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+	--font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
+}
+
+@layer base {
+	:root {
+		color-scheme: light;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		:root {
+			color-scheme: dark;
+			--color-canvas: #15202b;
+			--color-surface: #1b2836;
+			--color-band: #1f3042;
+			--color-ink: #dbe6f0;
+			--color-text: #c9d4de;
+			--color-muted: #8fa0b0;
+			--color-line: #34465a;
+			--color-badge: #2c3f54;
+			--color-accent: #e0a446;
+			--color-ok: #5fb3ac;
+			--color-danger: #e07a62;
+			--color-masthead: #101a24;
+			--color-on-masthead: #dbe6f0;
+		}
+	}
+
+	body {
+		@apply bg-canvas font-sans text-text antialiased;
+	}
+
+	h1,
+	h2,
+	h3 {
+		@apply font-display text-ink;
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation-duration: 0.01ms !important;
+			animation-iteration-count: 1 !important;
+			transition-duration: 0.01ms !important;
+		}
+	}
+}
+
+@layer components {
+	.readme {
+		@apply leading-relaxed;
+
+		& h1 {
+			@apply mb-4 text-3xl font-bold;
+		}
+
+		& h2 {
+			@apply mt-8 mb-3 border-b border-line pb-1 text-xl font-semibold;
+		}
+
+		& p,
+		& ul,
+		& pre {
+			@apply mb-4;
+		}
+
+		& ul {
+			@apply list-disc pl-6;
+		}
+
+		& a {
+			@apply text-ink underline underline-offset-2;
+		}
+
+		& code {
+			@apply rounded bg-band px-1 font-mono text-[0.9em];
+		}
+
+		& pre {
+			@apply overflow-x-auto rounded-md bg-band p-4 font-mono text-sm;
+
+			& code {
+				@apply bg-transparent p-0;
+			}
+		}
+	}
+}

@@ -1,0 +1,83 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run lint
+      - run: bun run test
+      - run: bun run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-build
+          path: web/build
+          if-no-files-found: error
+
+  rust:
+    needs: web
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: kibotos
+          POSTGRES_PASSWORD: kibotos
+          POSTGRES_DB: kibotos
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username kibotos"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://kibotos:kibotos@127.0.0.1:5432/kibotos
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-build
+          path: web/build
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  release:
+    needs: [web, rust]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-build
+          path: web/build
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kibotos-linux-x86_64
+          path: |
+            target/release/kibotos
+            target/release/kibotos-runner
+          if-no-files-found: error

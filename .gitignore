@@ -1,0 +1,4 @@
+.vercel
+target/
+data/
+.claude/worktrees/
