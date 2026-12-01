@@ -462,7 +462,7 @@
 				],
 				"responses": {
 					"200": {
-						"description": "The repository, whether it has any refs, and your role",
+						"description": "The repository, whether it has any refs, its branch and tag counts, and your role",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -715,6 +715,344 @@
 					}
 				},
 				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/branches": {
+			"get": {
+				"tags": ["history"],
+				"operationId": "branches",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Branches, the default first, then by newest commit and name, 50 per page, each with its commits ahead of and behind the default branch (null for the default itself or when it does not exist)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BranchPage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found, also for a private repository you cannot read",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/commits": {
+			"get": {
+				"tags": ["history"],
+				"operationId": "commits",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "ref",
+						"in": "query",
+						"description": "Branch or tag name, full ref name (refs/heads/… or refs/tags/…) or full commit id; the default branch when absent",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "path",
+						"in": "query",
+						"description": "Path from the repository root; the root when absent",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Commits reachable from the ref, children before parents and otherwise newest first, 50 per page. With a path, only commits whose entry there differs from every parent's; renames are not followed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CommitPage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "unknown_ref: no branch, tag or commit by that name, or the default branch has no commits yet; not_found: the repository does not exist",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid ref, path or page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/commits/{sha}": {
+			"get": {
+				"tags": ["history"],
+				"operationId": "commit",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "sha",
+						"in": "path",
+						"description": "Commit id or a unique prefix of at least 7 hex characters",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The commit with its unified diff against the first parent (the empty tree for a root), renames detected. At most 300 files are listed; a side over 1 MiB is large, and once 10,000 lines are shown further files are omitted with their counts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CommitDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository does not exist, or no single commit matches",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid sha",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
 					{
 						"session": []
 					},
@@ -1016,6 +1354,113 @@
 					},
 					"404": {
 						"description": "not_found, also for a private repository you cannot read",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/tags": {
+			"get": {
+				"tags": ["history"],
+				"operationId": "tags",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Tags that point at commits, newest commit first then by name, 50 per page, with the message and tagger of annotated tags",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TagPage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found, also for a private repository you cannot read",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid page",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -2186,6 +2631,25 @@
 	},
 	"components": {
 		"schemas": {
+			"Annotation": {
+				"type": "object",
+				"required": ["message", "tagger"],
+				"properties": {
+					"message": {
+						"type": "string"
+					},
+					"tagger": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/Person"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
+			},
 			"BlobBody": {
 				"oneOf": [
 					{
@@ -2239,6 +2703,111 @@
 						}
 					}
 				]
+			},
+			"Branch": {
+				"type": "object",
+				"required": ["name", "default", "commit", "divergence"],
+				"properties": {
+					"commit": {
+						"$ref": "#/components/schemas/CommitSummary"
+					},
+					"default": {
+						"type": "boolean"
+					},
+					"divergence": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/Divergence"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"name": {
+						"type": "string"
+					}
+				}
+			},
+			"BranchPage": {
+				"type": "object",
+				"required": ["branches", "more"],
+				"properties": {
+					"branches": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Branch"
+						}
+					},
+					"more": {
+						"type": "boolean"
+					}
+				}
+			},
+			"CommitDetail": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/CommitSummary"
+					},
+					{
+						"type": "object",
+						"required": ["body", "diff"],
+						"properties": {
+							"body": {
+								"type": "string"
+							},
+							"diff": {
+								"$ref": "#/components/schemas/Diff"
+							}
+						}
+					}
+				]
+			},
+			"CommitPage": {
+				"type": "object",
+				"required": ["commits", "more", "exists"],
+				"properties": {
+					"commits": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CommitSummary"
+						}
+					},
+					"exists": {
+						"type": "boolean",
+						"description": "Whether the path exists at the ref; always true without a path"
+					},
+					"more": {
+						"type": "boolean"
+					}
+				}
+			},
+			"CommitSummary": {
+				"type": "object",
+				"required": ["sha", "short", "subject", "author", "committer", "parents"],
+				"properties": {
+					"author": {
+						"$ref": "#/components/schemas/Person"
+					},
+					"committer": {
+						"$ref": "#/components/schemas/Person"
+					},
+					"parents": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"sha": {
+						"type": "string"
+					},
+					"short": {
+						"type": "string"
+					},
+					"subject": {
+						"type": "string"
+					}
+				}
 			},
 			"Contents": {
 				"oneOf": [
@@ -2315,6 +2884,69 @@
 					}
 				}
 			},
+			"Diff": {
+				"type": "object",
+				"required": ["files", "changed", "additions", "deletions", "truncated"],
+				"properties": {
+					"additions": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"changed": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"deletions": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/FileDiff"
+						}
+					},
+					"truncated": {
+						"type": "boolean"
+					}
+				}
+			},
+			"DiffLine": {
+				"type": "object",
+				"required": ["kind", "old", "new", "html"],
+				"properties": {
+					"html": {
+						"type": "string"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/LineKind"
+					},
+					"new": {
+						"type": ["integer", "null"],
+						"format": "int32",
+						"minimum": 0
+					},
+					"old": {
+						"type": ["integer", "null"],
+						"format": "int32",
+						"minimum": 0
+					}
+				}
+			},
+			"Divergence": {
+				"type": "object",
+				"required": ["ahead", "behind"],
+				"properties": {
+					"ahead": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"behind": {
+						"type": "integer",
+						"minimum": 0
+					}
+				}
+			},
 			"Entry": {
 				"type": "object",
 				"required": ["name", "path", "kind", "size"],
@@ -2363,6 +2995,67 @@
 					}
 				}
 			},
+			"FileDiff": {
+				"type": "object",
+				"required": ["status", "path", "old_path", "additions", "deletions", "patch"],
+				"properties": {
+					"additions": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"deletions": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"old_path": {
+						"type": ["string", "null"]
+					},
+					"patch": {
+						"$ref": "#/components/schemas/Patch"
+					},
+					"path": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/components/schemas/Status"
+					}
+				}
+			},
+			"Hunk": {
+				"type": "object",
+				"required": ["old_start", "old_lines", "new_start", "new_lines", "header", "lines"],
+				"properties": {
+					"header": {
+						"type": "string"
+					},
+					"lines": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/DiffLine"
+						}
+					},
+					"new_lines": {
+						"type": "integer",
+						"format": "int32",
+						"minimum": 0
+					},
+					"new_start": {
+						"type": "integer",
+						"format": "int32",
+						"minimum": 0
+					},
+					"old_lines": {
+						"type": "integer",
+						"format": "int32",
+						"minimum": 0
+					},
+					"old_start": {
+						"type": "integer",
+						"format": "int32",
+						"minimum": 0
+					}
+				}
+			},
 			"KeyRequest": {
 				"type": "object",
 				"required": ["key"],
@@ -2374,6 +3067,10 @@
 						"type": ["string", "null"]
 					}
 				}
+			},
+			"LineKind": {
+				"type": "string",
+				"enum": ["context", "added", "removed"]
 			},
 			"LoginRequest": {
 				"type": "object",
@@ -2413,6 +3110,72 @@
 					},
 					"new_password": {
 						"type": "string"
+					}
+				}
+			},
+			"Patch": {
+				"oneOf": [
+					{
+						"type": "object",
+						"required": ["hunks", "kind"],
+						"properties": {
+							"hunks": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/Hunk"
+								}
+							},
+							"kind": {
+								"type": "string",
+								"enum": ["text"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["binary"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["large"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["omitted"]
+							}
+						}
+					}
+				]
+			},
+			"Person": {
+				"type": "object",
+				"required": ["name", "email", "time"],
+				"properties": {
+					"email": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"time": {
+						"type": "string",
+						"format": "date-time"
 					}
 				}
 			},
@@ -2526,8 +3289,12 @@
 					},
 					{
 						"type": "object",
-						"required": ["empty", "role"],
+						"required": ["empty", "branches", "tags", "role"],
 						"properties": {
+							"branches": {
+								"type": "integer",
+								"minimum": 0
+							},
 							"empty": {
 								"type": "boolean"
 							},
@@ -2540,6 +3307,10 @@
 										"type": "null"
 									}
 								]
+							},
+							"tags": {
+								"type": "integer",
+								"minimum": 0
 							}
 						}
 					}
@@ -2639,6 +3410,47 @@
 					},
 					"title": {
 						"type": "string"
+					}
+				}
+			},
+			"Status": {
+				"type": "string",
+				"enum": ["added", "modified", "deleted", "renamed"]
+			},
+			"Tag": {
+				"type": "object",
+				"required": ["name", "commit", "annotation"],
+				"properties": {
+					"annotation": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/Annotation"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"commit": {
+						"$ref": "#/components/schemas/CommitSummary"
+					},
+					"name": {
+						"type": "string"
+					}
+				}
+			},
+			"TagPage": {
+				"type": "object",
+				"required": ["tags", "more"],
+				"properties": {
+					"more": {
+						"type": "boolean"
+					},
+					"tags": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Tag"
+						}
 					}
 				}
 			},

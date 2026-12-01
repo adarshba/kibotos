@@ -142,7 +142,7 @@ impl From<kibotos_git::Error> for AppError {
                 AppError::NotFound
             }
             Error::UnknownRev(_) => AppError::UnknownRef,
-            Error::NoPath(_) => AppError::NotFound,
+            Error::NoPath(_) | Error::UnknownCommit(_) => AppError::NotFound,
             err => AppError::internal(err),
         }
     }

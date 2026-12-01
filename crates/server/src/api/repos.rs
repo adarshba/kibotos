@@ -17,6 +17,8 @@ pub struct RepoDetail {
     #[serde(flatten)]
     repo: Repo,
     empty: bool,
+    branches: usize,
+    tags: usize,
     #[schema(required = true)]
     role: Option<Role>,
 }
@@ -39,8 +41,8 @@ pub struct RepoUpdateRequest {
 }
 
 async fn detail(state: &AppState, repo: Repo, role: Option<Role>) -> Result<RepoDetail, AppError> {
-    let empty = match state.repos.is_empty(&repo.owner, &repo.name).await {
-        Ok(empty) => empty,
+    let counts = match state.repos.stats(&repo.owner, &repo.name).await {
+        Ok(counts) => counts,
         Err(kibotos_git::Error::Missing(_)) => {
             tracing::warn!(repo = repo.id, owner = %repo.owner, name = %repo.name, "repository directory missing");
             return Err(AppError::NotFound);
@@ -50,7 +52,13 @@ async fn detail(state: &AppState, repo: Repo, role: Option<Role>) -> Result<Repo
             return Err(err.into());
         }
     };
-    Ok(RepoDetail { repo, empty, role })
+    Ok(RepoDetail {
+        repo,
+        empty: counts.empty,
+        branches: counts.branches,
+        tags: counts.tags,
+        role,
+    })
 }
 
 #[utoipa::path(
@@ -161,7 +169,7 @@ pub async fn create(
         ("name" = String, Path, description = "Repository name"),
     ),
     responses(
-        (status = 200, description = "The repository, whether it has any refs, and your role", body = RepoDetail),
+        (status = 200, description = "The repository, whether it has any refs, its branch and tag counts, and your role", body = RepoDetail),
         (status = 403, description = "forbidden: the token lacks repo:read or repo:write", body = ErrorBody),
         (status = 404, description = "not_found, also for a private repository you cannot read or one being deleted", body = ErrorBody),
     )

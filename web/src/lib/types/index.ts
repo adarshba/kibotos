@@ -25,6 +25,15 @@ export type RepoDetail = Schemas['RepoDetail'];
 export type Refs = Schemas['Refs'];
 export type EntryKind = Schemas['EntryKind'];
 
+export type Person = Schemas['Person'];
+export type CommitSummary = Schemas['CommitSummary'];
+export type CommitPage = Schemas['CommitPage'];
+export type Divergence = Schemas['Divergence'];
+export type Branch = Schemas['Branch'];
+export type BranchPage = Schemas['BranchPage'];
+export type Tag = Schemas['Tag'];
+export type TagPage = Schemas['TagPage'];
+
 declare const trusted: unique symbol;
 
 export type SafeHtml = string & { readonly [trusted]: true };
@@ -41,6 +50,15 @@ export type Blob = Omit<Extract<Schemas['Contents'], { kind: 'blob' }>, 'body'> 
 	body: Sanitised<Extract<BlobBody, { kind: 'text' }>> | Exclude<BlobBody, { kind: 'text' }>;
 };
 export type Contents = Tree | Blob;
+
+type DiffLine = Sanitised<Schemas['DiffLine']>;
+type Hunk = Omit<Schemas['Hunk'], 'lines'> & { lines: DiffLine[] };
+type TextPatch = Omit<Extract<Schemas['Patch'], { kind: 'text' }>, 'hunks'> & { hunks: Hunk[] };
+
+export type Patch = TextPatch | Exclude<Schemas['Patch'], { kind: 'text' }>;
+export type FileDiff = Omit<Schemas['FileDiff'], 'patch'> & { patch: Patch };
+export type Diff = Omit<Schemas['Diff'], 'files'> & { files: FileDiff[] };
+export type CommitDetail = Omit<Schemas['CommitDetail'], 'diff'> & { diff: Diff };
 
 export type Health = 'checking' | 'up' | 'down';
 

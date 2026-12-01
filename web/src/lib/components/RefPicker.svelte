@@ -1,10 +1,14 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
-	import { refChoices, treeHref } from '#lib/api.ts';
+	import type { ResolvedPathname } from '$app/types';
+	import { refChoices } from '#lib/api.ts';
 	import type { Refs } from '#lib/types';
 
-	let { owner, repo, refs, current }: { owner: string; repo: string; refs: Refs; current: string } =
-		$props();
+	let {
+		refs,
+		current,
+		href
+	}: { refs: Refs; current: string; href: (rev: string) => ResolvedPathname } = $props();
 
 	let open = $state(false);
 	let menu: HTMLDetailsElement | undefined = $state();
@@ -65,7 +69,7 @@
 				{#each group.refs as ref (ref.name)}
 					<li>
 						<a
-							href={treeHref(owner, repo, ref.rev)}
+							href={href(ref.rev)}
 							aria-current={ref === choices.selected ? 'true' : undefined}
 							class="block truncate px-4 py-1.5 font-mono text-sm hover:bg-band aria-[current=true]:font-semibold aria-[current=true]:text-ink"
 						>

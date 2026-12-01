@@ -1,5 +1,6 @@
 mod account;
 mod files;
+mod history;
 mod keys;
 mod repos;
 mod tokens;
@@ -144,6 +145,10 @@ pub fn routes() -> (Router<AppState>, OpenApi) {
         .routes(routes!(files::refs))
         .routes(routes!(files::contents))
         .routes(routes!(files::raw))
+        .routes(routes!(history::commits))
+        .routes(routes!(history::commit))
+        .routes(routes!(history::branches))
+        .routes(routes!(history::tags))
         .layer(middleware::from_fn(auth::csrf));
     let (router, mut spec) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", v1)
@@ -407,6 +412,11 @@ pub(crate) mod testing {
             }
         }
 
+        pub fn git(&self, owner: &str, name: &str) -> git2::Repository {
+            let path = self.dir.path().join(format!("repos/{owner}/{name}.git"));
+            git2::Repository::open_bare(path).unwrap()
+        }
+
         pub fn commit(
             &self,
             owner: &str,
@@ -414,8 +424,7 @@ pub(crate) mod testing {
             branch: &str,
             files: &[(&str, &[u8])],
         ) -> String {
-            let path = self.dir.path().join(format!("repos/{owner}/{name}.git"));
-            let repo = git2::Repository::open_bare(path).unwrap();
+            let repo = self.git(owner, name);
             let parent = repo
                 .find_reference(&format!("refs/heads/{branch}"))
                 .and_then(|tip| tip.peel_to_commit())
@@ -601,9 +610,13 @@ mod tests {
                 "GET /api/v1/meta",
                 "GET /api/v1/repos",
                 "GET /api/v1/repos/{owner}/{name}",
+                "GET /api/v1/repos/{owner}/{name}/branches",
+                "GET /api/v1/repos/{owner}/{name}/commits",
+                "GET /api/v1/repos/{owner}/{name}/commits/{sha}",
                 "GET /api/v1/repos/{owner}/{name}/contents",
                 "GET /api/v1/repos/{owner}/{name}/raw",
                 "GET /api/v1/repos/{owner}/{name}/refs",
+                "GET /api/v1/repos/{owner}/{name}/tags",
                 "GET /api/v1/user",
                 "GET /api/v1/user/keys",
                 "GET /api/v1/user/repos",

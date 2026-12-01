@@ -1,0 +1,78 @@
+<script lang="ts">
+	import { branchRev, commitHref, commitsHref, treeHref } from '#lib/api.ts';
+	import Divergence from '#lib/components/Divergence.svelte';
+	import Pager from '#lib/components/Pager.svelte';
+	import { relativeTime } from '#lib/format.ts';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	const { owner, name } = $derived(data.repo);
+
+	const scale = $derived(
+		Math.max(
+			0,
+			...data.branches.map(({ divergence }) =>
+				divergence ? Math.max(divergence.ahead, divergence.behind) : 0
+			)
+		)
+	);
+</script>
+
+<svelte:head>
+	<title>Branches – {owner}/{name} – kibotos</title>
+</svelte:head>
+
+<h2 id="branches-heading" class="sr-only">Branches</h2>
+
+{#if data.branches.length}
+	<ul
+		aria-labelledby="branches-heading"
+		class="divide-y divide-line rounded-md border border-line bg-surface"
+	>
+		{#each data.branches as branch (branch.name)}
+			<li class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
+				<div class="min-w-0 flex-1">
+					<p class="flex flex-wrap items-center gap-2">
+						<a
+							href={treeHref(owner, name, branchRev(branch.name))}
+							class="rounded-sm font-mono font-semibold break-all text-ink hover:underline"
+						>
+							{branch.name}
+						</a>
+						{#if branch.default}
+							<span class="badge">Default</span>
+						{/if}
+					</p>
+					<p class="mt-0.5 text-sm break-words text-muted">
+						<a
+							href={commitHref(owner, name, branch.commit.sha)}
+							class="rounded-sm font-mono text-ink hover:underline"
+						>
+							{branch.commit.short}
+						</a>
+						{branch.commit.subject} ·
+						{branch.commit.author.name} ·
+						<time datetime={branch.commit.committer.time}>
+							{relativeTime(branch.commit.committer.time)}
+						</time>
+					</p>
+				</div>
+				{#if branch.divergence}
+					<Divergence divergence={branch.divergence} {scale} />
+				{/if}
+				<a
+					href={commitsHref(owner, name, branchRev(branch.name))}
+					class="button button-quiet shrink-0 self-start py-1 text-sm sm:self-center"
+				>
+					Commits<span class="sr-only"> on {branch.name}</span>
+				</a>
+			</li>
+		{/each}
+	</ul>
+{:else}
+	<p class="rounded-md border border-dashed border-line px-4 py-10 text-center text-muted">
+		{data.page > 1 ? 'There are no more branches.' : 'There are no branches yet.'}
+	</p>
+{/if}
+<Pager current={data.page} more={data.more} />

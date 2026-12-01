@@ -3,6 +3,9 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { ERRORS, ROLES } from '#lib/constants.ts';
 import type {
+	BranchPage,
+	CommitDetail,
+	CommitPage,
 	Contents,
 	CreatedToken,
 	ErrorBody,
@@ -20,6 +23,7 @@ import type {
 	Role,
 	SignupRequest,
 	SshKey,
+	TagPage,
 	Token,
 	TokenRequest,
 	User
@@ -46,15 +50,25 @@ type Origin = Pick<URL, 'pathname' | 'search'>;
 export const loginHref = ({ pathname, search }: Origin) =>
 	resolve(`/login?next=${encodeURIComponent(pathname + search)}`);
 
+const refParams = (owner: string, repo: string, ref: string, path: string) => ({
+	owner,
+	repo,
+	ref: encodeURIComponent(ref),
+	path: path.split('/').map(encodeURIComponent).join('/')
+});
+
 export const treeHref = (owner: string, repo: string, ref: string, path = '') =>
-	resolve('/[owner]/[repo]/tree/[ref]/[...path]', {
-		owner,
-		repo,
-		ref: encodeURIComponent(ref),
-		path: path.split('/').map(encodeURIComponent).join('/')
-	});
+	resolve('/[owner]/[repo]/tree/[ref]/[...path]', refParams(owner, repo, ref, path));
+
+export const commitsHref = (owner: string, repo: string, ref: string, path = '') =>
+	resolve('/[owner]/[repo]/commits/[ref]/[...path]', refParams(owner, repo, ref, path));
+
+export const commitHref = (owner: string, repo: string, sha: string) =>
+	resolve('/[owner]/[repo]/commit/[sha]', { owner, repo, sha });
 
 const qualified = (name: string) => name.startsWith('refs/heads/') || name.startsWith('refs/tags/');
+
+export const branchRev = (name: string) => (qualified(name) ? `refs/heads/${name}` : name);
 
 export const refChoices = ({ branches, tags }: Refs, current: string) => {
 	const branchNames = new Set(branches.map(({ name }) => name));
@@ -198,5 +212,18 @@ export const api = {
 		call(
 			'GET',
 			`${repoPath(owner, name)}/contents?${new URLSearchParams(ref === undefined ? { path } : { ref, path })}`
-		).then(read<Contents>)
+		).then(read<Contents>),
+	commits: (owner: string, name: string, ref: string, path: string, page: number) =>
+		call(
+			'GET',
+			`${repoPath(owner, name)}/commits?${new URLSearchParams({ ref, ...(path && { path }), page: String(page) })}`
+		).then(read<CommitPage>),
+	commit: (owner: string, name: string, sha: string) =>
+		call('GET', `${repoPath(owner, name)}/commits/${encodeURIComponent(sha)}`).then(
+			read<CommitDetail>
+		),
+	branches: (owner: string, name: string, page: number) =>
+		call('GET', `${repoPath(owner, name)}/branches?page=${page}`).then(read<BranchPage>),
+	tags: (owner: string, name: string, page: number) =>
+		call('GET', `${repoPath(owner, name)}/tags?page=${page}`).then(read<TagPage>)
 };

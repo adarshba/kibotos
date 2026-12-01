@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { treeHref } from '#lib/api.ts';
+	import { commitsHref, treeHref } from '#lib/api.ts';
 	import BlobView from '#lib/components/BlobView.svelte';
+	import Breadcrumbs from '#lib/components/Breadcrumbs.svelte';
 	import Readme from '#lib/components/Readme.svelte';
 	import RefPicker from '#lib/components/RefPicker.svelte';
 	import TreeList from '#lib/components/TreeList.svelte';
@@ -9,16 +10,6 @@
 	let { data }: PageProps = $props();
 
 	const { owner, name } = $derived(data.repo);
-
-	const crumbs = $derived(
-		data.path
-			.split('/')
-			.filter(Boolean)
-			.map((segment, index, segments) => ({
-				segment,
-				href: treeHref(owner, name, data.ref, segments.slice(0, index + 1).join('/'))
-			}))
-	);
 </script>
 
 <svelte:head>
@@ -26,30 +17,22 @@
 </svelte:head>
 
 <div class="mb-4 flex flex-wrap items-center gap-3">
-	<RefPicker {owner} repo={name} refs={data.refs} current={data.ref} />
-	<nav aria-label="Path" class="min-w-0">
-		<ol class="flex flex-wrap items-center gap-x-1 font-mono text-sm break-all">
-			<li>
-				<a
-					href={treeHref(owner, name, data.ref)}
-					aria-current={crumbs.length ? undefined : 'page'}
-					class="rounded-sm font-semibold text-ink hover:underline aria-[current=page]:no-underline"
-				>
-					{name}
-				</a>
-			</li>
-			{#each crumbs as crumb, index (crumb.href)}
-				<li class="flex items-center gap-x-1">
-					<span class="text-muted" aria-hidden="true">/</span>
-					{#if index === crumbs.length - 1}
-						<span aria-current="page" class="font-semibold">{crumb.segment}</span>
-					{:else}
-						<a href={crumb.href} class="rounded-sm text-ink hover:underline">{crumb.segment}</a>
-					{/if}
-				</li>
-			{/each}
-		</ol>
-	</nav>
+	<RefPicker
+		refs={data.refs}
+		current={data.ref}
+		href={(rev: string) => treeHref(owner, name, rev)}
+	/>
+	<Breadcrumbs
+		root={name}
+		path={data.path}
+		href={(path: string) => treeHref(owner, name, data.ref, path)}
+	/>
+	<a
+		href={commitsHref(owner, name, data.ref, data.path)}
+		class="button button-quiet ml-auto py-1 text-sm"
+	>
+		History<span class="sr-only"> of {data.path || name}</span>
+	</a>
 </div>
 
 {#if data.contents.kind === 'tree'}

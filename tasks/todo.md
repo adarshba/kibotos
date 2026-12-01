@@ -21,7 +21,7 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
 - [x] 0. Starters (#1): Cargo workspace, crates, first migration, `kibotos serve` with `/healthz`, SvelteKit shell embedded, dev scripts, repo CI
 - [x] 1. Foundation: signup, login, sessions, tokens, repo create/list/delete, Pagure-style shell
 - [x] 2. Git hosting: smart HTTP clone/push with PATs, SSH, hooks, file tree, blob view, raw, README rendering
-- [ ] 3. History: commit log, commit diff, branches, tags
+- [x] 3. History: commit log, commit diff, branches, tags
 - [ ] 4. Issues: create, comment, close, labels, milestones, assignees, #refs
 - [ ] 5. Pull requests: compare, inline review, approvals, tasks, merge checks, merge/squash/ff
 - [ ] 6. Branch permissions and default reviewers, enforced in hooks

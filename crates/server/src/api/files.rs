@@ -65,7 +65,7 @@ pub enum BlobBody {
     Large,
 }
 
-fn locate(repo: &Repo, location: &Location) -> Result<(Rev, TreePath), AppError> {
+pub(super) fn locate(repo: &Repo, location: &Location) -> Result<(Rev, TreePath), AppError> {
     let rev = match &location.rev {
         Some(text) => Rev::parse(text).ok_or_else(|| {
             AppError::invalid("ref", "ref must be a branch, a tag or a full commit id")

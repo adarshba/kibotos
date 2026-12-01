@@ -1,4 +1,6 @@
 mod browse;
+mod diff;
+mod history;
 mod hooks;
 mod service;
 
@@ -12,6 +14,11 @@ use thiserror::Error;
 use tokio::task::{self, JoinError};
 
 pub use self::browse::{Body, Content, Entry, EntryKind, Node, Raw, Ref, Refs, Rev, TreePath};
+pub use self::diff::{Diff, FileDiff, Hunk, Line, LineKind, Patch, Status};
+pub use self::history::{
+    Annotation, Branch, Commit, CommitSummary, Comparison, Divergence, Listing, Log, Person, Sha,
+    Stats, Tag,
+};
 pub use self::hooks::adopt_head;
 pub use self::service::{Mode, Service, version};
 
@@ -31,6 +38,8 @@ pub enum Error {
     UnknownRev(String),
     #[error("nothing at {0}")]
     NoPath(String),
+    #[error("no single commit matches {0}")]
+    UnknownCommit(String),
     #[error("git --version failed: {0}")]
     NoGit(String),
     #[error("git task failed: {0}")]
@@ -117,11 +126,6 @@ impl Store {
         .await??;
         Ok(())
     }
-
-    pub async fn is_empty(&self, owner: &str, name: &str) -> Result<bool, Error> {
-        let path = self.path(owner, name)?;
-        task::spawn_blocking(move || Ok(has_no_refs(&open(&path)?)?)).await?
-    }
 }
 
 fn open(path: &Path) -> Result<Repository, Error> {
@@ -143,10 +147,99 @@ fn has_no_refs(repo: &Repository) -> Result<bool, git2::Error> {
     Ok(repo.references()?.next().is_none())
 }
 
+fn lossy(bytes: Option<&[u8]>) -> String {
+    String::from_utf8_lossy(bytes.unwrap_or_default()).into_owned()
+}
+
 fn remove_dir(path: &Path) -> io::Result<()> {
     match std::fs::remove_dir_all(path) {
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
         other => other,
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod testing {
+    use git2::build::TreeUpdateBuilder;
+    use git2::{FileMode, Oid, Repository, Signature, Time};
+    use tempfile::TempDir;
+
+    use crate::Store;
+
+    pub struct Sandbox {
+        _dir: TempDir,
+        pub store: Store,
+        pub repo: Repository,
+    }
+
+    pub enum Change<'a> {
+        Put(&'a str, &'a [u8]),
+        Mode(&'a str, &'a [u8], FileMode),
+        Drop(&'a str),
+    }
+
+    impl Sandbox {
+        pub async fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let store = Store::open(dir.path()).await.unwrap();
+            let path = store.init_bare("alice", "kibotos", 1).await.unwrap();
+            let repo = Repository::open_bare(path).unwrap();
+            Self {
+                _dir: dir,
+                store,
+                repo,
+            }
+        }
+
+        pub fn commit(
+            &self,
+            branch: &str,
+            parents: &[Oid],
+            changes: &[Change<'_>],
+            at: i64,
+            message: &str,
+        ) -> Oid {
+            let repo = &self.repo;
+            let base = match parents.first() {
+                Some(parent) => repo.find_commit(*parent).unwrap().tree().unwrap(),
+                None => repo
+                    .find_tree(repo.treebuilder(None).unwrap().write().unwrap())
+                    .unwrap(),
+            };
+            let mut update = TreeUpdateBuilder::new();
+            for change in changes {
+                match change {
+                    Change::Put(path, bytes) => {
+                        update.upsert(*path, repo.blob(bytes).unwrap(), FileMode::Blob)
+                    }
+                    Change::Mode(path, bytes, mode) => {
+                        update.upsert(*path, repo.blob(bytes).unwrap(), *mode)
+                    }
+                    Change::Drop(path) => update.remove(*path),
+                };
+            }
+            let tree = repo
+                .find_tree(update.create_updated(repo, &base).unwrap())
+                .unwrap();
+            let who = Signature::new("Alice", "alice@example.com", &Time::new(at, 0)).unwrap();
+            let parents: Vec<_> = parents
+                .iter()
+                .map(|parent| repo.find_commit(*parent).unwrap())
+                .collect();
+            let oid = repo
+                .commit(
+                    None,
+                    &who,
+                    &who,
+                    message,
+                    &tree,
+                    &parents.iter().collect::<Vec<_>>(),
+                )
+                .unwrap();
+            repo.reference(&format!("refs/heads/{branch}"), oid, true, "test")
+                .unwrap();
+            oid
+        }
     }
 }
 
@@ -263,7 +356,7 @@ mod tests {
             let script = std::fs::read_to_string(path.join("hooks").join(hook)).unwrap();
             assert!(script.contains(&format!("hook {hook}")), "{script}");
         }
-        assert!(store.is_empty("alice", "kibotos").await.unwrap());
+        assert!(store.stats("alice", "kibotos").await.unwrap().empty);
         assert_eq!(
             std::fs::read_dir(dir.path().join("repos/alice"))
                 .unwrap()
@@ -274,18 +367,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn is_empty_turns_false_once_a_branch_exists() {
+    async fn stats_stop_being_empty_once_a_branch_exists() {
         let (_dir, store) = store().await;
         let path = store.init_bare("alice", "kibotos", 1).await.unwrap();
         commit_to_main(&path);
-        assert!(!store.is_empty("alice", "kibotos").await.unwrap());
+        assert!(!store.stats("alice", "kibotos").await.unwrap().empty);
     }
 
     #[tokio::test]
-    async fn is_empty_fails_for_missing_repo() {
+    async fn stats_fail_for_missing_repo() {
         let (_dir, store) = store().await;
         assert!(matches!(
-            store.is_empty("alice", "gone").await,
+            store.stats("alice", "gone").await,
             Err(Error::Missing(_))
         ));
     }
@@ -296,7 +389,7 @@ mod tests {
         let first = store.init_bare("alice", "kibotos", 1).await.unwrap();
         let again = store.init_bare("alice", "kibotos", 2).await.unwrap();
         assert_eq!(first, again);
-        assert!(store.is_empty("alice", "kibotos").await.unwrap());
+        assert!(store.stats("alice", "kibotos").await.unwrap().empty);
     }
 
     #[tokio::test]
@@ -307,7 +400,7 @@ mod tests {
 
         let err = store.init_bare("alice", "kibotos", 2).await.unwrap_err();
         assert!(matches!(&err, Error::Occupied(p) if *p == path), "{err:?}");
-        assert!(!store.is_empty("alice", "kibotos").await.unwrap());
+        assert!(!store.stats("alice", "kibotos").await.unwrap().empty);
     }
 
     #[tokio::test]
@@ -318,7 +411,7 @@ mod tests {
         std::fs::write(temp.join("junk"), "x").unwrap();
 
         store.init_bare("alice", "kibotos", 7).await.unwrap();
-        assert!(store.is_empty("alice", "kibotos").await.unwrap());
+        assert!(store.stats("alice", "kibotos").await.unwrap().empty);
         assert!(!temp.exists());
     }
 
@@ -385,6 +478,6 @@ mod tests {
         store.remove("alice", "kibotos", 1).await.unwrap();
 
         store.init_bare("alice", "kibotos", 2).await.unwrap();
-        assert!(store.is_empty("alice", "kibotos").await.unwrap());
+        assert!(store.stats("alice", "kibotos").await.unwrap().empty);
     }
 }

@@ -14,7 +14,7 @@
 	--color-line: #cdd5dd;
 	--color-badge: #d5dee7;
 	--color-accent: #c4841d;
-	--color-ok: #2e7d77;
+	--color-ok: #2b746e;
 	--color-danger: #b5452f;
 	--color-code-keyword: #8a3b74;
 	--color-code-constant: #975a0d;
@@ -43,12 +43,12 @@
 			--color-band: #1f3042;
 			--color-ink: #dbe6f0;
 			--color-text: #c9d4de;
-			--color-muted: #8fa0b0;
+			--color-muted: #92a3b2;
 			--color-line: #34465a;
 			--color-badge: #2c3f54;
 			--color-accent: #e0a446;
 			--color-ok: #5fb3ac;
-			--color-danger: #e07a62;
+			--color-danger: #e38873;
 			--color-code-keyword: #e39bd0;
 			--color-code-constant: #e0a446;
 			--color-code-function: #86b8ef;

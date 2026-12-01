@@ -16,7 +16,17 @@ await mock.module('$app/paths', () => ({
 		)
 }));
 
-const { api, ApiError, rawHref, refChoices, safeNext, treeHref } = await import('./api.ts');
+const {
+	api,
+	ApiError,
+	branchRev,
+	commitHref,
+	commitsHref,
+	rawHref,
+	refChoices,
+	safeNext,
+	treeHref
+} = await import('./api.ts');
 
 const requests: Request[] = [];
 let reply: () => Response | Promise<Response>;
@@ -145,6 +155,48 @@ describe('browsing', () => {
 		expect(raw.pathname).toBe('/api/v1/repos/mira/dotfiles/raw');
 		expect(raw.searchParams.get('ref')).toBe('abc123');
 		expect(raw.searchParams.get('path')).toBe('img/logo&1.png');
+	});
+});
+
+describe('history', () => {
+	test('history links keep a slashed ref in one segment and escape each path segment', () => {
+		expect(commitsHref('mira', 'dotfiles', 'feature/x', 'docs/a b/#1.md')).toBe(
+			'/mira/dotfiles/commits/feature%2Fx/docs/a%20b/%231.md'
+		);
+		expect(commitsHref('mira', 'dotfiles', 'main')).toBe('/mira/dotfiles/commits/main');
+		expect(commitHref('mira', 'dotfiles', 'abc1234')).toBe('/mira/dotfiles/commit/abc1234');
+	});
+
+	test('the log asks for the ref and page, and a path only when one is given', async () => {
+		reply = () => Response.json({ commits: [], more: false });
+		await api.commits('mira', 'dotfiles', 'feature/x', '', 1);
+		await api.commits('mira', 'dotfiles', 'main', 'src/a b.rs', 3);
+		const [whole, file] = requests.map((request) => new URL(request.url));
+		expect(whole?.pathname).toBe('/api/v1/repos/mira/dotfiles/commits');
+		expect(whole?.searchParams.get('ref')).toBe('feature/x');
+		expect(whole?.searchParams.has('path')).toBe(false);
+		expect(whole?.searchParams.get('page')).toBe('1');
+		expect(file?.searchParams.get('path')).toBe('src/a b.rs');
+		expect(file?.searchParams.get('page')).toBe('3');
+	});
+
+	test('a commit, branches and tags are read from their own paths', async () => {
+		reply = () => Response.json({});
+		await api.commit('mira', 'dotfiles', 'abc1234');
+		await api.branches('mira', 'dotfiles', 2);
+		await api.tags('mira', 'dotfiles', 1);
+		expect(
+			requests.map(({ url }) => new URL(url)).map(({ pathname, search }) => pathname + search)
+		).toEqual([
+			'/api/v1/repos/mira/dotfiles/commits/abc1234',
+			'/api/v1/repos/mira/dotfiles/branches?page=2',
+			'/api/v1/repos/mira/dotfiles/tags?page=1'
+		]);
+	});
+
+	test('a branch whose name looks like a full ref links by its full name', () => {
+		expect(branchRev('main')).toBe('main');
+		expect(branchRev('refs/tags/v1')).toBe('refs/heads/refs/tags/v1');
 	});
 });
 

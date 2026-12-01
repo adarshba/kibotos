@@ -5,11 +5,15 @@ use std::sync::LazyLock;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
-use syntect::html::{ClassStyle, ClassedHTMLGenerator};
-use syntect::parsing::SyntaxSet;
+use syntect::html::{ClassStyle, ClassedHTMLGenerator, line_tokens_to_classed_spans};
+use syntect::parsing::{ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
 
 const MAX_HIGHLIGHT: usize = 256 * 1024;
+const CLASS_PREFIX: &str = "hl-";
+const STYLE: ClassStyle = ClassStyle::SpacedPrefixed {
+    prefix: CLASS_PREFIX,
+};
 const ID_PREFIX: &str = "user-content-";
 const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -40,27 +44,11 @@ pub fn highlight(path: &str, text: &str) -> Highlighted {
     } else {
         Cow::Borrowed(text)
     };
-    let syntaxes = &*SYNTAXES;
-    let file = Path::new(path);
-    let syntax = file
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .and_then(|ext| syntaxes.find_syntax_by_extension(ext))
-        .or_else(|| {
-            file.file_name()
-                .and_then(|name| name.to_str())
-                .and_then(|name| syntaxes.find_syntax_by_extension(name))
-        })
-        .or_else(|| syntaxes.find_syntax_by_first_line(text))
-        .unwrap_or_else(|| syntaxes.find_syntax_plain_text());
+    let syntax = syntax(path, text);
     let lines = text.lines().count();
     let classed = (text.len() <= MAX_HIGHLIGHT)
         .then(|| {
-            let mut html = ClassedHTMLGenerator::new_with_class_style(
-                syntax,
-                syntaxes,
-                ClassStyle::SpacedPrefixed { prefix: "hl-" },
-            );
+            let mut html = ClassedHTMLGenerator::new_with_class_style(syntax, &SYNTAXES, STYLE);
             for line in LinesWithEndings::from(text) {
                 html.parse_html_for_line_which_includes_newline(line).ok()?;
             }
@@ -73,6 +61,56 @@ pub fn highlight(path: &str, text: &str) -> Highlighted {
         lines,
         html,
     }
+}
+
+pub fn lines(path: &str, lines: &[&str]) -> Vec<String> {
+    let syntax = syntax(path, lines.first().copied().unwrap_or_default());
+    let size: usize = lines.iter().map(|line| line.len()).sum();
+    (size <= MAX_HIGHLIGHT)
+        .then(|| classed(syntax, lines))
+        .flatten()
+        .unwrap_or_else(|| lines.iter().map(|line| escape(line)).collect())
+}
+
+fn classed(syntax: &SyntaxReference, lines: &[&str]) -> Option<Vec<String>> {
+    let mut state = ParseState::new(syntax);
+    let mut stack = ScopeStack::new();
+    lines
+        .iter()
+        .map(|line| {
+            let line = format!("{line}\n");
+            let ops = state.parse_line(&line, &SYNTAXES).ok()?;
+            let mut html: String = stack.as_slice().iter().map(|scope| open(*scope)).collect();
+            let (spans, _) = line_tokens_to_classed_spans(&line, &ops, STYLE, &mut stack).ok()?;
+            html.push_str(&spans.replace('\n', ""));
+            html.push_str(&"</span>".repeat(stack.len()));
+            Some(html)
+        })
+        .collect()
+}
+
+fn open(scope: Scope) -> String {
+    let classes: Vec<String> = scope
+        .build_string()
+        .split('.')
+        .map(|atom| format!("{CLASS_PREFIX}{atom}"))
+        .collect();
+    format!("<span class=\"{}\">", classes.join(" "))
+}
+
+fn syntax(path: &str, first_line: &str) -> &'static SyntaxReference {
+    let syntaxes = &*SYNTAXES;
+    let file = Path::new(path);
+    file.extension()
+        .and_then(|ext| ext.to_str())
+        .and_then(|ext| syntaxes.find_syntax_by_extension(ext))
+        .or_else(|| {
+            file.file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| syntaxes.find_syntax_by_extension(name))
+        })
+        .or_else(|| syntaxes.find_syntax_by_first_line(first_line))
+        .unwrap_or_else(|| syntaxes.find_syntax_plain_text())
 }
 
 pub fn markdown(text: &str, readme: &str, links: &Links) -> String {
@@ -392,5 +430,41 @@ mod tests {
             "{}",
             &out.html[..40]
         );
+    }
+
+    #[test]
+    fn hunk_lines_stand_alone_and_carry_state_across_lines() {
+        let html = lines(
+            "src/lib.rs",
+            &["/* opens", "  still <b> & comment */", "fn x() {}"],
+        );
+        assert_eq!(html.len(), 3);
+        for line in &html {
+            assert_eq!(
+                line.matches("<span").count(),
+                line.matches("</span>").count(),
+                "{line}"
+            );
+            assert!(!line.contains('\n'), "{line:?}");
+        }
+        assert!(
+            html[1].starts_with(
+                r#"<span class="hl-source hl-rust"><span class="hl-comment hl-block hl-rust">"#
+            ),
+            "{}",
+            html[1]
+        );
+        assert!(html[1].contains("&lt;b&gt; &amp; comment"), "{}", html[1]);
+        assert!(html[2].contains("hl-storage"), "{}", html[2]);
+    }
+
+    #[test]
+    fn hunk_lines_past_the_limit_are_escaped_plain() {
+        let long = "let x = \"<b>\";".repeat(MAX_HIGHLIGHT / 10);
+        let html = lines("big.rs", &[&long, ""]);
+        assert!(!html[0].contains("<span"), "plain");
+        assert!(html[0].starts_with("let x = &quot;&lt;b&gt;&quot;;"));
+        assert_eq!(html[1], "");
+        assert_eq!(lines("empty.rs", &[]), Vec::<String>::new());
     }
 }

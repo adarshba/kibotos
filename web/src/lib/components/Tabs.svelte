@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { atLeast, treeHref } from '#lib/api.ts';
+	import { atLeast, commitsHref, treeHref } from '#lib/api.ts';
+	import { compactCount } from '#lib/format.ts';
 	import type { RepoDetail } from '#lib/types';
 
 	let { repo }: { repo: RepoDetail } = $props();
@@ -22,6 +23,28 @@
 			current: page.route.id === '/[owner]/[repo]/tree/[ref]/[...path]'
 		},
 		{
+			href: commitsHref(repo.owner, repo.name, repo.default_branch),
+			label: 'Commits',
+			shown: true,
+			current:
+				page.route.id === '/[owner]/[repo]/commits/[ref]/[...path]' ||
+				page.route.id === '/[owner]/[repo]/commit/[sha]'
+		},
+		{
+			href: resolve('/[owner]/[repo]/branches', params),
+			label: 'Branches',
+			count: repo.branches,
+			shown: true,
+			current: page.route.id === '/[owner]/[repo]/branches'
+		},
+		{
+			href: resolve('/[owner]/[repo]/tags', params),
+			label: 'Tags',
+			count: repo.tags,
+			shown: true,
+			current: page.route.id === '/[owner]/[repo]/tags'
+		},
+		{
 			href: resolve('/[owner]/[repo]/settings', params),
 			label: 'Settings',
 			shown: atLeast(repo.role, 'maintainer'),
@@ -39,6 +62,9 @@
 			<li>
 				<a href={item.href} aria-current={item.current ? 'page' : undefined} class={tab}>
 					{item.label}
+					{#if item.count !== undefined}
+						<span class="badge">{compactCount(item.count)}</span>
+					{/if}
 				</a>
 			</li>
 		{/each}

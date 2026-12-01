@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { byteSize, compactCount, httpLabel, relativeTime, remoteUrl } from './format.ts';
+import type { CommitSummary } from '#lib/types';
+import { byDay, byteSize, compactCount, httpLabel, relativeTime, remoteUrl } from './format.ts';
 
 describe('compactCount', () => {
 	test('keeps small counts exact', () => {
@@ -65,5 +66,44 @@ describe('clone URLs', () => {
 			'ssh://git@git.example.test:38122/mira/dotfiles.git'
 		);
 		expect(remoteUrl('ssh', repo, site, 22)).toBe('ssh://git@git.example.test/mira/dotfiles.git');
+	});
+});
+
+describe('byDay', () => {
+	const person = (time: string) => ({ name: 'Mira', email: 'mira@kibotos.test', time });
+	const commit = (sha: string, committed: string, authored = committed): CommitSummary => ({
+		sha,
+		short: sha.slice(0, 7),
+		subject: sha,
+		author: person(authored),
+		committer: person(committed),
+		parents: []
+	});
+
+	test('groups by the committer date in the viewer’s zone, keeping log order', () => {
+		const days = byDay(
+			[
+				commit('c', '2026-12-01T19:00:00Z', '2026-11-01T10:00:00Z'),
+				commit('b', '2026-12-01T17:00:00Z'),
+				commit('a', '2026-11-30T20:00:00Z')
+			],
+			'Asia/Kolkata'
+		);
+		expect(days.map(({ label, commits }) => [label, commits.map(({ sha }) => sha)])).toEqual([
+			['Wed, Dec 2, 2026', ['c']],
+			['Tue, Dec 1, 2026', ['b', 'a']]
+		]);
+	});
+
+	test('a day interrupted by an older commit gets a second heading instead of reordering', () => {
+		const days = byDay(
+			[
+				commit('c', '2026-12-01T12:00:00Z'),
+				commit('b', '2026-11-30T12:00:00Z'),
+				commit('a', '2026-12-01T09:00:00Z')
+			],
+			'UTC'
+		);
+		expect(days.map(({ commits }) => commits.map(({ sha }) => sha))).toEqual([['c'], ['b'], ['a']]);
 	});
 });

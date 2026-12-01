@@ -397,9 +397,10 @@ async fn pushes_of_objects_that_fail_fsck_are_rejected(db: PgPool) {
         Store::open(server.data.path())
             .await
             .unwrap()
-            .is_empty("alice", "kibotos")
+            .stats("alice", "kibotos")
             .await
             .unwrap()
+            .empty
     );
     assert_eq!(server.reload(&repo).await.pushed_at, None);
 }

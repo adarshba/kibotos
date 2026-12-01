@@ -139,13 +139,7 @@ impl Store {
         let path = self.path(owner, name)?;
         task::spawn_blocking(move || {
             let repo = open(&path)?;
-            let head = repo
-                .find_reference("HEAD")?
-                .symbolic_target()
-                .ok()
-                .flatten()
-                .and_then(|target| target.strip_prefix("refs/heads/"))
-                .map(str::to_owned);
+            let head = head_branch(&repo)?;
             let mut refs = Refs {
                 head,
                 branches: Vec::new(),
@@ -263,11 +257,21 @@ impl Store {
     }
 }
 
+pub(crate) fn head_branch(repo: &Repository) -> Result<Option<String>, git2::Error> {
+    Ok(repo
+        .find_reference("HEAD")?
+        .symbolic_target()
+        .ok()
+        .flatten()
+        .and_then(|target| target.strip_prefix("refs/heads/"))
+        .map(str::to_owned))
+}
+
 fn is_hex_oid(text: &str) -> bool {
     matches!(text.len(), 40 | 64) && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-fn resolve<'r>(repo: &'r Repository, rev: &Rev) -> Result<Commit<'r>, Error> {
+pub(crate) fn resolve<'r>(repo: &'r Repository, rev: &Rev) -> Result<Commit<'r>, Error> {
     if is_hex_oid(&rev.0)
         && let Ok(commit) = Oid::from_str(&rev.0)
             .and_then(|oid| repo.find_object(oid, None))
@@ -293,7 +297,11 @@ fn resolve<'r>(repo: &'r Repository, rev: &Rev) -> Result<Commit<'r>, Error> {
         .ok_or_else(|| Error::UnknownRev(rev.0.clone()))
 }
 
-fn find(repo: &Repository, root: &Tree<'_>, path: &TreePath) -> Result<TreeEntry<'static>, Error> {
+pub(crate) fn find(
+    repo: &Repository,
+    root: &Tree<'_>,
+    path: &TreePath,
+) -> Result<TreeEntry<'static>, Error> {
     let missing = || Error::NoPath(path.0.clone());
     let mut segments = path.0.split('/').peekable();
     let mut tree = root.clone();

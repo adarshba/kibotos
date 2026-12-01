@@ -32,6 +32,7 @@ pub struct AppState {
     pub hook: Arc<HookEnv>,
     pub ssh_port: u16,
     pub git_slots: Arc<Semaphore>,
+    pub history_slots: Arc<Semaphore>,
 }
 
 impl AppState {
@@ -54,6 +55,10 @@ impl AppState {
             hook: Arc::new(hook),
             ssh_port,
             git_slots: Arc::new(Semaphore::new(2 * cpus)),
+            // Apart from git_slots so history never stalls clone and push. Small because
+            // concurrent git2 walks contend: on 14 cpus, 4 at once finished a 200k-commit
+            // walk every 1.6 s, 14 at once every 7.4 s.
+            history_slots: Arc::new(Semaphore::new(cpus.div_ceil(4))),
         }
     }
 }
