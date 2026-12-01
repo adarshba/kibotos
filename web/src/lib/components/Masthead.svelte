@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { api } from '#lib/api.ts';
 	import type { User } from '#lib/types';
 
 	let { user }: { user?: User } = $props();
@@ -9,7 +10,14 @@
 	let menu: HTMLDetailsElement | undefined = $state();
 	let summary: HTMLElement | undefined = $state();
 
+	const initial = $derived((user?.display_name || user?.username || '').charAt(0).toUpperCase());
+
 	afterNavigate(() => (open = false));
+
+	const signOut = async () => {
+		await api.logout().catch(() => undefined);
+		await goto(resolve('/'), { invalidateAll: true });
+	};
 
 	const closeOutside = (event: PointerEvent) => {
 		if (open && event.target instanceof Node && !menu?.contains(event.target)) open = false;
@@ -42,51 +50,82 @@
 			kibotos
 		</a>
 
-		{#if user}
-			<details
-				class="relative"
-				bind:open
-				bind:this={menu}
-				onfocusout={(event) => {
-					if (
-						event.relatedTarget instanceof Node &&
-						!event.currentTarget.contains(event.relatedTarget)
-					)
-						open = false;
-				}}
-			>
-				<summary
-					bind:this={summary}
-					class="flex cursor-pointer list-none items-center gap-2 rounded-sm py-1 [&::-webkit-details-marker]:hidden"
-				>
-					<span
-						class="grid size-8 place-items-center rounded-full bg-accent font-display font-bold text-masthead"
-						aria-hidden="true"
-					>
-						{user.name.charAt(0)}
-					</span>
-					<span class="hidden sm:inline">{user.username}</span>
-					<span class="sr-only sm:hidden">Account menu for {user.username}</span>
-				</summary>
-				<ul
-					class="absolute right-0 z-10 mt-2 w-52 rounded-md border border-line bg-surface py-1 text-text shadow-lg"
-				>
-					<li class="border-b border-line px-4 py-2 text-sm text-muted">
-						Signed in as <strong class="text-text">{user.name}</strong>
-					</li>
-					<li>
-						<a href={resolve('/')} class="block px-4 py-2 hover:bg-band">Your repositories</a>
-					</li>
-					<li><a href={resolve('/login')} class="block px-4 py-2 hover:bg-band">Sign out</a></li>
-				</ul>
-			</details>
-		{:else}
+		<div class="flex items-center gap-4">
 			<a
-				href={resolve('/login')}
+				href={resolve('/explore')}
 				class="rounded-sm font-semibold underline-offset-4 hover:underline"
 			>
-				Sign in
+				Explore
 			</a>
-		{/if}
+			{#if user}
+				<a
+					href={resolve('/new')}
+					class="rounded-sm font-semibold underline-offset-4 hover:underline"
+					aria-label="New repository"
+				>
+					<span aria-hidden="true">+</span><span class="hidden sm:inline"> New</span>
+				</a>
+				<details
+					class="relative"
+					bind:open
+					bind:this={menu}
+					onfocusout={(event) => {
+						if (
+							event.relatedTarget instanceof Node &&
+							!event.currentTarget.contains(event.relatedTarget)
+						)
+							open = false;
+					}}
+				>
+					<summary
+						bind:this={summary}
+						class="flex cursor-pointer list-none items-center gap-2 rounded-sm py-1 [&::-webkit-details-marker]:hidden"
+					>
+						<span
+							class="grid size-8 place-items-center rounded-full bg-accent font-display font-bold text-masthead"
+							aria-hidden="true"
+						>
+							{initial}
+						</span>
+						<span class="hidden sm:inline">{user.username}</span>
+						<span class="sr-only sm:hidden">Account menu for {user.username}</span>
+					</summary>
+					<ul
+						class="absolute right-0 z-10 mt-2 w-56 rounded-md border border-line bg-surface py-1 text-text shadow-lg"
+					>
+						<li class="border-b border-line px-4 py-2 text-sm text-muted">
+							Signed in as <strong class="text-text">{user.display_name || user.username}</strong>
+						</li>
+						<li>
+							<a href={resolve('/')} class="block px-4 py-2 hover:bg-band">Your repositories</a>
+						</li>
+						<li>
+							<a href={resolve('/new')} class="block px-4 py-2 hover:bg-band">New repository</a>
+						</li>
+						<li>
+							<a href={resolve('/settings/profile')} class="block px-4 py-2 hover:bg-band">
+								Settings
+							</a>
+						</li>
+						<li class="border-t border-line">
+							<button
+								type="button"
+								class="block w-full px-4 py-2 text-left hover:bg-band"
+								onclick={signOut}
+							>
+								Sign out
+							</button>
+						</li>
+					</ul>
+				</details>
+			{:else}
+				<a
+					href={resolve('/login')}
+					class="rounded-sm font-semibold underline-offset-4 hover:underline"
+				>
+					Sign in
+				</a>
+			{/if}
+		</div>
 	</nav>
 </header>

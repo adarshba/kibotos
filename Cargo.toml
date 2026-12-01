@@ -14,20 +14,33 @@ kibotos-core = { path = "crates/core" }
 kibotos-db = { path = "crates/db" }
 kibotos-git = { path = "crates/git" }
 anyhow = "1.0.105"
-axum = "0.8.9"
+argon2 = "0.6.0"
+axum = { version = "0.8.9", features = ["macros"] }
+axum-extra = { version = "0.12.6", default-features = false, features = ["cookie"] }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 git2 = { version = "0.21.0", default-features = false }
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
+rand = "0.10.4"
+rpassword = "7.5.5"
 rustix = { version = "1.1.6", features = ["fs"] }
+serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sha2 = "0.11.3"
+ssh-key = { version = "0.6.7", default-features = false, features = ["std", "ecdsa"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "time"] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
-time = "0.3.55"
+time = { version = "0.3.55", features = ["serde-well-known"] }
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "net", "time"] }
 tower = "0.5.3"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+utoipa = { version = "6.0.0", features = ["time"] }
+utoipa-axum = "0.3.0"
+
+[profile.dev.package]
+argon2.opt-level = 3
+blake2.opt-level = 3
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

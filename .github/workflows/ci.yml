@@ -81,3 +81,45 @@ jobs:
             target/release/kibotos
             target/release/kibotos-runner
           if-no-files-found: error
+
+  e2e:
+    needs: release
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: kibotos
+          POSTGRES_PASSWORD: kibotos
+          POSTGRES_DB: kibotos
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username kibotos"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://kibotos:kibotos@127.0.0.1:5432/kibotos
+      KIBOTOS_BIN: ${{ github.workspace }}/target/release/kibotos
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/download-artifact@v8
+        with:
+          name: kibotos-linux-x86_64
+          path: target/release
+      - run: chmod +x "$KIBOTOS_BIN"
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps firefox
+      - run: bun run test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-traces
+          path: web/test-results

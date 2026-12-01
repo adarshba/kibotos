@@ -12,19 +12,31 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+argon2.workspace = true
 axum.workspace = true
+axum-extra.workspace = true
 clap.workspace = true
+kibotos-core.workspace = true
 kibotos-db.workspace = true
 kibotos-git.workspace = true
+rand.workspace = true
+rpassword.workspace = true
 rust-embed.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sqlx.workspace = true
+ssh-key.workspace = true
 thiserror.workspace = true
+time.workspace = true
 tokio = { workspace = true, features = ["fs"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
+utoipa.workspace = true
+utoipa-axum.workspace = true
 
 [dev-dependencies]
+git2.workspace = true
 tempfile.workspace = true
 tower = { workspace = true, features = ["util"] }
 

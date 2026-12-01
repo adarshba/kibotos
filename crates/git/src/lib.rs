@@ -1,7 +1,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use git2::{Repository, RepositoryInitOptions};
+use git2::{ErrorCode, Repository, RepositoryInitOptions};
 use kibotos_core::{NameError, validate_owner, validate_repo};
 use rustix::fs::{Access, access};
 use thiserror::Error;
@@ -15,6 +15,10 @@ pub enum Error {
     Io(#[from] io::Error),
     #[error(transparent)]
     Git(#[from] git2::Error),
+    #[error("{} already holds a repository with refs", .0.display())]
+    Occupied(PathBuf),
+    #[error("{} does not exist", .0.display())]
+    Missing(PathBuf),
     #[error("git task failed: {0}")]
     Join(#[from] JoinError),
 }
@@ -57,22 +61,73 @@ impl Store {
         Ok(self.root.join(owner).join(format!("{name}.git")))
     }
 
-    pub async fn init_bare(&self, owner: &str, name: &str) -> Result<PathBuf, Error> {
+    pub async fn init_bare(&self, owner: &str, name: &str, id: i64) -> Result<PathBuf, Error> {
         let path = self.path(owner, name)?;
+        let temp = self.root.join(owner).join(format!(".tmp-{id}.git"));
         let target = path.clone();
         task::spawn_blocking(move || {
+            if target.try_exists()? {
+                return reuse(&target);
+            }
+            remove_dir(&temp)?;
             Repository::init_opts(
-                &target,
+                &temp,
                 RepositoryInitOptions::new()
                     .bare(true)
                     .no_reinit(true)
                     .mkpath(true)
                     .external_template(false)
                     .initial_head("main"),
-            )
+            )?;
+            std::fs::rename(&temp, &target)?;
+            Ok(())
         })
         .await??;
         Ok(path)
+    }
+
+    pub async fn remove(&self, owner: &str, name: &str, id: i64) -> Result<(), Error> {
+        let path = self.path(owner, name)?;
+        let trash = self.root.join(owner).join(format!(".trash-{id}.git"));
+        task::spawn_blocking(move || {
+            remove_dir(&trash)?;
+            if let Err(err) = std::fs::rename(&path, &trash)
+                && err.kind() != io::ErrorKind::NotFound
+            {
+                return Err(err);
+            }
+            remove_dir(&trash)
+        })
+        .await??;
+        Ok(())
+    }
+
+    pub async fn is_empty(&self, owner: &str, name: &str) -> Result<bool, Error> {
+        let path = self.path(owner, name)?;
+        task::spawn_blocking(move || match Repository::open_bare(&path) {
+            Err(err) if err.code() == ErrorCode::NotFound => Err(Error::Missing(path)),
+            opened => Ok(has_no_refs(&opened?)?),
+        })
+        .await?
+    }
+}
+
+fn reuse(path: &Path) -> Result<(), Error> {
+    if has_no_refs(&Repository::open_bare(path)?)? {
+        Ok(())
+    } else {
+        Err(Error::Occupied(path.to_owned()))
+    }
+}
+
+fn has_no_refs(repo: &Repository) -> Result<bool, git2::Error> {
+    Ok(repo.references()?.next().is_none())
+}
+
+fn remove_dir(path: &Path) -> io::Result<()> {
+    match std::fs::remove_dir_all(path) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
     }
 }
 
@@ -153,12 +208,27 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn init_bare_creates_bare_repo_on_main() {
+    async fn store() -> (tempfile::TempDir, Store) {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).await.unwrap();
-        let path = store.init_bare("alice", "kibotos").await.unwrap();
+        (dir, store)
+    }
 
+    fn commit_to_main(path: &Path) {
+        let repo = Repository::open_bare(path).unwrap();
+        let tree = repo.treebuilder(None).unwrap().write().unwrap();
+        let tree = repo.find_tree(tree).unwrap();
+        let who = git2::Signature::now("Alice", "alice@example.com").unwrap();
+        repo.commit(Some("refs/heads/main"), &who, &who, "first", &tree, &[])
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn init_bare_creates_empty_bare_repo_on_main() {
+        let (dir, store) = store().await;
+        let path = store.init_bare("alice", "kibotos", 1).await.unwrap();
+
+        assert_eq!(path, dir.path().join("repos/alice/kibotos.git"));
         let repo = Repository::open_bare(&path).unwrap();
         assert!(repo.is_bare());
         assert!(repo.references().unwrap().next().is_none());
@@ -170,16 +240,128 @@ mod tests {
             Some("refs/heads/main")
         );
         assert!(!path.join("hooks").join("pre-commit.sample").exists());
+        assert!(store.is_empty("alice", "kibotos").await.unwrap());
+        assert_eq!(
+            std::fs::read_dir(dir.path().join("repos/alice"))
+                .unwrap()
+                .count(),
+            1,
+            "no temp dir left behind"
+        );
     }
 
     #[tokio::test]
-    async fn init_bare_refuses_existing_repo() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = Store::open(dir.path()).await.unwrap();
-        store.init_bare("alice", "kibotos").await.unwrap();
+    async fn is_empty_turns_false_once_a_branch_exists() {
+        let (_dir, store) = store().await;
+        let path = store.init_bare("alice", "kibotos", 1).await.unwrap();
+        commit_to_main(&path);
+        assert!(!store.is_empty("alice", "kibotos").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn is_empty_fails_for_missing_repo() {
+        let (_dir, store) = store().await;
         assert!(matches!(
-            store.init_bare("alice", "kibotos").await,
-            Err(Error::Git(_))
+            store.is_empty("alice", "gone").await,
+            Err(Error::Missing(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn init_bare_reuses_an_empty_orphan() {
+        let (_dir, store) = store().await;
+        let first = store.init_bare("alice", "kibotos", 1).await.unwrap();
+        let again = store.init_bare("alice", "kibotos", 2).await.unwrap();
+        assert_eq!(first, again);
+        assert!(store.is_empty("alice", "kibotos").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn init_bare_refuses_an_orphan_with_refs_and_keeps_it() {
+        let (_dir, store) = store().await;
+        let path = store.init_bare("alice", "kibotos", 1).await.unwrap();
+        commit_to_main(&path);
+
+        let err = store.init_bare("alice", "kibotos", 2).await.unwrap_err();
+        assert!(matches!(&err, Error::Occupied(p) if *p == path), "{err:?}");
+        assert!(!store.is_empty("alice", "kibotos").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn init_bare_replaces_a_stale_temp_dir() {
+        let (dir, store) = store().await;
+        let temp = dir.path().join("repos/alice/.tmp-7.git");
+        std::fs::create_dir_all(temp.join("objects")).unwrap();
+        std::fs::write(temp.join("junk"), "x").unwrap();
+
+        store.init_bare("alice", "kibotos", 7).await.unwrap();
+        assert!(store.is_empty("alice", "kibotos").await.unwrap());
+        assert!(!temp.exists());
+    }
+
+    #[tokio::test]
+    async fn init_bare_rejects_invalid_names_before_touching_disk() {
+        let (dir, store) = store().await;
+        assert!(matches!(
+            store.init_bare("alice", "../x", 1).await,
+            Err(Error::Name(_))
+        ));
+        assert_eq!(
+            std::fs::read_dir(dir.path().join("repos")).unwrap().count(),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn remove_deletes_the_repo_and_is_idempotent() {
+        let (dir, store) = store().await;
+        let path = store.init_bare("alice", "kibotos", 1).await.unwrap();
+        commit_to_main(&path);
+
+        store.remove("alice", "kibotos", 1).await.unwrap();
+        assert!(!path.exists());
+        assert_eq!(
+            std::fs::read_dir(dir.path().join("repos/alice"))
+                .unwrap()
+                .count(),
+            0
+        );
+        store.remove("alice", "kibotos", 1).await.unwrap();
+        store.remove("bob", "never", 2).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn remove_finishes_a_crashed_remove() {
+        let (dir, store) = store().await;
+        let path = store.init_bare("alice", "kibotos", 1).await.unwrap();
+        let trash = dir.path().join("repos/alice/.trash-1.git");
+        std::fs::rename(&path, &trash).unwrap();
+
+        store.remove("alice", "kibotos", 1).await.unwrap();
+        assert!(!trash.exists());
+        assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn remove_clears_old_trash_before_moving_the_repo() {
+        let (dir, store) = store().await;
+        let path = store.init_bare("alice", "kibotos", 1).await.unwrap();
+        let trash = dir.path().join("repos/alice/.trash-1.git");
+        std::fs::create_dir_all(trash.join("objects")).unwrap();
+
+        store.remove("alice", "kibotos", 1).await.unwrap();
+        assert!(!trash.exists());
+        assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn create_after_remove_starts_empty() {
+        let (_dir, store) = store().await;
+        let path = store.init_bare("alice", "kibotos", 1).await.unwrap();
+        commit_to_main(&path);
+        store.remove("alice", "kibotos", 1).await.unwrap();
+
+        store.init_bare("alice", "kibotos", 2).await.unwrap();
+        assert!(store.is_empty("alice", "kibotos").await.unwrap());
     }
 }

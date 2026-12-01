@@ -1,0 +1,159 @@
+import { redirect } from '@sveltejs/kit';
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
+import { ERRORS, ROLES } from '#lib/constants.ts';
+import type {
+	CreatedToken,
+	ErrorBody,
+	KeyRequest,
+	LoginRequest,
+	Meta,
+	Method,
+	PasswordRequest,
+	ProfileRequest,
+	Repo,
+	RepoDetail,
+	RepoRequest,
+	RepoUpdateRequest,
+	Role,
+	SignupRequest,
+	SshKey,
+	Token,
+	TokenRequest,
+	User
+} from '#lib/types';
+
+export class ApiError extends Error {
+	readonly status: number;
+	readonly code: string;
+	readonly field?: string;
+
+	constructor(status: number, code: string, message: string, field?: string) {
+		super(message);
+		this.status = status;
+		this.code = code;
+		this.field = field;
+	}
+}
+
+export const safeNext = (next: string | null) =>
+	next?.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/';
+
+type Origin = Pick<URL, 'pathname' | 'search'>;
+
+export const loginHref = ({ pathname, search }: Origin) =>
+	resolve(`/login?next=${encodeURIComponent(pathname + search)}`);
+
+export const pageOf = (url: URL) =>
+	Math.max(1, Math.trunc(Number(url.searchParams.get('page'))) || 1);
+
+export const atLeast = (role: Role | null, min: Role) =>
+	role !== null && ROLES.indexOf(role) >= ROLES.indexOf(min);
+
+const isErrorBody = (body: unknown): body is ErrorBody => {
+	if (typeof body !== 'object' || body === null || !('error' in body)) return false;
+	const { error } = body;
+	return (
+		typeof error === 'object' &&
+		error !== null &&
+		'code' in error &&
+		typeof error.code === 'string' &&
+		'message' in error &&
+		typeof error.message === 'string'
+	);
+};
+
+const waitMessage = (retryAfter: string | null) => {
+	const minutes = Math.ceil(Number(retryAfter) / 60);
+	return Number.isFinite(minutes) && minutes > 0
+		? `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
+		: 'Too many attempts. Try again later.';
+};
+
+const failure = async (response: Response) => {
+	const body: unknown = await response.json().catch(() => undefined);
+	if (!isErrorBody(body)) {
+		return new ApiError(
+			response.status,
+			'internal',
+			`The server failed with status ${response.status}. Try again.`
+		);
+	}
+	const { code, message, field } = body.error;
+	const known = ERRORS[code];
+	return new ApiError(
+		response.status,
+		code,
+		code === 'rate_limited'
+			? waitMessage(response.headers.get('retry-after'))
+			: (known?.message ?? message),
+		typeof field === 'string' ? field : known?.field
+	);
+};
+
+const call = async (method: Method, path: string, body?: object) => {
+	const headers = new Headers({ accept: 'application/json' });
+	if (method !== 'GET') headers.set('x-kibotos-csrf', '1');
+	if (body) headers.set('content-type', 'application/json');
+	const response = await fetch(`/api/v1${path}`, {
+		method,
+		headers,
+		body: body && JSON.stringify(body)
+	}).catch(() => {
+		throw new ApiError(
+			0,
+			'network',
+			'Can’t reach the server. Check your connection and try again.'
+		);
+	});
+	if (response.ok) return response;
+	throw await failure(response);
+};
+
+const read = async <T>(response: Response) => {
+	const body: unknown = await response.json();
+	return body as T;
+};
+
+const signedOut = (caught: unknown) => caught instanceof ApiError && caught.status === 401;
+
+const get = <T>(path: string, from: Origin) =>
+	call('GET', path).then(read<T>, (caught: unknown) => {
+		if (signedOut(caught)) redirect(307, loginHref(from));
+		throw caught;
+	});
+
+const send = (method: Method, path: string, body?: object) =>
+	call(method, path, body).catch(async (caught: unknown) => {
+		if (signedOut(caught)) await goto(loginHref(location), { invalidateAll: true });
+		throw caught;
+	});
+
+const done = () => undefined;
+
+const repoPath = (owner: string, name: string) =>
+	`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
+
+export const api = {
+	meta: () => call('GET', '/meta').then(read<Meta>),
+	viewer: () => call('GET', '/user').then(read<User>),
+	signup: (body: SignupRequest) => call('POST', '/auth/signup', body).then(read<User>),
+	login: (body: LoginRequest) => call('POST', '/auth/login', body).then(read<User>),
+	logout: () => send('POST', '/auth/logout').then(done),
+	updateProfile: (body: ProfileRequest) => send('PATCH', '/user', body).then(read<User>),
+	changePassword: (body: PasswordRequest) => send('PUT', '/user/password', body).then(done),
+	signOutEverywhere: () => send('DELETE', '/user/sessions').then(done),
+	tokens: (from: Origin) => get<Token[]>('/user/tokens', from),
+	createToken: (body: TokenRequest) => send('POST', '/user/tokens', body).then(read<CreatedToken>),
+	revokeToken: (id: number) => send('DELETE', `/user/tokens/${id}`).then(done),
+	keys: (from: Origin) => get<SshKey[]>('/user/keys', from),
+	addKey: (body: KeyRequest) => send('POST', '/user/keys', body).then(read<SshKey>),
+	removeKey: (id: number) => send('DELETE', `/user/keys/${id}`).then(done),
+	myRepos: (page: number, from: Origin) => get<Repo[]>(`/user/repos?page=${page}`, from),
+	repos: (page: number) => call('GET', `/repos?page=${page}`).then(read<Repo[]>),
+	createRepo: (body: RepoRequest) => send('POST', '/repos', body).then(read<RepoDetail>),
+	repo: (owner: string, name: string) => call('GET', repoPath(owner, name)).then(read<RepoDetail>),
+	updateRepo: (owner: string, name: string, body: RepoUpdateRequest) =>
+		send('PATCH', repoPath(owner, name), body).then(read<RepoDetail>),
+	deleteRepo: (owner: string, name: string) => send('DELETE', repoPath(owner, name)).then(done)
+};

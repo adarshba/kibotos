@@ -1,29 +1,60 @@
-use axum::Router;
+use std::sync::Arc;
+
 use axum::extract::State;
 use axum::routing::get;
+use axum::{Json, Router};
 use kibotos_git::Store;
+use serde::Serialize;
 use sqlx::PgPool;
+use utoipa::ToSchema;
 
+use crate::auth::{Limiter, Passwords};
 use crate::error::AppError;
-use crate::web;
+use crate::{api, web};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Signup {
+    Open,
+    Closed,
+}
 
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
     pub repos: Store,
+    pub signup: Signup,
+    pub secure_cookies: bool,
+    pub passwords: Arc<Passwords>,
+    pub limiter: Arc<Limiter>,
+}
+
+impl AppState {
+    pub fn new(db: PgPool, repos: Store, signup: Signup, secure_cookies: bool) -> Self {
+        Self {
+            db,
+            repos,
+            signup,
+            secure_cookies,
+            passwords: Arc::new(Passwords::new()),
+            limiter: Arc::default(),
+        }
+    }
 }
 
 pub fn router(state: AppState) -> Router {
+    let (api, spec) = api::routes();
+    let spec = Arc::new(spec);
     Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
-        .nest("/api/v1", api())
+        .route(
+            "/api/v1/openapi.json",
+            get(move || async move { Json(spec) }),
+        )
+        .merge(api)
         .fallback(web::serve)
         .with_state(state)
-}
-
-fn api() -> Router<AppState> {
-    Router::new().fallback(|| async { AppError::NotFound })
 }
 
 async fn healthz() -> &'static str {
@@ -65,7 +96,7 @@ mod tests {
 
     async fn app(db: PgPool, dir: &tempfile::TempDir) -> Router {
         let repos = Store::open(dir.path()).await.unwrap();
-        router(AppState { db, repos })
+        router(AppState::new(db, repos, Signup::Closed, false))
     }
 
     #[sqlx::test]
@@ -131,6 +162,16 @@ mod tests {
                 r#"{"error":{"code":"not_found","message":"not found"}}"#.into()
             )
         );
+    }
+
+    #[sqlx::test]
+    async fn openapi_spec_is_served(db: PgPool) {
+        let dir = tempfile::tempdir().unwrap();
+        let (status, body) = get(app(db, &dir).await, "/api/v1/openapi.json").await;
+        assert_eq!(status, StatusCode::OK);
+        let spec: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(spec, serde_json::to_value(api::openapi()).unwrap());
+        assert!(spec["paths"]["/api/v1/auth/login"]["post"].is_object());
     }
 
     #[sqlx::test]

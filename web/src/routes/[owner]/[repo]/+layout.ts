@@ -1,9 +1,13 @@
 import { error } from '@sveltejs/kit';
-import { repos } from '#lib/placeholder.ts';
+import { api, ApiError } from '#lib/api.ts';
 import type { LayoutLoad } from './$types';
 
-export const load: LayoutLoad = ({ params }) => {
-	const repo = repos.find((repo) => repo.owner === params.owner && repo.name === params.repo);
-	if (!repo) error(404, `There is no repository called ${params.owner}/${params.repo}.`);
+export const load: LayoutLoad = async ({ params }) => {
+	const repo = await api.repo(params.owner, params.repo).catch((caught: unknown) => {
+		if (caught instanceof ApiError && caught.status === 404) {
+			error(404, `There is no repository called ${params.owner}/${params.repo}.`);
+		}
+		throw caught;
+	});
 	return { repo };
 };

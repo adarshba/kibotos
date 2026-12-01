@@ -16,13 +16,16 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
-		"test": "bun test src"
+		"test": "bun test src",
+		"test:e2e": "playwright test",
+		"gen:api": "cargo run --quiet --locked --bin kibotos -- openapi > openapi.json && openapi-typescript openapi.json --output src/lib/types/api.ts && prettier --write openapi.json src/lib/types/api.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
 		"@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.0",
 		"@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
 		"@fontsource-variable/bricolage-grotesque": "^5.3.0",
+		"@playwright/test": "^1.65.1",
 		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.4.1",
 		"@sveltejs/vite-plugin-svelte": "^7.3.2",
@@ -33,6 +36,7 @@
 		"eslint-config-prettier": "^10.1.9",
 		"eslint-plugin-svelte": "^3.24.1",
 		"globals": "^17.15.0",
+		"openapi-typescript": "^7.13.0",
 		"prettier": "^3.10.1",
 		"prettier-plugin-svelte": "^4.2.0",
 		"prettier-plugin-tailwindcss": "^0.8.1",

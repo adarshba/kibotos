@@ -1,36 +1,163 @@
 use axum::Json;
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use serde_json::json;
+use serde::Serialize;
 use thiserror::Error;
+use tokio::task::JoinError;
+use utoipa::ToSchema;
+
+type Source = Box<dyn std::error::Error + Send + Sync>;
 
 #[derive(Debug, Error)]
 pub enum AppError {
+    #[error("{0}")]
+    BadRequest(String),
+    #[error("{message}")]
+    Invalid {
+        code: &'static str,
+        field: &'static str,
+        message: String,
+    },
+    #[error("sign in to continue")]
+    Unauthenticated,
+    #[error("wrong login or password")]
+    BadCredentials,
+    #[error("current password is wrong")]
+    WrongPassword,
+    #[error("this request needs the X-Kibotos-Csrf header")]
+    CsrfRequired,
+    #[error("signup is closed")]
+    SignupClosed,
+    #[error("you do not have permission to do this")]
+    Forbidden,
     #[error("not found")]
     NotFound,
+    #[error("{message}")]
+    Conflict { code: &'static str, message: String },
+    #[error("too many failed attempts, try again later")]
+    RateLimited { retry_after: u64 },
     #[error("{0} unavailable")]
     Unavailable(&'static str),
+    #[error("internal error")]
+    Internal(#[source] Source),
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ErrorBody {
+    pub error: ErrorDetail,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ErrorDetail {
+    pub code: String,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
 }
 
 impl AppError {
+    pub fn invalid(field: &'static str, message: impl Into<String>) -> Self {
+        AppError::Invalid {
+            code: "invalid",
+            field,
+            message: message.into(),
+        }
+    }
+
+    pub fn internal(err: impl Into<Source>) -> Self {
+        AppError::Internal(err.into())
+    }
+
     fn status(&self) -> StatusCode {
         match self {
+            AppError::BadRequest(_) => StatusCode::BAD_REQUEST,
+            AppError::Invalid { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+            AppError::Unauthenticated | AppError::BadCredentials => StatusCode::UNAUTHORIZED,
+            AppError::WrongPassword
+            | AppError::CsrfRequired
+            | AppError::SignupClosed
+            | AppError::Forbidden => StatusCode::FORBIDDEN,
             AppError::NotFound => StatusCode::NOT_FOUND,
+            AppError::Conflict { .. } => StatusCode::CONFLICT,
+            AppError::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             AppError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            AppError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 
     fn code(&self) -> &'static str {
         match self {
+            AppError::BadRequest(_) => "bad_request",
+            AppError::Invalid { code, .. } | AppError::Conflict { code, .. } => code,
+            AppError::Unauthenticated => "unauthenticated",
+            AppError::BadCredentials | AppError::WrongPassword => "bad_credentials",
+            AppError::CsrfRequired => "csrf_required",
+            AppError::SignupClosed => "signup_closed",
+            AppError::Forbidden => "forbidden",
             AppError::NotFound => "not_found",
+            AppError::RateLimited { .. } => "rate_limited",
             AppError::Unavailable(_) => "unavailable",
+            AppError::Internal(_) => "internal",
         }
+    }
+}
+
+impl From<kibotos_db::Error> for AppError {
+    fn from(err: kibotos_db::Error) -> Self {
+        use kibotos_db::Error;
+        let code = match err {
+            Error::UsernameTaken => "username_taken",
+            Error::EmailTaken => "email_taken",
+            Error::TokenNameTaken => "token_name_taken",
+            Error::KeyTaken => "key_taken",
+            Error::RepoExists => "repo_exists",
+            Error::Sqlx(_) | Error::Migrate(_) => return AppError::internal(err),
+        };
+        AppError::Conflict {
+            code,
+            message: err.to_string(),
+        }
+    }
+}
+
+impl From<sqlx::Error> for AppError {
+    fn from(err: sqlx::Error) -> Self {
+        AppError::internal(err)
+    }
+}
+
+impl From<kibotos_git::Error> for AppError {
+    fn from(err: kibotos_git::Error) -> Self {
+        AppError::internal(err)
+    }
+}
+
+impl From<JoinError> for AppError {
+    fn from(err: JoinError) -> Self {
+        AppError::internal(err)
     }
 }
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
-        let body = json!({ "error": { "code": self.code(), "message": self.to_string() } });
-        (self.status(), Json(body)).into_response()
+        if let AppError::Internal(err) = &self {
+            tracing::error!(err = %err, "request failed");
+        }
+        let body = ErrorBody {
+            error: ErrorDetail {
+                code: self.code().to_owned(),
+                message: self.to_string(),
+                field: match &self {
+                    AppError::Invalid { field, .. } => Some((*field).to_owned()),
+                    _ => None,
+                },
+            },
+        };
+        let mut res = (self.status(), Json(body)).into_response();
+        if let AppError::RateLimited { retry_after } = self {
+            res.headers_mut()
+                .insert(header::RETRY_AFTER, retry_after.into());
+        }
+        res
     }
 }

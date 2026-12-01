@@ -5,7 +5,7 @@ export DATABASE_URL KIBOTOS_BIND KIBOTOS_DATABASE_URL
 
 KIBOTOS := cargo run --quiet --bin kibotos --
 
-.PHONY: setup dev web build check db-up
+.PHONY: setup dev web build check e2e db-up api
 
 setup: db-up
 	cd web && bun install --frozen-lockfile
@@ -19,6 +19,9 @@ dev:
 web:
 	cd web && bun run build
 
+api:
+	cd web && bun run gen:api
+
 build: web
 	cargo build --release --locked
 
@@ -27,6 +30,9 @@ check: web
 	cargo clippy --workspace --all-targets --locked -- -D warnings
 	cargo test --workspace --locked
 	cd web && bun run check && bun run lint && bun run test
+
+e2e: build
+	cd web && bun run test:e2e
 
 db-up:
 	@if podman container exists kibotos-pg; then podman start kibotos-pg >/dev/null; \

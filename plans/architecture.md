@@ -30,7 +30,7 @@ flowchart LR
 | Clone and push | Spawn `git upload-pack` / `git receive-pack --stateless-rpc` with argument arrays, never a shell | Real git owns the wire protocol |
 | SSH | `russh` on port 2222, public-key auth against `ssh_keys`, only `git-upload-pack` / `git-receive-pack '<owner>/<repo>.git'` allowed | Bitbucket users push over SSH |
 | Hooks | Each bare repo's `pre-receive` / `post-receive` runs `kibotos hook <name>`, with user and repo identity passed in env | Branch permissions are enforced even for raw git pushes. Post-receive updates PR heads and queues CI |
-| Auth | argon2id passwords. Server-side sessions in Postgres, cookie `kibotos_session` (HttpOnly, SameSite=Lax, Secure on HTTPS). Mutating API calls need a JSON body or `X-Kibotos-Csrf` header | No session secrets in cookies; Lax cookies plus a non-simple request defeat CSRF |
+| Auth | argon2id passwords. Server-side sessions in Postgres, cookie `kibotos_session` (HttpOnly, SameSite=Lax, Secure on HTTPS). API calls other than GET and HEAD need the `X-Kibotos-Csrf` header unless they carry a bearer token | No session secrets in cookies; Lax cookies plus a header no cross-site form can set defeat CSRF |
 | Tokens | Personal access tokens `kbt_<32 random bytes, base62>`, stored as SHA-256. Bearer for the API, HTTP Basic password for git | High-entropy tokens don't need a slow hash; only hashes are stored |
 | Names | Owner and repo names match `^[a-z0-9][a-z0-9._-]{0,62}$`, no `..`, no trailing `.git`/`.lock`, reserved words rejected | Blocks path traversal and ref confusion at the boundary |
 | Numbers | Issues and pull requests share one per-repo counter (`repos.next_number`); cross-repo references are blocked by composite foreign keys on `repo_id` | `#123` names exactly one thing, and no row can point into another repo |
@@ -38,7 +38,7 @@ flowchart LR
 | PR merges | Merge commit, squash, fast-forward. Done with git2 in the bare repo; PR heads kept at `refs/pull/<n>/head` | No working trees on the server |
 | CI | `.kibotos-ci.yml` in the repo: jobs with `image`, `script`, `needs`, `only` (branches/PRs). Runner claims jobs with `SKIP LOCKED`, runs them via bollard on `DOCKER_HOST` (Podman locally), with no privileged mode, no host mounts, CPU/memory limits and a per-job timeout | Postgres is the queue, so there is no broker to run |
 | Live logs | Runner appends chunks to `job_logs`. The server forwards them over SSE via `LISTEN/NOTIFY` | Works across server replicas |
-| API | REST under `/api/v1`, OpenAPI from `utoipa` at `/api/v1/openapi.json`. `openapi-typescript` generates `web/src/lib/api/schema.ts` | One contract; frontend types can't drift |
+| API | REST under `/api/v1`, OpenAPI from `utoipa` at `/api/v1/openapi.json`. `openapi-typescript` generates `web/src/lib/types/api.ts` from the committed `web/openapi.json` | One contract; frontend types can't drift |
 | Errors | `thiserror` per library crate, `anyhow` only in `main`. The server's `AppError` maps to a status code plus `{"error":{"code","message"}}` | Typed errors inside, one wire shape outside |
 | Markdown and code | `pulldown-cmark` then `ammonia` sanitising; `syntect` highlighting on the server | No untrusted HTML reaches the browser |
 | Config | `clap` derive with `KIBOTOS_*` environment variables; `kibotos serve`, `kibotos migrate`, `kibotos hook`, `kibotos admin create-user` | One binary, discoverable flags |

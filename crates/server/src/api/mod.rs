@@ -1,0 +1,627 @@
+mod account;
+mod keys;
+mod repos;
+mod tokens;
+
+use axum::Router;
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
+use axum::extract::{FromRequest, FromRequestParts};
+use axum::middleware;
+use axum::response::{IntoResponse, Response};
+use serde::{Deserialize, Serialize};
+use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::openapi::{ContentBuilder, OpenApi, Ref, ResponseBuilder};
+use utoipa::{IntoParams, OpenApi as _};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
+
+pub use self::account::{SignupRequest, create_user};
+use crate::app::AppState;
+use crate::auth;
+use crate::error::AppError;
+
+#[derive(utoipa::OpenApi)]
+#[openapi(info(title = "kibotos", description = "Self-hosted git forge"))]
+struct ApiDoc;
+
+#[derive(FromRequest)]
+#[from_request(via(axum::Json), rejection(AppError))]
+pub struct Json<T>(pub T);
+
+impl<T: Serialize> IntoResponse for Json<T> {
+    fn into_response(self) -> Response {
+        axum::Json(self.0).into_response()
+    }
+}
+
+#[derive(FromRequestParts)]
+#[from_request(via(axum::extract::Path), rejection(AppError))]
+pub struct Path<T>(pub T);
+
+#[derive(FromRequestParts)]
+#[from_request(via(axum::extract::Query), rejection(AppError))]
+pub struct Query<T>(pub T);
+
+impl From<JsonRejection> for AppError {
+    fn from(rejection: JsonRejection) -> Self {
+        AppError::BadRequest(rejection.body_text())
+    }
+}
+
+impl From<PathRejection> for AppError {
+    fn from(rejection: PathRejection) -> Self {
+        AppError::BadRequest(rejection.body_text())
+    }
+}
+
+impl From<QueryRejection> for AppError {
+    fn from(rejection: QueryRejection) -> Self {
+        AppError::BadRequest(rejection.body_text())
+    }
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct Page {
+    #[param(minimum = 1)]
+    page: Option<i64>,
+}
+
+impl Page {
+    fn number(&self) -> Result<i64, AppError> {
+        match self.page {
+            None => Ok(1),
+            Some(page) if page >= 1 => Ok(page),
+            Some(_) => Err(AppError::invalid("page", "page must be 1 or more")),
+        }
+    }
+}
+
+fn check_len(field: &'static str, value: &str, max: usize) -> Result<(), AppError> {
+    if value.contains('\0') {
+        return Err(AppError::invalid(
+            field,
+            format!("{field} must not contain NUL characters"),
+        ));
+    }
+    if value.chars().count() > max {
+        return Err(AppError::invalid(
+            field,
+            format!("{field} must be at most {max} characters"),
+        ));
+    }
+    Ok(())
+}
+
+fn check_required(field: &'static str, value: &str, max: usize) -> Result<(), AppError> {
+    if value.trim().is_empty() {
+        return Err(AppError::invalid(field, format!("{field} is required")));
+    }
+    check_len(field, value, max)
+}
+
+fn check_email(value: &str) -> Result<(), AppError> {
+    let valid = value.split_once('@').is_some_and(|(local, domain)| {
+        !local.is_empty()
+            && !domain.is_empty()
+            && !domain.contains('@')
+            && !value.chars().any(char::is_whitespace)
+    });
+    if !valid {
+        return Err(AppError::invalid("email", "email must look like name@host"));
+    }
+    check_len("email", value, 254)
+}
+
+fn check_password(field: &'static str, value: &str) -> Result<(), AppError> {
+    let len = value.chars().count();
+    if !(10..=1024).contains(&len) {
+        return Err(AppError::invalid(
+            field,
+            "password must be 10 to 1024 characters",
+        ));
+    }
+    Ok(())
+}
+
+pub fn routes() -> (Router<AppState>, OpenApi) {
+    let v1 = OpenApiRouter::new()
+        .routes(routes!(account::meta))
+        .routes(routes!(account::signup))
+        .routes(routes!(account::login))
+        .routes(routes!(account::logout))
+        .routes(routes!(account::me, account::update_me))
+        .routes(routes!(account::change_password))
+        .routes(routes!(account::end_sessions))
+        .routes(routes!(tokens::list, tokens::create))
+        .routes(routes!(tokens::delete))
+        .routes(routes!(keys::list, keys::create))
+        .routes(routes!(keys::delete))
+        .routes(routes!(repos::mine))
+        .routes(routes!(repos::list, repos::create))
+        .routes(routes!(repos::show, repos::update, repos::delete))
+        .layer(middleware::from_fn(auth::csrf));
+    let (router, mut spec) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .nest("/api/v1", v1)
+        .split_for_parts();
+    finish(&mut spec);
+    (router, spec)
+}
+
+pub fn openapi() -> OpenApi {
+    routes().1
+}
+
+fn finish(spec: &mut OpenApi) {
+    let components = spec.components.get_or_insert_default();
+    components.add_security_scheme(
+        "session",
+        SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(auth::COOKIE))),
+    );
+    components.add_security_scheme(
+        "token",
+        SecurityScheme::Http(
+            HttpBuilder::new()
+                .scheme(HttpAuthScheme::Bearer)
+                .bearer_format("kbt_")
+                .build(),
+        ),
+    );
+    let error = |description: &str| {
+        ResponseBuilder::new()
+            .description(description)
+            .content(
+                "application/json",
+                ContentBuilder::new()
+                    .schema(Some(Ref::from_schema_name("ErrorBody")))
+                    .build(),
+            )
+            .build()
+    };
+    for item in spec.paths.paths.values_mut() {
+        let operations = [
+            (&mut item.get, false),
+            (&mut item.post, true),
+            (&mut item.put, true),
+            (&mut item.patch, true),
+            (&mut item.delete, true),
+        ];
+        for (operation, mutation) in operations {
+            let Some(operation) = operation else {
+                continue;
+            };
+            let responses = &mut operation.responses.responses;
+            let mut add = |status: &str, description: &str| {
+                responses
+                    .entry(status.to_owned())
+                    .or_insert_with(|| error(description).into());
+            };
+            add("400", "bad_request: malformed JSON, path or query");
+            add("500", "internal");
+            if mutation {
+                add(
+                    "403",
+                    "csrf_required: send X-Kibotos-Csrf: 1 or a bearer token",
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod testing {
+    use std::net::SocketAddr;
+
+    use axum::Router;
+    use axum::body::{Body, to_bytes};
+    use axum::extract::connect_info::MockConnectInfo;
+    use axum::http::{HeaderMap, Method, Request, StatusCode, header};
+    use kibotos_git::Store;
+    use serde_json::{Value, json};
+    use sqlx::PgPool;
+    use tempfile::TempDir;
+    use tower::ServiceExt;
+
+    use crate::app::{AppState, Signup, router};
+    use crate::auth::{COOKIE, CSRF_HEADER};
+
+    pub const PASSWORD: &str = "correct horse battery";
+
+    pub struct TestApp {
+        pub state: AppState,
+        router: Router,
+        pub dir: TempDir,
+    }
+
+    pub struct Call<'a> {
+        app: &'a TestApp,
+        method: Method,
+        uri: String,
+        body: Option<Value>,
+        raw: Option<&'static str>,
+        cookie: Option<String>,
+        bearer: Option<String>,
+        csrf: bool,
+    }
+
+    #[derive(Debug)]
+    pub struct Reply {
+        pub status: StatusCode,
+        pub headers: HeaderMap,
+        pub json: Value,
+    }
+
+    impl Reply {
+        pub fn code(&self) -> &str {
+            self.json["error"]["code"].as_str().unwrap_or_default()
+        }
+
+        pub fn field(&self) -> &str {
+            self.json["error"]["field"].as_str().unwrap_or_default()
+        }
+
+        pub fn cookie(&self) -> Option<String> {
+            self.headers
+                .get_all(header::SET_COOKIE)
+                .iter()
+                .filter_map(|value| value.to_str().ok())
+                .find_map(|value| value.strip_prefix(&format!("{COOKIE}=")))
+                .map(|rest| rest.split(';').next().unwrap_or_default().to_owned())
+        }
+
+        pub fn set_cookie(&self) -> String {
+            self.headers[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .to_owned()
+        }
+    }
+
+    impl TestApp {
+        pub async fn new(db: PgPool) -> Self {
+            Self::build(db, Signup::Open, false).await
+        }
+
+        pub async fn with_signup(db: PgPool, signup: Signup) -> Self {
+            Self::build(db, signup, false).await
+        }
+
+        pub async fn build(db: PgPool, signup: Signup, secure_cookies: bool) -> Self {
+            let _ = tracing_subscriber::fmt().with_test_writer().try_init();
+            kibotos_db::migrate(&db).await.unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let repos = Store::open(dir.path()).await.unwrap();
+            let state = AppState::new(db, repos, signup, secure_cookies);
+            let router = router(state.clone())
+                .layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 4000))));
+            Self { state, router, dir }
+        }
+
+        pub fn call(&self, method: Method, uri: &str) -> Call<'_> {
+            Call {
+                app: self,
+                method,
+                uri: format!("/api/v1{uri}"),
+                body: None,
+                raw: None,
+                cookie: None,
+                bearer: None,
+                csrf: true,
+            }
+        }
+
+        pub fn get(&self, uri: &str) -> Call<'_> {
+            self.call(Method::GET, uri)
+        }
+
+        pub fn post(&self, uri: &str) -> Call<'_> {
+            self.call(Method::POST, uri)
+        }
+
+        pub fn patch(&self, uri: &str) -> Call<'_> {
+            self.call(Method::PATCH, uri)
+        }
+
+        pub fn put(&self, uri: &str) -> Call<'_> {
+            self.call(Method::PUT, uri)
+        }
+
+        pub fn delete(&self, uri: &str) -> Call<'_> {
+            self.call(Method::DELETE, uri)
+        }
+
+        pub async fn signup(&self, username: &str) -> String {
+            let reply = self
+                .post("/auth/signup")
+                .json(json!({
+                    "username": username,
+                    "email": format!("{username}@example.com"),
+                    "password": PASSWORD,
+                }))
+                .send()
+                .await;
+            assert_eq!(reply.status, StatusCode::CREATED, "{reply:?}");
+            reply.cookie().unwrap()
+        }
+
+        pub async fn make_admin(&self, username: &str) {
+            sqlx::query(
+                "update users set is_admin = true \
+                 where id = (select id from owners where name = $1)",
+            )
+            .bind(username)
+            .execute(&self.state.db)
+            .await
+            .unwrap();
+        }
+
+        pub async fn token(&self, cookie: &str, scopes: &[&str]) -> String {
+            let reply = self
+                .post("/user/tokens")
+                .cookie(cookie)
+                .json(json!({ "name": format!("t-{}", crate::auth::secret()), "scopes": scopes }))
+                .send()
+                .await;
+            assert_eq!(reply.status, StatusCode::CREATED, "{reply:?}");
+            reply.json["secret"].as_str().unwrap().to_owned()
+        }
+
+        pub async fn repo(&self, cookie: &str, name: &str, visibility: &str) -> Value {
+            let reply = self
+                .post("/repos")
+                .cookie(cookie)
+                .json(json!({ "name": name, "visibility": visibility }))
+                .send()
+                .await;
+            assert_eq!(reply.status, StatusCode::CREATED, "{reply:?}");
+            reply.json
+        }
+    }
+
+    impl Call<'_> {
+        pub fn json(mut self, body: Value) -> Self {
+            self.body = Some(body);
+            self
+        }
+
+        pub fn raw(mut self, body: &'static str) -> Self {
+            self.raw = Some(body);
+            self
+        }
+
+        pub fn cookie(mut self, cookie: &str) -> Self {
+            self.cookie = Some(cookie.to_owned());
+            self
+        }
+
+        pub fn bearer(mut self, token: &str) -> Self {
+            self.bearer = Some(token.to_owned());
+            self
+        }
+
+        pub fn no_csrf(mut self) -> Self {
+            self.csrf = false;
+            self
+        }
+
+        pub async fn send(self) -> Reply {
+            let mut req = Request::builder().method(self.method).uri(self.uri);
+            if self.csrf {
+                req = req.header(CSRF_HEADER, "1");
+            }
+            if let Some(cookie) = self.cookie {
+                req = req.header(header::COOKIE, format!("{COOKIE}={cookie}"));
+            }
+            if let Some(token) = self.bearer {
+                req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
+            }
+            let body = match (self.body, self.raw) {
+                (Some(json), _) => {
+                    req = req.header(header::CONTENT_TYPE, "application/json");
+                    Body::from(json.to_string())
+                }
+                (None, Some(raw)) => {
+                    req = req.header(header::CONTENT_TYPE, "application/json");
+                    Body::from(raw)
+                }
+                (None, None) => Body::empty(),
+            };
+            let res = self
+                .app
+                .router
+                .clone()
+                .oneshot(req.body(body).unwrap())
+                .await
+                .unwrap();
+            let status = res.status();
+            let headers = res.headers().clone();
+            let bytes = to_bytes(res.into_body(), usize::MAX).await.unwrap();
+            let json = if bytes.is_empty() {
+                Value::Null
+            } else {
+                serde_json::from_slice(&bytes).unwrap_or_else(|err| {
+                    panic!("{status}: {err}: {}", String::from_utf8_lossy(&bytes))
+                })
+            };
+            Reply {
+                status,
+                headers,
+                json,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::http::StatusCode;
+    use serde_json::json;
+    use sqlx::PgPool;
+
+    use super::testing::TestApp;
+    use super::*;
+
+    #[test]
+    fn web_openapi_json_is_current() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/openapi.json");
+        let text =
+            std::fs::read_to_string(path).expect("web/openapi.json is missing; run `make api`");
+        let committed: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(
+            committed == serde_json::to_value(openapi()).unwrap(),
+            "web/openapi.json is stale; run `make api`"
+        );
+    }
+
+    #[test]
+    fn operation_ids_are_unique() {
+        let spec = serde_json::to_value(openapi()).unwrap();
+        let mut ids: Vec<&str> = spec["paths"]
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|item| item.as_object().unwrap().values())
+            .map(|operation| operation["operationId"].as_str().unwrap())
+            .collect();
+        let count = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), count, "duplicate operationId in {ids:?}");
+    }
+
+    #[test]
+    fn spec_lists_every_route_with_its_errors() {
+        let spec = serde_json::to_value(openapi()).unwrap();
+        let paths = spec["paths"].as_object().unwrap();
+        let mut routes: Vec<String> = paths
+            .iter()
+            .flat_map(|(path, item)| {
+                item.as_object()
+                    .unwrap()
+                    .keys()
+                    .map(move |method| format!("{} {path}", method.to_uppercase()))
+            })
+            .collect();
+        routes.sort();
+        assert_eq!(
+            routes,
+            [
+                "DELETE /api/v1/repos/{owner}/{name}",
+                "DELETE /api/v1/user/keys/{id}",
+                "DELETE /api/v1/user/sessions",
+                "DELETE /api/v1/user/tokens/{id}",
+                "GET /api/v1/meta",
+                "GET /api/v1/repos",
+                "GET /api/v1/repos/{owner}/{name}",
+                "GET /api/v1/user",
+                "GET /api/v1/user/keys",
+                "GET /api/v1/user/repos",
+                "GET /api/v1/user/tokens",
+                "PATCH /api/v1/repos/{owner}/{name}",
+                "PATCH /api/v1/user",
+                "POST /api/v1/auth/login",
+                "POST /api/v1/auth/logout",
+                "POST /api/v1/auth/signup",
+                "POST /api/v1/repos",
+                "POST /api/v1/user/keys",
+                "POST /api/v1/user/tokens",
+                "PUT /api/v1/user/password",
+            ]
+        );
+        let login = &spec["paths"]["/api/v1/auth/login"]["post"]["responses"];
+        for status in ["200", "400", "401", "403", "429", "500"] {
+            assert!(login[status].is_object(), "login {status}");
+        }
+        assert!(spec["components"]["securitySchemes"]["session"].is_object());
+        assert!(spec["components"]["schemas"]["ErrorBody"].is_object());
+    }
+
+    #[sqlx::test]
+    async fn mutations_need_the_csrf_header_unless_bearer(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let cookie = app.signup("alice").await;
+        let reply = app
+            .post("/repos")
+            .cookie(&cookie)
+            .no_csrf()
+            .json(json!({ "name": "kibotos" }))
+            .send()
+            .await;
+        assert_eq!(
+            (reply.status, reply.code()),
+            (StatusCode::FORBIDDEN, "csrf_required")
+        );
+
+        let reply = app
+            .post("/auth/login")
+            .no_csrf()
+            .json(json!({ "login": "alice", "password": testing::PASSWORD }))
+            .send()
+            .await;
+        assert_eq!(reply.code(), "csrf_required", "login CSRF");
+
+        let token = app.token(&cookie, &["repo:write"]).await;
+        let reply = app
+            .post("/repos")
+            .bearer(&token)
+            .no_csrf()
+            .json(json!({ "name": "kibotos" }))
+            .send()
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+
+        let reply = app.get("/user").cookie(&cookie).no_csrf().send().await;
+        assert_eq!(reply.status, StatusCode::OK, "GET needs no header");
+    }
+
+    #[sqlx::test]
+    async fn csrf_header_must_be_1(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let reply = app.post("/auth/logout").no_csrf().send().await;
+        assert_eq!(reply.code(), "csrf_required");
+    }
+
+    #[sqlx::test]
+    async fn malformed_json_is_bad_request(db: PgPool) {
+        let app = TestApp::new(db).await;
+        for raw in ["{", r#"{"login": 1}"#, "[]"] {
+            let reply = app.post("/auth/login").raw(raw).send().await;
+            assert_eq!(
+                (reply.status, reply.code()),
+                (StatusCode::BAD_REQUEST, "bad_request"),
+                "{raw}"
+            );
+        }
+    }
+
+    #[sqlx::test]
+    async fn bad_path_and_query_are_bad_request(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let cookie = app.signup("alice").await;
+        let reply = app.delete("/user/tokens/abc").cookie(&cookie).send().await;
+        assert_eq!(
+            (reply.status, reply.code()),
+            (StatusCode::BAD_REQUEST, "bad_request")
+        );
+        let reply = app.get("/repos?page=x").send().await;
+        assert_eq!(
+            (reply.status, reply.code()),
+            (StatusCode::BAD_REQUEST, "bad_request")
+        );
+        let reply = app.get("/repos?page=0").send().await;
+        assert_eq!(
+            (reply.status, reply.code(), reply.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "invalid", "page")
+        );
+    }
+
+    #[test]
+    fn email_check_mirrors_the_schema() {
+        for ok in ["a@b", "alice@example.com", "a.b+c@d.e"] {
+            assert!(check_email(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "a", "@b", "a@", "a@b@c", "a b@c", "a@b c", "a@b\n"] {
+            assert!(check_email(bad).is_err(), "{bad:?}");
+        }
+    }
+}

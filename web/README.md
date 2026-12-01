@@ -7,4 +7,7 @@ bun install
 bun run dev      # proxies /api, /healthz and /readyz to $KIBOTOS_BIND (default 127.0.0.1:3000)
 bun run build    # writes build/, with index.html as the SPA fallback
 bun run check && bun run lint && bun run test
+bun run test:e2e # Playwright Firefox against ../target/release/kibotos (or $KIBOTOS_BIN) on 127.0.0.1:38110
 ```
+
+`src/lib/api.ts` is the only module that talks to the server. Wire types live in `src/lib/types/api.ts`.

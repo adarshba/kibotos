@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { page } from '$app/state';
 	import ProjectHeader from '#lib/components/ProjectHeader.svelte';
 	import Tabs from '#lib/components/Tabs.svelte';
 	import type { LayoutProps } from './$types';
@@ -12,7 +11,7 @@
 </svelte:head>
 
 <ProjectHeader repo={data.repo}>
-	<Tabs repo={data.repo} current={page.params.section} />
+	<Tabs repo={data.repo} />
 </ProjectHeader>
 
 <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6">

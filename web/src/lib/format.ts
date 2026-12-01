@@ -1,3 +1,6 @@
+import { SSH_PORT } from '#lib/constants.ts';
+import type { Remote, Repo } from '#lib/types';
+
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
@@ -20,3 +23,12 @@ export const relativeTime = (iso: string, now = Date.now()) => {
 	const [unit, size] = match;
 	return relative.format(Math.round(seconds / size), unit);
 };
+
+export const remoteUrl = (
+	remote: Remote,
+	{ owner, name }: Repo,
+	{ origin, hostname }: Pick<URL, 'origin' | 'hostname'>
+) =>
+	remote === 'https'
+		? `${origin}/${owner}/${name}.git`
+		: `ssh://git@${hostname}:${SSH_PORT}/${owner}/${name}.git`;

@@ -1,13 +1,11 @@
 <script lang="ts">
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
-	import { page } from '$app/state';
 	import Footer from '#lib/components/Footer.svelte';
 	import Masthead from '#lib/components/Masthead.svelte';
-	import { viewer } from '#lib/placeholder.ts';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { data, children }: LayoutProps = $props();
 </script>
 
 <svelte:head>
@@ -16,8 +14,14 @@
 </svelte:head>
 
 <div class="flex min-h-dvh flex-col">
-	<Masthead user={page.route.id === '/login' ? undefined : viewer} />
-	<main class="flex-1">
+	<a
+		href="#main"
+		class="sr-only rounded-md bg-surface px-4 py-2 font-semibold text-ink focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-20"
+	>
+		Skip to content
+	</a>
+	<Masthead user={data.viewer} />
+	<main id="main" tabindex="-1" class="flex-1 focus:outline-none">
 		{@render children()}
 	</main>
 	<Footer />

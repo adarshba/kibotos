@@ -1,5 +1,10 @@
+pub mod repos;
+pub mod sessions;
+pub mod ssh_keys;
+pub mod tokens;
 pub mod users;
 
+use std::str::FromStr;
 use std::time::Duration;
 
 use sqlx::PgPool;
@@ -13,6 +18,12 @@ pub enum Error {
     UsernameTaken,
     #[error("email is taken")]
     EmailTaken,
+    #[error("a token with this name exists")]
+    TokenNameTaken,
+    #[error("key is already in use")]
+    KeyTaken,
+    #[error("repository exists")]
+    RepoExists,
     #[error(transparent)]
     Sqlx(#[from] sqlx::Error),
     #[error(transparent)]
@@ -35,6 +46,25 @@ pub async fn migrate(pool: &PgPool) -> Result<(), Error> {
 pub async fn ping(pool: &PgPool) -> Result<(), Error> {
     sqlx::query("select 1").execute(pool).await?;
     Ok(())
+}
+
+fn unique_violation(err: sqlx::Error, taken: impl FnOnce(&str) -> Option<Error>) -> Error {
+    err.as_database_error()
+        .filter(|db| db.is_unique_violation())
+        .and_then(|db| db.constraint())
+        .and_then(taken)
+        .unwrap_or(Error::Sqlx(err))
+}
+
+fn parse<T>(column: &str, text: &str) -> Result<T, sqlx::Error>
+where
+    T: FromStr,
+    T::Err: std::error::Error + Send + Sync + 'static,
+{
+    text.parse().map_err(|err| sqlx::Error::ColumnDecode {
+        index: column.to_owned(),
+        source: Box::new(err),
+    })
 }
 
 #[cfg(test)]
