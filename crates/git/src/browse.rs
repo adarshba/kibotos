@@ -11,7 +11,7 @@ use tokio::task;
 use utoipa::ToSchema;
 
 use crate::service::git;
-use crate::{Error, Store, open};
+use crate::{Error, Sha, Store, open};
 
 const MAX_ENTRIES: usize = 2_000;
 const MAX_VIEW: usize = 1024 * 1024;
@@ -93,6 +93,21 @@ pub struct Raw {
     pub content: Content,
     reader: Chain<Cursor<Vec<u8>>, ChildStdout>,
     _child: Child,
+}
+
+pub struct Archive {
+    stdout: ChildStdout,
+    _child: Child,
+}
+
+impl AsyncRead for Archive {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.get_mut().stdout).poll_read(cx, buf)
+    }
 }
 
 impl Rev {
@@ -252,6 +267,38 @@ impl Store {
             size,
             content: sniff(&head, head.len() as u64 == size),
             reader: Cursor::new(head).chain(stdout),
+            _child: child,
+        })
+    }
+}
+
+impl Store {
+    pub async fn archive(&self, owner: &str, name: &str, sha: &Sha) -> Result<Archive, Error> {
+        let git_dir = self.path(owner, name)?;
+        let dir = git_dir.clone();
+        let oid = sha.oid()?;
+        let missing = sha.as_str().to_owned();
+        task::spawn_blocking(move || {
+            open(&dir)?
+                .find_commit(oid)
+                .map(drop)
+                .map_err(|_| Error::UnknownCommit(missing))
+        })
+        .await??;
+        let mut child = git()
+            .arg("--git-dir")
+            .arg(&git_dir)
+            .args(["archive", "--format=tar", "--prefix=workspace/"])
+            .arg(oid.to_string())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| std::io::Error::other("no stdout"))?;
+        Ok(Archive {
+            stdout,
             _child: child,
         })
     }
@@ -550,6 +597,40 @@ mod tests {
         ] {
             assert_eq!(TreePath::parse(bad), None, "{bad:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn archive_is_a_tar_of_the_commit_under_workspace() {
+        let (_dir, store, path) = store().await;
+        let first = commit(&path, "main", &[("README.md", b"hello", FileMode::Blob)]);
+        commit(&path, "other", &[("later.txt", b"later", FileMode::Blob)]);
+        let sha = Sha::parse(&first.to_string()).unwrap();
+        let mut tar = Vec::new();
+        store
+            .archive("alice", "kibotos", &sha)
+            .await
+            .unwrap()
+            .read_to_end(&mut tar)
+            .await
+            .unwrap();
+        let names: Vec<String> = tar
+            .chunks(512)
+            .filter(|block| block.starts_with(b"workspace/"))
+            .map(|block| {
+                let end = block.iter().position(|&b| b == 0).unwrap_or(100);
+                String::from_utf8_lossy(&block[..end]).into_owned()
+            })
+            .collect();
+        assert_eq!(names, ["workspace/", "workspace/README.md"]);
+        let unknown = Sha::parse(&"1".repeat(40)).unwrap();
+        let err = store
+            .archive("alice", "kibotos", &unknown)
+            .await
+            .err()
+            .unwrap();
+        assert!(matches!(err, Error::UnknownCommit(_)), "{err:?}");
+        let short = Sha::parse("abcdef1").unwrap();
+        assert!(store.archive("alice", "kibotos", &short).await.is_err());
     }
 
     #[tokio::test]

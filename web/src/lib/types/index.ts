@@ -21,12 +21,15 @@ export type ErrorBody = Schemas['ErrorBody'];
 
 export type Meta = Schemas['Meta'];
 export type Repo = Schemas['Repo'];
-export type RepoDetail = Schemas['RepoDetail'];
+export type RepoDetail = Omit<Schemas['RepoDetail'], 'merge_checks'> & {
+	merge_checks: MergeChecks;
+};
 export type Refs = Schemas['Refs'];
 export type EntryKind = Schemas['EntryKind'];
 
 export type Person = Schemas['Person'];
 export type CommitSummary = Schemas['CommitSummary'];
+export type ListedCommit = Schemas['ListedCommit'];
 export type CommitPage = Schemas['CommitPage'];
 export type Divergence = Schemas['Divergence'];
 export type Tag = Schemas['Tag'];
@@ -88,7 +91,7 @@ export type ReviewState = Schemas['ReviewState'];
 export type Strategy = Schemas['Strategy'];
 export type Side = Schemas['Side'];
 export type TaskState = Schemas['TaskState'];
-export type MergeChecks = Schemas['MergeChecks'];
+export type MergeChecks = Required<Schemas['MergeChecks']>;
 export type Reviewer = Schemas['Reviewer'];
 export type PullSummary = Schemas['PullSummary'];
 export type PullPage = Schemas['PullPage'];
@@ -103,8 +106,8 @@ export type TaskRequest = Schemas['TaskRequest'];
 export type TaskUpdateRequest = Schemas['TaskUpdateRequest'];
 export type ReviewRequest = Schemas['ReviewRequest'];
 export type MergeRequest = Schemas['PullMergeRequest'];
-export type CheckKind = Schemas['CheckKind'];
 export type Check = Schemas['MergeCheck'];
+export type CheckKind = Schemas['CheckKind'];
 
 export type Matcher = Schemas['Matcher'];
 export type MatcherKind = Matcher['kind'];
@@ -119,7 +122,7 @@ export type ReviewerCondition = Schemas['ReviewerCondition'];
 export type ReviewerConditionRequest = Schemas['ReviewerConditionRequest'];
 export type ReviewerConditionUpdateRequest = Schemas['ReviewerConditionUpdateRequest'];
 export type Branch = Schemas['ListedBranch'];
-export type BranchPage = Schemas['BranchPage'];
+export type BranchPage = Omit<Schemas['BranchPage'], 'branches'> & { branches: Branch[] };
 
 export type Anchor = Omit<Schemas['Anchor'], 'excerpt'> & { excerpt: SafeHtml[] };
 export type PullComment = Omit<Schemas['PullComment'], 'html' | 'anchor' | 'replies'> & {
@@ -145,6 +148,22 @@ export type NoteActions = {
 	removeTask?: (task: number) => Promise<unknown>;
 };
 
+export type PipelineStatus = Schemas['PipelineStatus'];
+export type JobStatus = Schemas['JobStatus'];
+export type Trigger = Schemas['Trigger'];
+export type Badge = Schemas['Badge'];
+export type ConfigError = Schemas['ConfigError'];
+export type PipelineSummary = Schemas['PipelineSummary'];
+export type Pipeline = Schemas['Pipeline'];
+export type PipelinePage = Schemas['PipelinePage'];
+export type RunRequest = Schemas['RunRequest'];
+export type Job = Schemas['Job'];
+export type LogChunk = Schemas['LogChunk'];
+export type LogPage = Schemas['LogPage'];
+export type Runner = Schemas['Runner'];
+export type RunnerRequest = Schemas['RunnerRequest'];
+export type CreatedRunner = Schemas['CreatedRunner'];
+
 export type Line = { side: Side; line: number };
 
 export type PullQuery = {
@@ -153,6 +172,8 @@ export type PullQuery = {
 	reviewer?: string;
 	page: number;
 };
+
+export type PipelineQuery = { ref?: string; page: number };
 
 export type IssueFilter = 'label' | 'assignee' | 'author' | 'milestone';
 

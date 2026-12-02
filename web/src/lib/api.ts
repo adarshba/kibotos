@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { goto, refreshAll } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { ERRORS, ISSUE_SEARCH_LIMIT, ROLES } from '#lib/constants.ts';
+import { ERRORS, ISSUE_SEARCH_LIMIT, JOB_STATES, LOG_PAGE, ROLES } from '#lib/constants.ts';
 import type {
 	Activity,
 	BranchPage,
@@ -11,6 +11,7 @@ import type {
 	CommitPage,
 	Compare,
 	Contents,
+	CreatedRunner,
 	CreatedToken,
 	Diff,
 	ErrorBody,
@@ -19,11 +20,14 @@ import type {
 	IssueQuery,
 	IssueRequest,
 	IssueUpdateRequest,
+	JobStatus,
 	KeyRequest,
 	Label,
 	LabelRequest,
 	LabelUpdateRequest,
+	LogChunk,
 	LoginRequest,
+	LogPage,
 	Matcher,
 	MatcherPreview,
 	MarkdownRequest,
@@ -38,6 +42,9 @@ import type {
 	MilestoneUpdateRequest,
 	NoteActions,
 	PasswordRequest,
+	Pipeline,
+	PipelinePage,
+	PipelineQuery,
 	Profile,
 	ProfileRequest,
 	Pull,
@@ -64,6 +71,9 @@ import type {
 	ReviewerConditionUpdateRequest,
 	ReviewRequest,
 	Role,
+	Runner,
+	RunnerRequest,
+	RunRequest,
 	SignupRequest,
 	SshKey,
 	TagPage,
@@ -223,6 +233,58 @@ export const compareHref = (
 		: resolve('/[owner]/[repo]/pulls/new', { owner, repo });
 };
 
+export const pipelineQuery = (url: URL): PipelineQuery => ({
+	ref: url.searchParams.get('ref')?.trim() || undefined,
+	page: pageOf(url)
+});
+
+export const pipelinesHref = (owner: string, repo: string, query: Partial<PipelineQuery> = {}) => {
+	const params = search({ ...query, page: query.page === 1 ? undefined : query.page });
+	return params.size
+		? resolve(`/[owner]/[repo]/pipelines?${params}`, { owner, repo })
+		: resolve('/[owner]/[repo]/pipelines', { owner, repo });
+};
+
+export const pipelineHref = (owner: string, repo: string, id: number, job?: number) =>
+	job === undefined
+		? resolve('/[owner]/[repo]/pipelines/[id=integer]', { owner, repo, id })
+		: resolve('/[owner]/[repo]/pipelines/[id=integer]/jobs/[job=integer]', {
+				owner,
+				repo,
+				id,
+				job
+			});
+
+const parsed = (text: string): unknown => {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
+};
+
+export const streamedChunk = (data: string): LogChunk | undefined => {
+	const body = parsed(data);
+	return typeof body === 'object' &&
+		body !== null &&
+		'seq' in body &&
+		Number.isInteger(body.seq) &&
+		'text' in body &&
+		typeof body.text === 'string'
+		? { seq: Number(body.seq), text: body.text }
+		: undefined;
+};
+
+const isJobStatus = (value: unknown): value is JobStatus =>
+	typeof value === 'string' && Object.hasOwn(JOB_STATES, value);
+
+export const streamedStatus = (data: string) => {
+	const body = parsed(data);
+	const status =
+		typeof body === 'object' && body !== null && 'status' in body ? body.status : undefined;
+	return isJobStatus(status) ? status : undefined;
+};
+
 export const atLeast = (role: Role | null, min: Role) =>
 	role !== null && ROLES.indexOf(role) >= ROLES.indexOf(min);
 
@@ -323,6 +385,12 @@ const issuePath = (owner: string, name: string, number: number) =>
 
 const pullPath = (owner: string, name: string, number: number) =>
 	`${repoPath(owner, name)}/pulls/${number}`;
+
+const pipelinePath = (owner: string, name: string, id: number) =>
+	`${repoPath(owner, name)}/pipelines/${id}`;
+
+export const logStreamHref = (owner: string, name: string, job: number, after: number) =>
+	`/api/v1${repoPath(owner, name)}/jobs/${job}/log/stream?after=${after}`;
 
 export const rawHref = (owner: string, name: string, commit: string, path: string) =>
 	`/api/v1${repoPath(owner, name)}/raw?${new URLSearchParams({ ref: commit, path })}`;
@@ -498,7 +566,26 @@ export const api = {
 			read<ReviewerCondition>
 		),
 	deleteReviewerCondition: (owner: string, name: string, id: number) =>
-		send('DELETE', `${repoPath(owner, name)}/default-reviewers/${id}`).then(done)
+		send('DELETE', `${repoPath(owner, name)}/default-reviewers/${id}`).then(done),
+	pipelines: (owner: string, name: string, query: PipelineQuery) =>
+		call('GET', `${repoPath(owner, name)}/pipelines?${search(query)}`).then(read<PipelinePage>),
+	pipeline: (owner: string, name: string, id: number) =>
+		call('GET', pipelinePath(owner, name, id)).then(read<Pipeline>),
+	runPipeline: (owner: string, name: string, body: RunRequest) =>
+		send('POST', `${repoPath(owner, name)}/pipelines`, body).then(read<Pipeline>),
+	cancelPipeline: (owner: string, name: string, id: number) =>
+		send('POST', `${pipelinePath(owner, name, id)}/cancel`).then(read<Pipeline>),
+	retryPipeline: (owner: string, name: string, id: number) =>
+		send('POST', `${pipelinePath(owner, name, id)}/retry`).then(read<Pipeline>),
+	jobLog: (owner: string, name: string, job: number, after: number) =>
+		call(
+			'GET',
+			`${repoPath(owner, name)}/jobs/${job}/log?${search({ after, limit: LOG_PAGE })}`
+		).then(read<LogPage>),
+	runners: (from: Origin) => get<Runner[]>('/admin/runners', from),
+	createRunner: (body: RunnerRequest) =>
+		send('POST', '/admin/runners', body).then(read<CreatedRunner>),
+	deleteRunner: (id: number) => send('DELETE', `/admin/runners/${id}`).then(done)
 };
 
 export const pullNoteActions = (owner: string, name: string, number: number) => {

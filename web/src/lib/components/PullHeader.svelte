@@ -2,9 +2,10 @@
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { api, branchRev, pullHref, treeHref } from '#lib/api.ts';
+	import { api, branchRev, pipelineHref, pullHref, treeHref } from '#lib/api.ts';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
+	import PipelineStatus from '#lib/components/PipelineStatus.svelte';
 	import PullState from '#lib/components/PullState.svelte';
 	import { compactCount, relativeTime } from '#lib/format.ts';
 	import type { Pull } from '#lib/types';
@@ -106,6 +107,14 @@
 		<PullState state={pull.state} badge />
 		{#if pull.draft}
 			<span class="badge">Draft</span>
+		{/if}
+		{#if pull.pipeline}
+			<PipelineStatus
+				status={pull.pipeline.status}
+				href={pipelineHref(owner, repo, pull.pipeline.id)}
+				label="Pipeline #{pull.pipeline.id}"
+				compact
+			/>
 		{/if}
 		<span class="min-w-0 break-words">
 			{#if pull.author}

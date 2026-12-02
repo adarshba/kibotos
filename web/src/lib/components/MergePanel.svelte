@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { refreshAll } from '$app/navigation';
-	import { api, ApiError } from '#lib/api.ts';
+	import { invalidate, refreshAll } from '$app/navigation';
+	import { api, ApiError, pipelineHref } from '#lib/api.ts';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
-	import { STRATEGIES } from '#lib/constants.ts';
+	import { JOB_STATES, PIPELINE_POLL_MS, STRATEGIES } from '#lib/constants.ts';
 	import type { Check, Pull, Strategy } from '#lib/types';
 
 	let {
@@ -31,7 +31,35 @@
 
 	const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
-	const describe = ({ kind, passed, have, need, reviewers }: Check) => {
+	const ci = $derived(pull.checks.find(({ kind }) => kind === 'ci'));
+	const building = $derived(!!ci?.status && !JOB_STATES[ci.status].finished);
+
+	$effect(() => {
+		if (!building) return;
+		const timer = setInterval(() => void invalidate('kibotos:pull'), PIPELINE_POLL_MS);
+		return () => clearInterval(timer);
+	});
+
+	const outcomes = {
+		passed: { badge: 'bg-ok', path: 'm3.5 8.5 3 3 6-7', said: 'Passed:', text: 'text-text' },
+		waiting: { badge: 'bg-muted', path: 'M8 4v4.5l2.5 1.5', said: 'Waiting:', text: 'text-text' },
+		failed: {
+			badge: 'bg-danger',
+			path: 'm4.5 4.5 7 7m0-7-7 7',
+			said: 'Failed:',
+			text: 'font-semibold text-danger'
+		}
+	} as const;
+
+	const outcome = (check: Check) =>
+		outcomes[check.passed ? 'passed' : check.kind === 'ci' && building ? 'waiting' : 'failed'];
+
+	const run = async () => {
+		await api.runPipeline(owner, repo, { pull: pull.number });
+		await invalidate('kibotos:pull');
+	};
+
+	const describe = ({ kind, passed, have, need, reviewers, pipeline, status }: Check) => {
 		switch (kind) {
 			case 'approvals':
 				return `${have ?? 0} of ${plural(need ?? 0, 'required approval')}`;
@@ -53,6 +81,11 @@
 			}
 			case 'read_only':
 				return `${pull.target} is read-only for you`;
+			case 'ci': {
+				if (!pipeline || !status) return `No pipeline has run on ${pull.head_sha.slice(0, 7)}`;
+				const { label, finished } = JOB_STATES[status];
+				return `Pipeline #${pipeline} ${finished ? '' : 'is '}${label.toLowerCase()}`;
+			}
 		}
 	};
 
@@ -78,26 +111,41 @@
 
 	<ul class="flex flex-col gap-1.5" aria-label="Merge checks">
 		{#each pull.checks as check, index (index)}
-			<li class="flex items-center gap-2">
+			{@const shown = outcome(check)}
+			<li class="flex flex-wrap items-center gap-2">
 				<span
-					class={[
-						'grid size-5 shrink-0 place-items-center rounded-full text-surface',
-						check.passed ? 'bg-ok' : 'bg-danger'
-					]}
+					class={['grid size-5 shrink-0 place-items-center rounded-full text-surface', shown.badge]}
 				>
 					<svg viewBox="0 0 16 16" class="size-3" aria-hidden="true">
 						<path
-							d={check.passed ? 'm3.5 8.5 3 3 6-7' : 'm4.5 4.5 7 7m0-7-7 7'}
+							d={shown.path}
 							fill="none"
 							stroke="currentColor"
 							stroke-width="2.25"
+							stroke-linecap="round"
 						/>
 					</svg>
-					<span class="sr-only">{check.passed ? 'Passed:' : 'Failed:'}</span>
+					<span class="sr-only">{shown.said}</span>
 				</span>
-				<span class={check.passed ? 'text-text' : 'font-semibold text-danger'}>
-					{describe(check)}
-				</span>
+				{#if check.kind === 'ci' && check.pipeline}
+					<a
+						href={pipelineHref(owner, repo, check.pipeline)}
+						class={['rounded-sm underline underline-offset-2', shown.text]}
+					>
+						{describe(check)}
+					</a>
+				{:else}
+					<span class={shown.text}>{describe(check)}</span>
+				{/if}
+				{#if check.kind === 'ci' && !check.pipeline && pull.can.merge}
+					<Form submit={run}>
+						{#snippet children(pending)}
+							<button type="submit" class="button button-quiet py-0.5 text-sm" disabled={pending}>
+								{pending ? 'Starting…' : 'Run pipeline'}
+							</button>
+						{/snippet}
+					</Form>
+				{/if}
 			</li>
 		{/each}
 	</ul>

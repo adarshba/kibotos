@@ -45,7 +45,7 @@ export const remoteUrl = (
 		? `${origin}/${owner}/${name}.git`
 		: `ssh://git@${hostname}${sshPort === 22 ? '' : `:${sshPort}`}/${owner}/${name}.git`;
 
-export const byDay = (commits: CommitSummary[], timeZone?: string) => {
+export const byDay = <T extends CommitSummary>(commits: T[], timeZone?: string) => {
 	const key = new Intl.DateTimeFormat('en-CA', { timeZone, dateStyle: 'short' });
 	const label = new Intl.DateTimeFormat('en', {
 		timeZone,
@@ -54,7 +54,7 @@ export const byDay = (commits: CommitSummary[], timeZone?: string) => {
 		month: 'short',
 		year: 'numeric'
 	});
-	const days: { day: string; label: string; commits: CommitSummary[] }[] = [];
+	const days: { day: string; label: string; commits: T[] }[] = [];
 	for (const commit of commits) {
 		const time = new Date(commit.committer.time);
 		const day = key.format(time);
@@ -84,3 +84,12 @@ const calendar = new Intl.DateTimeFormat('en', {
 });
 
 export const calendarDate = (date: string) => calendar.format(new Date(`${date}T00:00:00Z`));
+
+export const duration = (from: string, to: string | null, now = Date.now()) => {
+	const seconds = Math.max(0, Math.round(((to ? Date.parse(to) : now) - Date.parse(from)) / 1000));
+	const hours = Math.floor(seconds / 3600);
+	const minutes = Math.floor((seconds % 3600) / 60);
+	if (hours) return `${hours}h ${minutes}m`;
+	if (minutes) return `${minutes}m ${seconds % 60}s`;
+	return `${seconds}s`;
+};

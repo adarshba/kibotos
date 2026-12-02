@@ -3,13 +3,15 @@ import type {
 	CollaboratorRequest,
 	Failure,
 	FormState,
+	JobStatus,
 	MatcherKind,
 	PullState,
 	ReviewState,
 	RestrictionKind,
 	Role,
 	Scope,
-	Strategy
+	Strategy,
+	Trigger
 } from '#lib/types';
 
 export const SOURCE_URL = 'https://github.com/adarshba/kibotos';
@@ -115,6 +117,29 @@ export const RESTRICTIONS = [
 
 export const MAX_DEFAULT_REVIEWERS = 20;
 
+export const JOB_STATES = {
+	pending: { label: 'Pending', tone: 'idle', finished: false },
+	queued: { label: 'Queued', tone: 'idle', finished: false },
+	running: { label: 'Running', tone: 'busy', finished: false },
+	succeeded: { label: 'Succeeded', tone: 'ok', finished: true },
+	failed: { label: 'Failed', tone: 'bad', finished: true },
+	canceled: { label: 'Canceled', tone: 'off', finished: true },
+	skipped: { label: 'Skipped', tone: 'off', finished: true }
+} as const satisfies Record<
+	JobStatus,
+	{ label: string; tone: 'idle' | 'busy' | 'ok' | 'bad' | 'off'; finished: boolean }
+>;
+
+export const TRIGGERS = {
+	push: 'Push',
+	pull_request: 'Pull request',
+	manual: 'Manual'
+} as const satisfies Record<Trigger, string>;
+
+export const LOG_PAGE = 1000;
+
+export const PIPELINE_POLL_MS = 2000;
+
 export const ERRORS: Readonly<Partial<Record<string, Failure>>> = {
 	bad_credentials: { message: 'That username or password is wrong.' },
 	signup_closed: { message: 'Sign-up is closed. Ask an administrator to create your account.' },
@@ -158,6 +183,9 @@ export const ERRORS: Readonly<Partial<Record<string, Failure>>> = {
 	comment_in_use: {
 		message: 'This comment has replies or tasks, so it can’t be deleted.'
 	},
+	finished: { message: 'This pipeline has already finished.' },
+	not_finished: { message: 'A pipeline can be retried once it has finished.' },
+	runner_exists: { message: 'There is already a runner with that name.', field: 'name' },
 	forbidden: { message: 'You don’t have permission to do that.' },
 	csrf_required: { message: 'The request was blocked. Reload the page and try again.' }
 };

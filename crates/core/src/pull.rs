@@ -3,6 +3,7 @@ use utoipa::ToSchema;
 
 use crate::access::wire_enum;
 use crate::branch::Matcher;
+use crate::ci::PipelineStatus;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -78,6 +79,9 @@ pub struct Rules {
     pub required_approvals: u8,
     pub resolved_tasks: bool,
     pub no_needs_work: bool,
+    /// Merge only when the newest pipeline on every ref at the head commit succeeded
+    #[serde(default)]
+    pub passing_ci: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,6 +148,7 @@ pub struct Facts {
     pub mergeability: Mergeability,
     pub default_reviewers: Vec<Quota>,
     pub target_read_only: bool,
+    pub ci: Option<(i64, PipelineStatus)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -163,6 +168,10 @@ pub enum Check {
         need: u32,
         reviewers: Vec<String>,
     },
+    Ci {
+        pipeline: Option<i64>,
+        status: Option<PipelineStatus>,
+    },
     ReadOnly,
     Conflicts,
     Draft,
@@ -176,7 +185,7 @@ pub struct Outcome {
 
 #[must_use]
 pub fn checks(rules: &Rules, facts: &Facts) -> Vec<Outcome> {
-    let mut outcomes = Vec::with_capacity(5 + facts.default_reviewers.len());
+    let mut outcomes = Vec::with_capacity(6 + facts.default_reviewers.len());
     if rules.required_approvals > 0 {
         outcomes.push(Outcome {
             check: Check::Approvals {
@@ -216,6 +225,15 @@ pub fn checks(rules: &Rules, facts: &Facts) -> Vec<Outcome> {
             passed: quota.have >= quota.need,
         });
     }
+    if rules.passing_ci {
+        outcomes.push(Outcome {
+            check: Check::Ci {
+                pipeline: facts.ci.map(|ci| ci.0),
+                status: facts.ci.map(|ci| ci.1),
+            },
+            passed: facts.ci.is_some_and(|ci| ci.1 == PipelineStatus::Succeeded),
+        });
+    }
     if facts.target_read_only {
         outcomes.push(Outcome {
             check: Check::ReadOnly,
@@ -248,6 +266,7 @@ mod tests {
             },
             default_reviewers: Vec::new(),
             target_read_only: false,
+            ci: None,
         }
     }
 
@@ -275,6 +294,7 @@ mod tests {
             required_approvals: 2,
             resolved_tasks: true,
             no_needs_work: true,
+            passing_ci: false,
         };
         let cases = [
             (facts(), vec![Check::Approvals { have: 0, need: 2 }]),
@@ -341,6 +361,39 @@ mod tests {
     }
 
     #[test]
+    fn passing_ci_passes_only_on_a_succeeded_pipeline() {
+        let rules = Rules {
+            passing_ci: true,
+            ..Rules::default()
+        };
+        let ci = |found: Option<(i64, PipelineStatus)>| Check::Ci {
+            pipeline: found.map(|ci| ci.0),
+            status: found.map(|ci| ci.1),
+        };
+        assert_eq!(failed(rules, &facts()), [ci(None)]);
+        for status in [
+            PipelineStatus::Queued,
+            PipelineStatus::Running,
+            PipelineStatus::Failed,
+            PipelineStatus::Canceled,
+        ] {
+            let found = Some((12, status));
+            let busy = Facts {
+                ci: found,
+                ..facts()
+            };
+            assert_eq!(failed(rules, &busy), [ci(found)], "{status:?}");
+        }
+        let green = Facts {
+            ci: Some((12, PipelineStatus::Succeeded)),
+            ..facts()
+        };
+        assert_eq!(failed(rules, &green), []);
+        assert_eq!(checks(&rules, &green).len(), 3);
+        assert_eq!(failed(Rules::default(), &facts()), []);
+    }
+
+    #[test]
     fn disabled_rules_ignore_their_facts() {
         let busy = Facts {
             open_tasks: 4,
@@ -377,11 +430,14 @@ mod tests {
             required_approvals: 1,
             resolved_tasks: true,
             no_needs_work: false,
+            passing_ci: true,
         };
         assert_eq!(
             serde_json::to_value(rules).unwrap(),
-            serde_json::json!({ "required_approvals": 1, "resolved_tasks": true, "no_needs_work": false })
+            serde_json::json!({ "required_approvals": 1, "resolved_tasks": true, "no_needs_work": false, "passing_ci": true })
         );
+        let before: Rules = serde_json::from_value(serde_json::json!({ "required_approvals": 0, "resolved_tasks": false, "no_needs_work": false })).unwrap();
+        assert!(!before.passing_ci);
     }
 
     fn condition(source: Matcher, target: &str, reviewers: &[&str], required: u8) -> Condition {

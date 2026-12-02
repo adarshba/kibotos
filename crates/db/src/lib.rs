@@ -1,10 +1,13 @@
 pub mod branch_permissions;
 pub mod default_reviewers;
 pub mod issues;
+pub mod jobs;
 pub mod labels;
+pub mod pipelines;
 pub mod pulls;
 pub mod repos;
 pub mod reviews;
+pub mod runners;
 pub mod sessions;
 pub mod ssh_keys;
 pub mod tokens;
@@ -40,6 +43,16 @@ pub enum Error {
     PullExists,
     #[error("this restriction already exists")]
     RestrictionExists,
+    #[error("a runner with this name exists")]
+    RunnerExists,
+    #[error("the pipeline has finished")]
+    Finished,
+    #[error("the pipeline has not finished")]
+    NotFinished,
+    #[error("the job's lease was lost; another attempt or runner holds it")]
+    LeaseLost,
+    #[error("the job was canceled")]
+    JobCanceled,
     #[error(transparent)]
     Sqlx(#[from] sqlx::Error),
     #[error(transparent)]

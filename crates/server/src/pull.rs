@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
 use std::error::Error as _;
 
+use kibotos_core::ci::{PipelineStatus, Trigger};
 use kibotos_core::{
     Check, Condition, Event, Facts, PullState, Restriction, ReviewState, Rule, Rules, Strategy,
     applicable, checks, quotas,
 };
+use kibotos_db::pipelines::{self, Badge};
 use kibotos_db::pulls::{self, Change, Current, Pull, Snapshot};
 use kibotos_db::repos::{self, Reader, Repo};
 use kibotos_db::users::{self, User};
@@ -13,6 +15,7 @@ use kibotos_git::{MergeRequest, Sha, Signer, Store, Tips};
 use sqlx::{PgConnection, PgPool};
 use tokio::sync::Semaphore;
 
+use crate::ci::{self, Target};
 use crate::error::AppError;
 use crate::hook::RefUpdate;
 
@@ -56,16 +59,43 @@ pub async fn refresh(
     let row = pulls::lock(&mut tx, repo.id, number)
         .await?
         .ok_or(AppError::NotFound)?;
+    let mut moved = None;
     if row.state == PullState::Open {
         let tips = store
             .tips(&repo.owner, &repo.name, &row.source, &row.target)
             .await?;
-        catch_up(&mut tx, store, repo, &row, tips, actor).await?;
+        moved = catch_up(&mut tx, store, repo, &row, tips, actor).await?;
     }
     tx.commit().await?;
+    if let Some(head) = moved {
+        ci::enqueue_logged(db, store, repo, &pull_target(&row, head.as_str(), actor)).await;
+    }
     pulls::find(db, repo.id, number)
         .await?
         .ok_or(AppError::NotFound)
+}
+
+pub async fn head_pipeline(
+    conn: &mut PgConnection,
+    repo_id: i64,
+    head: &str,
+) -> Result<Option<Badge>, AppError> {
+    let head = head.to_owned();
+    Ok(
+        pipelines::at_commits(conn, repo_id, std::slice::from_ref(&head))
+            .await?
+            .remove(&head),
+    )
+}
+
+pub fn pull_target(row: &Current, head: &str, actor: Option<i64>) -> Target {
+    Target {
+        refname: format!("refs/pull/{}/head", row.number),
+        sha: head.to_owned(),
+        pull: Some(row.id),
+        trigger: Trigger::PullRequest,
+        actor,
+    }
 }
 
 fn is_current(head: &str, base: Option<&str>, tips: &Tips) -> bool {
@@ -81,7 +111,7 @@ async fn catch_up(
     row: &Current,
     tips: Tips,
     actor: Option<i64>,
-) -> Result<(), AppError> {
+) -> Result<Option<Sha>, AppError> {
     let (Some(source), Some(target)) = (tips.source, tips.target) else {
         pulls::decline(conn, repo.id, row.id, actor).await?;
         tracing::info!(
@@ -89,7 +119,7 @@ async fn catch_up(
             pull = row.number,
             "pull request declined: its source or target branch is gone"
         );
-        return Ok(());
+        return Ok(None);
     };
     let moved = source.as_str() != row.head_sha;
     if moved {
@@ -121,11 +151,16 @@ async fn catch_up(
         )
         .await?;
     }
-    Ok(())
+    Ok(moved.then_some(source))
 }
 
 #[must_use]
-pub fn facts(pull: &Pull, rules: &[Rule], conditions: &[Condition]) -> Option<Facts> {
+pub fn facts(
+    pull: &Pull,
+    rules: &[Rule],
+    conditions: &[Condition],
+    ci: Option<(i64, PipelineStatus)>,
+) -> Option<Facts> {
     let count = |state| {
         let found = pull
             .summary
@@ -157,6 +192,7 @@ pub fn facts(pull: &Pull, rules: &[Rule], conditions: &[Condition]) -> Option<Fa
             &approved,
         ),
         target_read_only: applicable(rules, &target).contains(&Restriction::ReadOnly),
+        ci,
     })
 }
 
@@ -216,6 +252,20 @@ fn failed(check: &Check) -> String {
         Check::DefaultReviewers { have, need, .. } => {
             format!("{have} of {need} default reviewers approved")
         }
+        Check::Ci { pipeline: None, .. } => "no pipeline has run on the head commit".to_owned(),
+        Check::Ci {
+            pipeline: Some(id),
+            status,
+        } => format!(
+            "pipeline #{id} {}",
+            match status {
+                Some(PipelineStatus::Queued) => "is queued",
+                Some(PipelineStatus::Running) => "is running",
+                Some(PipelineStatus::Failed) => "failed",
+                Some(PipelineStatus::Canceled) => "was canceled",
+                Some(PipelineStatus::Succeeded) | None => "succeeded",
+            }
+        ),
         Check::ReadOnly => "the target branch is read-only for you".to_owned(),
         Check::Conflicts => "the merge has conflicts".to_owned(),
         Check::Draft => "the pull request is a draft".to_owned(),
@@ -234,9 +284,15 @@ fn passes(
     pull: &Pull,
     branch_rules: &[Rule],
     conditions: &[Condition],
+    ci: Option<Badge>,
 ) -> Result<(), AppError> {
-    let facts = facts(pull, branch_rules, conditions)
-        .ok_or_else(|| AppError::internal("an open pull request has no snapshot"))?;
+    let facts = facts(
+        pull,
+        branch_rules,
+        conditions,
+        ci.map(|ci| (ci.id, ci.status)),
+    )
+    .ok_or_else(|| AppError::internal("an open pull request has no snapshot"))?;
     let blocked: Vec<String> = checks(&rules, &facts)
         .into_iter()
         .filter(|outcome| !outcome.passed)
@@ -320,10 +376,11 @@ pub async fn merge(
     }
     let branch_rules = branch_permissions::rules(&mut tx, repo.id, Some(merger.id)).await?;
     let conditions = default_reviewers::conditions(&mut tx, repo.id).await?;
+    let ci = head_pipeline(&mut tx, repo.id, &row.head_sha).await?;
     let pull = pulls::find(db, repo.id, number)
         .await?
         .ok_or(AppError::NotFound)?;
-    passes(rules, &pull, &branch_rules, &conditions)?;
+    passes(rules, &pull, &branch_rules, &conditions, ci)?;
     let author = match (order.strategy, row.author_id) {
         (Strategy::Squash, Some(id)) => users::by_id(db, id)
             .await?

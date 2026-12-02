@@ -10,6 +10,7 @@ use tokio::sync::Semaphore;
 use utoipa::ToSchema;
 
 use crate::auth::{Limiter, Passwords};
+use crate::ci::{Hub, Streams};
 use crate::error::AppError;
 use crate::hook::HookEnv;
 use crate::{api, web};
@@ -33,6 +34,8 @@ pub struct AppState {
     pub ssh_port: u16,
     pub git_slots: Arc<Semaphore>,
     pub history_slots: Arc<Semaphore>,
+    pub hub: Hub,
+    pub streams: Streams,
 }
 
 impl AppState {
@@ -59,6 +62,8 @@ impl AppState {
             // concurrent git2 walks contend: on 14 cpus, 4 at once finished a 200k-commit
             // walk every 1.6 s, 14 at once every 7.4 s.
             history_slots: Arc::new(Semaphore::new(cpus.div_ceil(4))),
+            hub: Hub::default(),
+            streams: Streams::default(),
         }
     }
 }

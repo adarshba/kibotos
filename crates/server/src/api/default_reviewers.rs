@@ -576,7 +576,7 @@ mod tests {
         );
         assert_eq!(
             quota(&pull),
-            json!({ "kind": "default_reviewers", "passed": false, "have": 0, "need": 2, "reviewers": ["bob", "carol"] })
+            json!({ "kind": "default_reviewers", "passed": false, "have": 0, "need": 2, "reviewers": ["bob", "carol"], "pipeline": null, "status": null })
         );
         let number = pull["number"].as_i64().unwrap();
         let merge = || {
@@ -640,7 +640,7 @@ mod tests {
         );
         assert_eq!(
             quota(&reply.json),
-            json!({ "kind": "default_reviewers", "passed": false, "have": 0, "need": 1, "reviewers": ["carol"] })
+            json!({ "kind": "default_reviewers", "passed": false, "have": 0, "need": 1, "reviewers": ["carol"], "pipeline": null, "status": null })
         );
         assert_eq!(
             events(app, &team.bob, number).await,

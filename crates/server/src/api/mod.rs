@@ -6,9 +6,12 @@ mod history;
 mod issues;
 mod keys;
 mod labels;
+mod pipelines;
 mod pulls;
 mod repos;
 mod reviews;
+mod runner;
+mod runners;
 mod tokens;
 
 use std::collections::BTreeSet;
@@ -29,6 +32,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 pub use self::account::{SignupRequest, create_user};
+pub use self::runners::create_runner;
 use crate::app::AppState;
 use crate::error::AppError;
 use crate::{auth, git_http};
@@ -252,6 +256,20 @@ pub fn routes() -> (Router<AppState>, OpenApi) {
         .routes(routes!(reviews::create_task))
         .routes(routes!(reviews::update_task, reviews::delete_task))
         .routes(routes!(reviews::review))
+        .routes(routes!(pipelines::list, pipelines::create))
+        .routes(routes!(pipelines::show))
+        .routes(routes!(pipelines::cancel))
+        .routes(routes!(pipelines::retry))
+        .routes(routes!(pipelines::job))
+        .routes(routes!(pipelines::log))
+        .routes(routes!(pipelines::stream))
+        .routes(routes!(runners::list, runners::create))
+        .routes(routes!(runners::delete))
+        .routes(routes!(runner::claim))
+        .routes(routes!(runner::heartbeat))
+        .routes(routes!(runner::log))
+        .routes(routes!(runner::finish))
+        .routes(routes!(runner::source))
         .layer(middleware::from_fn(auth::csrf));
     let (router, mut spec) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", v1)
@@ -277,6 +295,15 @@ fn finish(spec: &mut OpenApi) {
             HttpBuilder::new()
                 .scheme(HttpAuthScheme::Bearer)
                 .bearer_format("kbt_")
+                .build(),
+        ),
+    );
+    components.add_security_scheme(
+        "runner",
+        SecurityScheme::Http(
+            HttpBuilder::new()
+                .scheme(HttpAuthScheme::Bearer)
+                .bearer_format("kbr_")
                 .build(),
         ),
     );
@@ -489,6 +516,14 @@ pub(crate) mod testing {
             reply.json["secret"].as_str().unwrap().to_owned()
         }
 
+        pub async fn runner(&self, name: &str) -> String {
+            let token = crate::auth::runner_token();
+            kibotos_db::runners::create(&self.state.db, name, &crate::auth::digest(&token), None)
+                .await
+                .unwrap();
+            token
+        }
+
         pub async fn repo(&self, cookie: &str, name: &str, visibility: &str) -> Value {
             let reply = self
                 .post("/repos")
@@ -498,6 +533,10 @@ pub(crate) mod testing {
                 .await;
             assert_eq!(reply.status, StatusCode::CREATED, "{reply:?}");
             reply.json
+        }
+
+        pub async fn response(&self, req: Request<Body>) -> axum::response::Response {
+            self.router.clone().oneshot(req).await.unwrap()
         }
 
         pub async fn request(&self, req: Request<Body>) -> Raw {
@@ -702,6 +741,7 @@ mod tests {
     }
 
     const ROUTES: &[&str] = &[
+        "DELETE /api/v1/admin/runners/{id}",
         "DELETE /api/v1/repos/{owner}/{name}",
         "DELETE /api/v1/repos/{owner}/{name}/branch-permissions/{id}",
         "DELETE /api/v1/repos/{owner}/{name}/collaborators/{username}",
@@ -714,6 +754,7 @@ mod tests {
         "DELETE /api/v1/user/keys/{id}",
         "DELETE /api/v1/user/sessions",
         "DELETE /api/v1/user/tokens/{id}",
+        "GET /api/v1/admin/runners",
         "GET /api/v1/meta",
         "GET /api/v1/repos",
         "GET /api/v1/repos/{owner}/{name}",
@@ -728,9 +769,14 @@ mod tests {
         "GET /api/v1/repos/{owner}/{name}/issues",
         "GET /api/v1/repos/{owner}/{name}/issues/{number}",
         "GET /api/v1/repos/{owner}/{name}/issues/{number}/timeline",
+        "GET /api/v1/repos/{owner}/{name}/jobs/{id}",
+        "GET /api/v1/repos/{owner}/{name}/jobs/{id}/log",
+        "GET /api/v1/repos/{owner}/{name}/jobs/{id}/log/stream",
         "GET /api/v1/repos/{owner}/{name}/labels",
         "GET /api/v1/repos/{owner}/{name}/members",
         "GET /api/v1/repos/{owner}/{name}/milestones",
+        "GET /api/v1/repos/{owner}/{name}/pipelines",
+        "GET /api/v1/repos/{owner}/{name}/pipelines/{id}",
         "GET /api/v1/repos/{owner}/{name}/pulls",
         "GET /api/v1/repos/{owner}/{name}/pulls/{number}",
         "GET /api/v1/repos/{owner}/{name}/pulls/{number}/activity",
@@ -739,6 +785,7 @@ mod tests {
         "GET /api/v1/repos/{owner}/{name}/raw",
         "GET /api/v1/repos/{owner}/{name}/refs",
         "GET /api/v1/repos/{owner}/{name}/tags",
+        "GET /api/v1/runner/jobs/{id}/source",
         "GET /api/v1/user",
         "GET /api/v1/user/keys",
         "GET /api/v1/user/repos",
@@ -756,6 +803,7 @@ mod tests {
         "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}",
         "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}/tasks/{id}",
         "PATCH /api/v1/user",
+        "POST /api/v1/admin/runners",
         "POST /api/v1/auth/login",
         "POST /api/v1/auth/logout",
         "POST /api/v1/auth/signup",
@@ -767,12 +815,19 @@ mod tests {
         "POST /api/v1/repos/{owner}/{name}/labels",
         "POST /api/v1/repos/{owner}/{name}/markdown",
         "POST /api/v1/repos/{owner}/{name}/milestones",
+        "POST /api/v1/repos/{owner}/{name}/pipelines",
+        "POST /api/v1/repos/{owner}/{name}/pipelines/{id}/cancel",
+        "POST /api/v1/repos/{owner}/{name}/pipelines/{id}/retry",
         "POST /api/v1/repos/{owner}/{name}/pulls",
         "POST /api/v1/repos/{owner}/{name}/pulls/{number}/comments",
         "POST /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}/tasks",
         "POST /api/v1/repos/{owner}/{name}/pulls/{number}/decline",
         "POST /api/v1/repos/{owner}/{name}/pulls/{number}/merge",
         "POST /api/v1/repos/{owner}/{name}/pulls/{number}/reopen",
+        "POST /api/v1/runner/claim",
+        "POST /api/v1/runner/jobs/{id}/finish",
+        "POST /api/v1/runner/jobs/{id}/heartbeat",
+        "POST /api/v1/runner/jobs/{id}/log",
         "POST /api/v1/user/keys",
         "POST /api/v1/user/tokens",
         "POST /{owner}/{repo}/git-receive-pack",

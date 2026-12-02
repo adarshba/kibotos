@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+	'/api/v1/admin/runners': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_runners'];
+		put?: never;
+		post: operations['create_runner'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/admin/runners/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete: operations['delete_runner'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/auth/login': {
 		parameters: {
 			query?: never;
@@ -372,6 +404,54 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/repos/{owner}/{name}/jobs/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['show_job'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/jobs/{id}/log': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['job_log'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/jobs/{id}/log/stream': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['stream_job_log'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/repos/{owner}/{name}/labels': {
 		parameters: {
 			query?: never;
@@ -466,6 +546,70 @@ export interface paths {
 		options?: never;
 		head?: never;
 		patch: operations['update_milestone'];
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pipelines': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_pipelines'];
+		put?: never;
+		post: operations['run_pipeline'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pipelines/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['show_pipeline'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pipelines/{id}/cancel': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['cancel_pipeline'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pipelines/{id}/retry': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['retry_pipeline'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	'/api/v1/repos/{owner}/{name}/pulls': {
@@ -724,6 +868,86 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/runner/claim': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['claim_job'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/runner/jobs/{id}/finish': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['finish_job'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/runner/jobs/{id}/heartbeat': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['heartbeat_job'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/runner/jobs/{id}/log': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['append_job_log'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/runner/jobs/{id}/source': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['job_source'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/user': {
 		parameters: {
 			query?: never;
@@ -957,6 +1181,14 @@ export interface components {
 			message: string;
 			tagger: components['schemas']['Person'] | null;
 		};
+		Badge: {
+			/**
+			 * Format: int64
+			 * @description The pipeline the status comes from
+			 */
+			id: number;
+			status: components['schemas']['PipelineStatus'];
+		};
 		BlobBody:
 			| {
 					html: string;
@@ -999,9 +1231,54 @@ export interface components {
 			| 'tasks'
 			| 'needs_work'
 			| 'default_reviewers'
+			| 'ci'
 			| 'read_only'
 			| 'conflicts'
 			| 'draft';
+		Claim: {
+			job: components['schemas']['ClaimedJob'];
+			/** Format: date-time */
+			lease_expires_at: string;
+			pipeline: components['schemas']['ClaimedPipeline'];
+			/** @description owner/name */
+			repo: string;
+		};
+		ClaimedJob: {
+			/**
+			 * Format: int32
+			 * @description Send it with every call about this job; 1 on the first claim, 2 after a lost lease
+			 */
+			attempt: number;
+			/** @description The job's variables plus CI and KIBOTOS_* */
+			env: {
+				[key: string]: string;
+			};
+			/** Format: int64 */
+			id: number;
+			image: string;
+			name: string;
+			/**
+			 * Format: int32
+			 * @description The seq of the first log chunk to send
+			 */
+			next_seq: number;
+			/** @description A shell script for `sh -c`; it echoes each line before running it */
+			script: string;
+			/** Format: int32 */
+			timeout_secs: number;
+		};
+		ClaimedPipeline: {
+			commit_sha: string;
+			/** Format: int64 */
+			id: number;
+			/**
+			 * Format: int64
+			 * @description Pull request number
+			 */
+			pull: number | null;
+			ref: string;
+			trigger: components['schemas']['Trigger'];
+		};
 		CollaboratorRequest: {
 			role: components['schemas']['Role'];
 		};
@@ -1026,9 +1303,10 @@ export interface components {
 		CommitDetail: components['schemas']['CommitSummary'] & {
 			body: string;
 			diff: components['schemas']['Diff'];
+			pipeline: components['schemas']['Badge'] | null;
 		};
 		CommitPage: {
-			commits: components['schemas']['CommitSummary'][];
+			commits: components['schemas']['ListedCommit'][];
 			/** @description Whether the path exists at the ref; always true without a path */
 			exists: boolean;
 			more: boolean;
@@ -1056,6 +1334,21 @@ export interface components {
 			source: string;
 			target: string;
 		};
+		ConfigError: {
+			/**
+			 * Format: int32
+			 * @description 1-based; null when the error has no position
+			 */
+			column: number | null;
+			/**
+			 * Format: int32
+			 * @description 1-based; null when the error has no position
+			 */
+			line: number | null;
+			message: string;
+			/** @description Where in the file, like `jobs.test.needs[0]`; empty for the whole file */
+			path: string;
+		};
 		Contents:
 			| {
 					commit: string;
@@ -1075,6 +1368,11 @@ export interface components {
 					/** Format: int64 */
 					size: number;
 			  };
+		CreatedRunner: {
+			runner: components['schemas']['Runner'];
+			/** @description `kbr_` and 43 letters and digits; shown only here */
+			token: string;
+		};
 		CreatedToken: {
 			secret: string;
 			token: components['schemas']['Token'];
@@ -1227,6 +1525,19 @@ export interface components {
 			path: string;
 			status: components['schemas']['Status'];
 		};
+		Finish: {
+			/** Format: int32 */
+			attempt: number;
+			/**
+			 * Format: int32
+			 * @description 0 succeeds the job; any other code, or null for a timeout or an engine error, fails it
+			 */
+			exit_code: number | null;
+		};
+		Heartbeat: {
+			/** Format: int32 */
+			attempt: number;
+		};
 		Hunk: {
 			header: string;
 			lines: components['schemas']['DiffLine'][];
@@ -1300,6 +1611,38 @@ export interface components {
 			state?: components['schemas']['IssueState'] | null;
 			title?: string | null;
 		};
+		Job: {
+			/**
+			 * Format: int32
+			 * @description 0 until claimed; 2 after a runner was lost once
+			 */
+			attempt: number;
+			/** Format: int32 */
+			exit_code: number | null;
+			/** Format: date-time */
+			finished_at: string | null;
+			/** Format: int64 */
+			id: number;
+			image: string;
+			name: string;
+			needs: string[];
+			/** Format: int64 */
+			pipeline_id: number;
+			/** @description Name of the runner that ran or runs it */
+			runner: string | null;
+			/**
+			 * Format: int32
+			 * @description Longest chain of needs before it, from 0; jobs in one stage can run together
+			 */
+			stage: number;
+			/** Format: date-time */
+			started_at: string | null;
+			status: components['schemas']['JobStatus'];
+			/** Format: int32 */
+			timeout_secs: number;
+		};
+		/** @enum {string} */
+		JobStatus: 'pending' | 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'skipped';
 		KeyRequest: {
 			key: string;
 			title?: string | null;
@@ -1330,11 +1673,41 @@ export interface components {
 			description?: string | null;
 			name?: string | null;
 		};
+		Lease: {
+			/** Format: date-time */
+			lease_expires_at: string;
+		};
 		/** @enum {string} */
 		LineKind: 'context' | 'added' | 'removed';
 		ListedBranch: components['schemas']['Branch'] & {
+			pipeline: components['schemas']['Badge'] | null;
 			/** @description Branch permission kinds on this branch for anyone not exempt, without who is exempt */
 			restrictions: components['schemas']['RestrictionKind'][];
+		};
+		ListedCommit: components['schemas']['CommitSummary'] & {
+			pipeline: components['schemas']['Badge'] | null;
+		};
+		LogChunk: {
+			/** Format: int32 */
+			seq: number;
+			text: string;
+		};
+		LogPage: {
+			chunks: components['schemas']['LogChunk'][];
+			more: boolean;
+			status: components['schemas']['JobStatus'];
+		};
+		LogReceipt: {
+			/** @description The log reached 4 MiB; later chunks are dropped */
+			truncated: boolean;
+		};
+		LogRequest: {
+			/** Format: int32 */
+			attempt: number;
+			/** Format: int32 */
+			seq: number;
+			/** @description At most 64 KiB; control characters and ANSI escapes are dropped */
+			text: string;
 		};
 		LoginRequest: {
 			login: string;
@@ -1372,21 +1745,29 @@ export interface components {
 		MergeCheck: {
 			/**
 			 * Format: int32
-			 * @description Approvals given (all, or by default reviewers), open tasks or needs-work reviews; null for `read_only`, conflicts and draft
+			 * @description Approvals given (all, or by default reviewers), open tasks or needs-work reviews; null for `ci`, `read_only`, conflicts and draft
 			 */
 			have: number | null;
 			kind: components['schemas']['CheckKind'];
 			/**
 			 * Format: int32
-			 * @description Approvals needed, or 0 for tasks and needs work; null for `read_only`, conflicts and draft
+			 * @description Approvals needed, or 0 for tasks and needs work; null for `ci`, `read_only`, conflicts and draft
 			 */
 			need: number | null;
 			passed: boolean;
+			/**
+			 * Format: int64
+			 * @description For `ci`: the pipeline the status comes from, null when none ran on the head commit
+			 */
+			pipeline: number | null;
 			/** @description The default reviewers a `default_reviewers` check counts, never the author; empty for other checks */
 			reviewers: string[];
+			status: components['schemas']['PipelineStatus'] | null;
 		};
 		MergeChecks: {
 			no_needs_work: boolean;
+			/** @description Merge only when the newest pipeline on every ref at the head commit succeeded */
+			passing_ci?: boolean;
 			/** Format: int32 */
 			required_approvals: number;
 			resolved_tasks: boolean;
@@ -1475,6 +1856,46 @@ export interface components {
 			/** Format: date-time */
 			time: string;
 		};
+		Pipeline: components['schemas']['PipelineSummary'] & {
+			can: components['schemas']['PipelineCan'];
+			/** @description Why .kibotos-ci.yml was refused; the pipeline then failed without jobs */
+			config_errors: components['schemas']['ConfigError'][] | null;
+			/** @description In file order */
+			jobs: components['schemas']['Job'][];
+		};
+		PipelineCan: {
+			cancel: boolean;
+			retry: boolean;
+		};
+		PipelinePage: {
+			more: boolean;
+			pipelines: components['schemas']['PipelineSummary'][];
+		};
+		/** @enum {string} */
+		PipelineStatus: 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled';
+		PipelineSummary: {
+			/** @description Who pushed, opened or ran it */
+			actor: string | null;
+			branch: string | null;
+			commit_sha: string;
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			finished_at: string | null;
+			/** Format: int64 */
+			id: number;
+			/**
+			 * Format: int64
+			 * @description Pull request number
+			 */
+			pull: number | null;
+			/** @description Full ref name: refs/heads/<branch> or refs/pull/<n>/head */
+			ref: string;
+			/** Format: date-time */
+			started_at: string | null;
+			status: components['schemas']['PipelineStatus'];
+			trigger: components['schemas']['Trigger'];
+		};
 		Profile: {
 			/** Format: date-time */
 			created_at: string;
@@ -1505,6 +1926,7 @@ export interface components {
 			/** Format: date-time */
 			merged_at: string | null;
 			merged_by: string | null;
+			pipeline: components['schemas']['Badge'] | null;
 			strategy: components['schemas']['Strategy'] | null;
 		};
 		PullCan: {
@@ -1727,6 +2149,35 @@ export interface components {
 		};
 		/** @enum {string} */
 		Role: 'reporter' | 'developer' | 'maintainer' | 'owner';
+		RunRequest: {
+			/** @description Run on this branch's tip; send this or pull */
+			branch?: string | null;
+			/**
+			 * Format: int64
+			 * @description Run on this open pull request's head
+			 */
+			pull?: number | null;
+		};
+		Runner: {
+			/** Format: date-time */
+			created_at: string;
+			/** @description Username of the admin who made it */
+			created_by: string | null;
+			/** Format: int64 */
+			id: number;
+			/** Format: date-time */
+			last_seen_at: string | null;
+			name: string;
+			/**
+			 * Format: int64
+			 * @description Jobs it is running now
+			 */
+			running: number;
+		};
+		RunnerRequest: {
+			/** @description Lowercase letters, digits, `.`, `_` and `-`, at most 63, starting with a letter or digit */
+			name: string;
+		};
 		/** @enum {string} */
 		Scope: 'repo:read' | 'repo:write' | 'admin';
 		/** @enum {string} */
@@ -1824,6 +2275,8 @@ export interface components {
 			name: string;
 			scopes: components['schemas']['Scope'][];
 		};
+		/** @enum {string} */
+		Trigger: 'push' | 'pull_request' | 'manual';
 		User: {
 			/** Format: date-time */
 			created_at: string;
@@ -1845,6 +2298,206 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	list_runners: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Every runner by name, with how many jobs each is running */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Runner'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not a site admin, or a token without the admin scope */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_runner: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RunnerRequest'];
+			};
+		};
+		responses: {
+			/** @description Runner registered; its token is shown only here */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['CreatedRunner'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not a site admin, or a token without the admin scope; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description runner_exists */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid name */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	delete_runner: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Runner id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Runner deleted; its token stops working and the leases of its running jobs expire now, so they are queued again or fail */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not a site admin, or a token without the admin scope; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
 	login: {
 		parameters: {
 			query?: never;
@@ -4393,6 +5046,233 @@ export interface operations {
 			};
 		};
 	};
+	show_job: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Job id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The job */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Job'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the job */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	job_log: {
+		parameters: {
+			query?: {
+				/** @description Only chunks after this seq; -1 when absent */
+				after?: number;
+				/** @description 1000 when absent */
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Job id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Log chunks after the seq in order, and the job's status */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['LogPage'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the job */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid after (below -1) or limit (not 1 to 1000) */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	stream_job_log: {
+		parameters: {
+			query?: {
+				/** @description Only chunks after this seq; a Last-Event-ID header wins over it */
+				after?: number;
+			};
+			header?: {
+				/** @description The last chunk seq received; sent by EventSource on reconnect */
+				'Last-Event-ID'?: number | null;
+			};
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Job id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Server-sent events: `chunk` with id = seq and data {seq, text}, then one `status` with data {status} once the job has finished, and the stream closes. A comment line keeps the stream alive every 15 s */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/event-stream': string;
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the job */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid after (below -1) */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description too_many_streams: this viewer has 16 live logs open, anonymous viewers 256, or the server 512 */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
 	list_labels: {
 		parameters: {
 			query?: never;
@@ -5164,6 +6044,397 @@ export interface operations {
 				};
 			};
 			/** @description invalid title or description */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	list_pipelines: {
+		parameters: {
+			query?: {
+				/** @description A branch name or a full ref like refs/pull/3/head */
+				ref?: string;
+				page?: number;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Pipelines, newest first, 50 per page */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PipelinePage'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found, also for a private repository you cannot read */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid page */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	run_pipeline: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RunRequest'];
+			};
+		};
+		responses: {
+			/** @description A manual pipeline from .kibotos-ci.yml at the branch tip or pull request head; failed with config_errors when the file is invalid */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Pipeline'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below developer or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid branch (missing or unknown), pull (unknown or not open), or config (no file, or no job runs on this trigger) */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	show_pipeline: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pipeline id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The pipeline with its jobs and what you may do to it */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Pipeline'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pipeline */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	cancel_pipeline: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pipeline id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Canceled: waiting jobs at once, running jobs too, with a line in their log; their runner stops them within 5 s */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Pipeline'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below developer or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pipeline */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description finished */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	retry_pipeline: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pipeline id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description A new manual pipeline for the same ref, commit and pull request */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Pipeline'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below developer or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pipeline */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_finished */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid config: the file or its jobs for this trigger are gone */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -6749,6 +8020,389 @@ export interface operations {
 			};
 			/** @description invalid page */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	claim_job: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The oldest queued job, now running on this runner with a 60 s lease; heartbeat every 5 s */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Claim'];
+				};
+			};
+			/** @description Nothing is queued */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated: no runner token, or an unknown one */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description csrf_required: send X-Kibotos-Csrf: 1 or a bearer token */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	finish_job: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Job id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['Finish'];
+			};
+		};
+		responses: {
+			/** @description Job succeeded (exit code 0) or failed; the jobs that need it are queued or skipped. Repeating it is a no-op */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description csrf_required: send X-Kibotos-Csrf: 1 or a bearer token */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the job is gone */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description job_canceled or lease_lost */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	heartbeat_job: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Job id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['Heartbeat'];
+			};
+		};
+		responses: {
+			/** @description Lease extended by 60 s */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Lease'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description csrf_required: send X-Kibotos-Csrf: 1 or a bearer token */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the job is gone */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description job_canceled: stop the job; lease_lost: another attempt or runner holds it, stop the job */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	append_job_log: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Job id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['LogRequest'];
+			};
+		};
+		responses: {
+			/** @description Chunk stored at its seq; a seq already stored is a no-op. Past 4 MiB the log ends with a marker line and truncated is true */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['LogReceipt'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description csrf_required: send X-Kibotos-Csrf: 1 or a bearer token */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the job is gone */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description job_canceled or lease_lost: stop the job */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid text (over 64 KiB) or seq (negative) */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	job_source: {
+		parameters: {
+			query: {
+				attempt: number;
+			};
+			header?: never;
+			path: {
+				/** @description Job id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description A tar of the pipeline's commit under workspace/, without .git */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/x-tar': number[];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the job, its repository or its commit is gone */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description job_canceled or lease_lost */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};

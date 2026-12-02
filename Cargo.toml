@@ -19,6 +19,8 @@ argon2 = "0.6.0"
 async-compression = { version = "0.4.54", features = ["tokio", "gzip"] }
 axum = { version = "0.8.9", features = ["macros"] }
 axum-extra = { version = "0.12.6", default-features = false, features = ["cookie", "typed-header"] }
+bollard = { version = "0.22.0", default-features = false, features = ["http", "pipe"] }
+bytes = "1.12.2"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 git2 = { version = "0.21.0", default-features = false }
@@ -26,15 +28,19 @@ percent-encoding = "2.3.2"
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 rust-embed = { version = "8.14.0", features = ["mime-guess"] }
 rand = "0.10.4"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "query", "rustls-no-provider"] }
 rpassword = "7.5.5"
 russh = { version = "0.65.4", default-features = false, features = ["ring", "rsa"] }
 rustix = { version = "1.1.6", features = ["fs"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+saphyr-parser = "0.4.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.3"
 ssh-key = { version = "0.6.7", default-features = false, features = ["std", "ecdsa"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "time", "json"] }
 syntect = { version = "5.3.0", default-features = false, features = ["default-fancy"] }
+tar = { version = "0.4.46", default-features = false }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["serde-well-known", "serde-human-readable"] }

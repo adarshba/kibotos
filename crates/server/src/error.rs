@@ -42,6 +42,8 @@ pub enum AppError {
     RateLimited { retry_after: u64 },
     #[error("{0} unavailable")]
     Unavailable(&'static str),
+    #[error("too many live logs are open; try again later")]
+    TooManyStreams,
     #[error("internal error")]
     Internal(#[source] Source),
 }
@@ -85,7 +87,7 @@ impl AppError {
             AppError::Conflict { .. } => StatusCode::CONFLICT,
             AppError::UnsupportedMedia(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             AppError::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
-            AppError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            AppError::Unavailable(_) | AppError::TooManyStreams => StatusCode::SERVICE_UNAVAILABLE,
             AppError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -104,6 +106,7 @@ impl AppError {
             AppError::UnsupportedMedia(_) => "unsupported_media_type",
             AppError::RateLimited { .. } => "rate_limited",
             AppError::Unavailable(_) => "unavailable",
+            AppError::TooManyStreams => "too_many_streams",
             AppError::Internal(_) => "internal",
         }
     }
@@ -122,6 +125,11 @@ impl From<kibotos_db::Error> for AppError {
             Error::MilestoneTaken => "milestone_taken",
             Error::PullExists => "pull_exists",
             Error::RestrictionExists => "restriction_exists",
+            Error::RunnerExists => "runner_exists",
+            Error::Finished => "finished",
+            Error::NotFinished => "not_finished",
+            Error::LeaseLost => "lease_lost",
+            Error::JobCanceled => "job_canceled",
             Error::Sqlx(_) | Error::Migrate(_) => return AppError::internal(err),
         };
         AppError::Conflict {

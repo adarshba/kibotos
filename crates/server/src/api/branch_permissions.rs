@@ -854,7 +854,7 @@ mod tests {
         let as_alice = show(&team.app, &team.alice, 1).await;
         assert_eq!(
             as_alice["checks"][0],
-            json!({ "kind": "read_only", "passed": false, "have": null, "need": null, "reviewers": [] })
+            json!({ "kind": "read_only", "passed": false, "have": null, "need": null, "reviewers": [], "pipeline": null, "status": null })
         );
         let as_bob = show(&team.app, &team.bob, 1).await;
         assert!(

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { atLeast, commitsHref, treeHref } from '#lib/api.ts';
+	import { atLeast, commitsHref, pipelinesHref, treeHref } from '#lib/api.ts';
 	import { compactCount } from '#lib/format.ts';
 	import type { RepoDetail } from '#lib/types';
 
@@ -43,6 +43,12 @@
 			count: repo.open_pulls,
 			shown: true,
 			current: page.route.id?.startsWith('/[owner]/[repo]/pulls') ?? false
+		},
+		{
+			href: pipelinesHref(repo.owner, repo.name),
+			label: 'Pipelines',
+			shown: true,
+			current: page.route.id?.startsWith('/[owner]/[repo]/pipelines') ?? false
 		},
 		{
 			href: resolve('/[owner]/[repo]/branches', params),

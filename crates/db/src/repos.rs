@@ -79,6 +79,7 @@ impl FromRow<'_, PgRow> for RepoAccess {
                 })?,
                 resolved_tasks: row.try_get("require_resolved_tasks")?,
                 no_needs_work: row.try_get("require_no_needs_work")?,
+                passing_ci: row.try_get("require_passing_ci")?,
             },
         })
     }
@@ -150,7 +151,7 @@ pub async fn find(
         role!("$3"),
         ", (select count(*) from issues i where i.repo_id = r.id and i.state = 'open') as open_issues,
         (select count(*) from pull_requests p where p.repo_id = r.id and p.state = 'open') as open_pulls,
-        r.required_approvals, r.require_resolved_tasks, r.require_no_needs_work
+        r.required_approvals, r.require_resolved_tasks, r.require_no_needs_work, r.require_passing_ci
         from repos r join owners o on o.id = r.owner_id
         where o.name = $1 and r.name = $2"
     ))
@@ -228,6 +229,7 @@ pub async fn update(pool: &PgPool, id: i64, patch: RepoPatch<'_>) -> Result<Opti
                 required_approvals = coalesce($4, required_approvals),
                 require_resolved_tasks = coalesce($5, require_resolved_tasks),
                 require_no_needs_work = coalesce($6, require_no_needs_work),
+                require_passing_ci = coalesce($7, require_passing_ci),
                 updated_at = now()
             where id = $1
             returning *
@@ -242,6 +244,7 @@ pub async fn update(pool: &PgPool, id: i64, patch: RepoPatch<'_>) -> Result<Opti
     .bind(patch.rules.map(|rules| i32::from(rules.required_approvals)))
     .bind(patch.rules.map(|rules| rules.resolved_tasks))
     .bind(patch.rules.map(|rules| rules.no_needs_work))
+    .bind(patch.rules.map(|rules| rules.passing_ci))
     .fetch_optional(pool)
     .await?;
     Ok(repo)
@@ -737,6 +740,7 @@ mod tests {
             required_approvals: 2,
             resolved_tasks: true,
             no_needs_work: true,
+            passing_ci: true,
         };
         update(
             &pool,

@@ -126,6 +126,20 @@
 					<input type="checkbox" bind:checked={checks.no_needs_work} />
 					No reviewer marked needs work
 				</label>
+				<div class="flex flex-col gap-1">
+					<label class="flex items-center gap-2">
+						<input
+							type="checkbox"
+							bind:checked={checks.passing_ci}
+							aria-describedby="passing-ci-hint"
+						/>
+						Require a passing pipeline
+					</label>
+					<p id="passing-ci-hint" class="pl-6 text-sm text-muted">
+						The newest pipeline on the pull request’s head commit must succeed, so the repository
+						needs a <code class="font-mono">.kibotos-ci.yml</code> whose jobs run on that commit.
+					</p>
+				</div>
 				<div class="flex flex-wrap items-center gap-4">
 					<button type="submit" class="button" disabled={pending}>
 						{pending ? 'Saving…' : 'Save merge checks'}

@@ -1,6 +1,7 @@
 use axum::extract::State;
 use kibotos_core::{Action, Restriction, applicable};
 use kibotos_db::branch_permissions;
+use kibotos_db::pipelines::{self, Badge};
 use kibotos_git::{Branch, CommitSummary, LineKind, Sha, Status, Tag};
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -13,8 +14,17 @@ use crate::error::{AppError, ErrorBody};
 use crate::render;
 
 #[derive(Debug, Serialize, ToSchema)]
+pub struct ListedCommit {
+    #[serde(flatten)]
+    commit: CommitSummary,
+    /// The newest pipeline on each ref at this commit, combined
+    #[schema(required = true)]
+    pipeline: Option<Badge>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
 pub struct CommitPage {
-    commits: Vec<CommitSummary>,
+    commits: Vec<ListedCommit>,
     more: bool,
     /// Whether the path exists at the ref; always true without a path
     exists: bool,
@@ -26,6 +36,9 @@ pub struct ListedBranch {
     branch: Branch,
     /// Branch permission kinds on this branch for anyone not exempt, without who is exempt
     restrictions: Vec<Restriction>,
+    /// The newest pipeline on each ref at the branch's commit, combined
+    #[schema(required = true)]
+    pipeline: Option<Badge>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -46,6 +59,9 @@ pub struct CommitDetail {
     commit: CommitSummary,
     body: String,
     diff: Diff,
+    /// The newest pipeline on each ref at this commit, combined
+    #[schema(required = true)]
+    pipeline: Option<Badge>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -95,6 +111,15 @@ pub struct DiffLine {
     #[schema(required = true)]
     new: Option<u32>,
     html: String,
+}
+
+async fn badges(
+    state: &AppState,
+    repo_id: i64,
+    shas: Vec<String>,
+) -> Result<std::collections::HashMap<String, Badge>, AppError> {
+    let mut conn = state.db.acquire().await?;
+    Ok(pipelines::at_commits(&mut conn, repo_id, &shas).await?)
 }
 
 pub(super) fn number(page: &Page) -> Result<usize, AppError> {
@@ -235,15 +260,25 @@ pub async fn commits(
         .repo;
     let (rev, path) = locate(&repo, &location)?;
     let page = number(&page)?;
-    let repos = state.repos.clone();
+    let (repos, repo_id) = (state.repos.clone(), repo.id);
     let log = detached(&state, async move {
         Ok(repos
             .log(&repo.owner, &repo.name, &rev, &path, page)
             .await?)
     })
     .await?;
+    let shas = log.commits.items.iter().map(|c| c.sha.clone()).collect();
+    let mut found = badges(&state, repo_id, shas).await?;
     Ok(Json(CommitPage {
-        commits: log.commits.items,
+        commits: log
+            .commits
+            .items
+            .into_iter()
+            .map(|commit| ListedCommit {
+                pipeline: found.remove(&commit.sha),
+                commit,
+            })
+            .collect(),
         more: log.commits.more,
         exists: log.exists,
     }))
@@ -276,17 +311,21 @@ pub async fn commit(
         .repo;
     let sha = Sha::parse(&sha)
         .ok_or_else(|| AppError::invalid("sha", "sha must be 7 to 64 hex characters"))?;
-    let repos = state.repos.clone();
-    let detail = detached(&state, async move {
+    let (repos, repo_id) = (state.repos.clone(), repo.id);
+    let mut detail = detached(&state, async move {
         let commit = repos.commit(&repo.owner, &repo.name, &sha).await?;
         Ok(tokio::task::spawn_blocking(move || CommitDetail {
             commit: commit.summary,
             body: commit.body,
             diff: present(commit.diff),
+            pipeline: None,
         })
         .await?)
     })
     .await?;
+    detail.pipeline = badges(&state, repo_id, vec![detail.commit.sha.clone()])
+        .await?
+        .remove(&detail.commit.sha);
     Ok(Json(detail))
 }
 
@@ -318,16 +357,19 @@ pub async fn branches(
         .repo;
     let page = number(&page)?;
     let rules = branch_permissions::rules(&mut *state.db.acquire().await?, repo.id, None).await?;
-    let repos = state.repos.clone();
+    let (repos, repo_id) = (state.repos.clone(), repo.id);
     let listing = detached(&state, async move {
         Ok(repos.branches(&repo.owner, &repo.name, page).await?)
     })
     .await?;
+    let shas = listing.items.iter().map(|b| b.commit.sha.clone()).collect();
+    let found = badges(&state, repo_id, shas).await?;
     let branches = listing
         .items
         .into_iter()
         .map(|branch| ListedBranch {
             restrictions: applicable(&rules, &format!("refs/heads/{}", branch.name)),
+            pipeline: found.get(&branch.commit.sha).copied(),
             branch,
         })
         .collect();

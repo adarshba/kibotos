@@ -27,7 +27,7 @@ test('sign up, see the empty dashboard, sign out and sign back in', async ({ pag
 	await expect(page.getByRole('heading', { name: 'Your repositories' })).toBeVisible();
 });
 
-test('the seeded admin signs in, and repeated wrong passwords hit the rate limit', async ({
+test('the seeded admin signs in, and a user’s repeated wrong passwords hit the rate limit', async ({
 	page
 }) => {
 	await page.goto('/login');
@@ -37,8 +37,10 @@ test('the seeded admin signs in, and repeated wrong passwords hit the rate limit
 	await expect(accountMenu(page, ADMIN.username)).toBeVisible();
 
 	await page.context().clearCookies();
+	const locked = await signUp(page.context().request, unique('locked'));
+	await page.context().clearCookies();
 	await page.goto('/login');
-	await page.getByLabel('Username or email').fill(ADMIN.username);
+	await page.getByLabel('Username or email').fill(locked);
 	for (let attempt = 1; attempt <= 10; attempt++) {
 		await page.getByLabel('Password').fill(`wrong-password-${attempt}`);
 		await page.getByRole('button', { name: 'Sign in' }).click();

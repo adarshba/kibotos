@@ -1,5 +1,6 @@
 mod access;
 mod branch;
+pub mod ci;
 mod issue;
 mod name;
 mod pull;

@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { branchRev, commitHref, commitsHref, treeHref } from '#lib/api.ts';
+	import { branchRev, commitHref, commitsHref, pipelineHref, treeHref } from '#lib/api.ts';
 	import Divergence from '#lib/components/Divergence.svelte';
 	import Pager from '#lib/components/Pager.svelte';
+	import PipelineStatus from '#lib/components/PipelineStatus.svelte';
 	import { RESTRICTIONS } from '#lib/constants.ts';
 	import { relativeTime } from '#lib/format.ts';
 	import type { RestrictionKind } from '#lib/types';
@@ -49,6 +50,14 @@
 						</a>
 						{#if branch.default}
 							<span class="badge">Default</span>
+						{/if}
+						{#if branch.pipeline}
+							<PipelineStatus
+								status={branch.pipeline.status}
+								href={pipelineHref(owner, name, branch.pipeline.id)}
+								label="Pipeline #{branch.pipeline.id}"
+								compact
+							/>
 						{/if}
 						{#if branch.restrictions.length}
 							{@const rules = restrictions(branch.restrictions)}

@@ -2,7 +2,8 @@ import { error, redirect } from '@sveltejs/kit';
 import { api, ApiError, issueHref, notFound } from '#lib/api.ts';
 import type { LayoutLoad } from './$types';
 
-export const load: LayoutLoad = async ({ params }) => {
+export const load: LayoutLoad = async ({ depends, params }) => {
+	depends('kibotos:pull');
 	const { owner, repo: name, number } = params;
 	const [pull, diff] = await Promise.all([
 		api.pull(owner, name, number),

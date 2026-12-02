@@ -10,7 +10,7 @@ use kibotos_git::Store;
 use sqlx::{Connection, PgConnection, PgPool};
 use tokio::sync::Semaphore;
 
-use crate::pull;
+use crate::{ci, pull};
 
 const RULES_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -229,30 +229,35 @@ async fn post_receive(args: &HookArgs, updates: &[RefUpdate], git_dir: &Path) {
             "kibotos: warning: your refs are updated, but the push was not recorded; the next push will record it"
         );
     }
-    update_pulls(args, &db, updates).await;
+    after_push(args, &db, updates).await;
     db.close().await;
 }
 
-async fn update_pulls(args: &HookArgs, db: &PgPool, updates: &[RefUpdate]) {
-    let (Some(actor), Some(data_dir)) = (args.user_id, &args.data_dir) else {
+async fn after_push(args: &HookArgs, db: &PgPool, updates: &[RefUpdate]) {
+    let Some(data_dir) = &args.data_dir else {
         return;
     };
     let repo = match kibotos_db::repos::by_id(db, args.repo_id).await {
         Ok(Some(repo)) => repo,
         Ok(None) => return,
         Err(err) => {
-            eprintln!("kibotos: warning: pull requests were not updated: {err}");
+            eprintln!("kibotos: warning: pull requests and pipelines were not updated: {err}");
             return;
         }
     };
     let store = match Store::open(data_dir).await {
         Ok(store) => store,
         Err(err) => {
-            eprintln!("kibotos: warning: pull requests were not updated: {err}");
+            eprintln!("kibotos: warning: pull requests and pipelines were not updated: {err}");
             return;
         }
     };
-    pull::on_push(db, &store, &Semaphore::new(1), &repo, actor, updates).await;
+    if let Some(actor) = args.user_id {
+        pull::on_push(db, &store, &Semaphore::new(1), &repo, actor, updates).await;
+    }
+    for line in ci::on_push(db, &store, &repo, args.user_id, updates).await {
+        eprintln!("kibotos: {line}");
+    }
 }
 
 #[cfg(test)]

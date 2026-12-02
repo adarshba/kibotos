@@ -5,6 +5,7 @@ import {
 	byteSize,
 	calendarDate,
 	compactCount,
+	duration,
 	httpLabel,
 	labelText,
 	relativeTime,
@@ -131,5 +132,20 @@ describe('calendarDate', () => {
 	test('shows a due date as that calendar day in every time zone', () => {
 		expect(calendarDate('2026-12-31')).toBe('Dec 31, 2026');
 		expect(calendarDate('2027-01-01')).toBe('Jan 1, 2027');
+	});
+});
+
+describe('duration', () => {
+	const now = Date.parse('2026-12-01T12:00:00Z');
+
+	test('shows seconds, then minutes and seconds, then hours and minutes', () => {
+		expect(duration('2026-12-01T11:59:57Z', '2026-12-01T12:00:00Z')).toBe('3s');
+		expect(duration('2026-12-01T11:58:55Z', '2026-12-01T12:00:00Z')).toBe('1m 5s');
+		expect(duration('2026-12-01T09:58:00Z', '2026-12-01T12:00:00Z')).toBe('2h 2m');
+	});
+
+	test('measures an unfinished run up to now and never goes negative', () => {
+		expect(duration('2026-12-01T11:59:30Z', null, now)).toBe('30s');
+		expect(duration('2026-12-01T12:00:05Z', null, now)).toBe('0s');
 	});
 });

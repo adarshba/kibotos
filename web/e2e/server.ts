@@ -14,6 +14,7 @@ const run = (command: string, args: string[], env: NodeJS.ProcessEnv = {}, input
 	if (done.status !== 0) {
 		throw new Error(`${command} ${args.join(' ')} failed:\n${done.stderr || done.error?.message}`);
 	}
+	return done.stdout;
 };
 
 const waitUntilReady = async (url: string, server: ReturnType<typeof spawn>) => {
@@ -33,6 +34,7 @@ export default async (config: FullConfig) => {
 	const bin = path.resolve(
 		process.env.KIBOTOS_BIN ?? path.join(import.meta.dirname, '../../target/release/kibotos')
 	);
+	const runnerBin = path.join(path.dirname(bin), 'kibotos-runner');
 	const database = new URL(
 		process.env.DATABASE_URL ?? 'postgres://kibotos:kibotos@127.0.0.1:55432/kibotos'
 	);
@@ -50,12 +52,16 @@ export default async (config: FullConfig) => {
 
 	run('createdb', [`--maintenance-db=${maintenance}`, name]);
 	let server: ReturnType<typeof spawn> | undefined;
+	let runner: ReturnType<typeof spawn> | undefined;
+	const stop = async (child: ReturnType<typeof spawn> | undefined) => {
+		if (!child || child.exitCode !== null) return;
+		const exited = new Promise((wake) => child.once('exit', wake));
+		child.kill('SIGTERM');
+		await exited;
+	};
 	const teardown = async () => {
-		if (server && server.exitCode === null) {
-			const exited = new Promise((wake) => server?.once('exit', wake));
-			server.kill('SIGTERM');
-			await exited;
-		}
+		await stop(runner);
+		await stop(server);
 		run('dropdb', [`--maintenance-db=${maintenance}`, '--force', '--if-exists', name]);
 		rmSync(dataDir, { recursive: true, force: true });
 	};
@@ -70,6 +76,21 @@ export default async (config: FullConfig) => {
 		);
 		server = spawn(bin, ['serve'], { env: { ...process.env, ...env }, stdio: 'inherit' });
 		await waitUntilReady(`http://${env.KIBOTOS_BIND}/readyz`, server);
+		const token = run(bin, ['runner-token', 'create', '--name', 'e2e'], env).trimEnd();
+		if (!/^kbr_[0-9A-Za-z]{43}$/.test(token)) {
+			throw new Error('kibotos runner-token create printed more than its kbr_ token');
+		}
+		runner = spawn(runnerBin, [], {
+			env: {
+				...process.env,
+				KIBOTOS_SERVER_URL: `http://${env.KIBOTOS_BIND}`,
+				KIBOTOS_RUNNER_TOKEN: token,
+				KIBOTOS_RUNNER_EXECUTOR: 'process',
+				KIBOTOS_RUNNER_POLL_SECS: '1',
+				KIBOTOS_RUNNER_CONCURRENCY: '4'
+			},
+			stdio: 'inherit'
+		});
 	} catch (error) {
 		await teardown();
 		throw error;

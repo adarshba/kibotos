@@ -15,6 +15,7 @@ use axum_extra::headers::authorization::Basic;
 use axum_extra::headers::{Authorization, HeaderMapExt};
 use kibotos_core::{Action, Scope, permits};
 use kibotos_db::repos::RepoAccess;
+use kibotos_db::runners::Agent;
 use kibotos_db::users::User;
 use rand::RngExt;
 use rand::distr::Alphanumeric;
@@ -29,6 +30,7 @@ use crate::error::AppError;
 pub const COOKIE: &str = "kibotos_session";
 pub const CSRF_HEADER: &str = "x-kibotos-csrf";
 pub const TOKEN_PREFIX: &str = "kbt_";
+pub const RUNNER_PREFIX: &str = "kbr_";
 const SESSION_DAYS: i64 = 30;
 const SECRET_LEN: usize = 43;
 const MAX_FAILURES: usize = 10;
@@ -47,6 +49,12 @@ pub enum Via {
     Token { scopes: Vec<Scope> },
     Key { id: i64 },
 }
+
+#[derive(Debug, Clone)]
+pub struct Admin(pub User);
+
+#[derive(Debug, Clone)]
+pub struct Runner(pub Agent);
 
 #[derive(Debug, Clone)]
 pub struct Session {
@@ -88,10 +96,9 @@ pub fn secret() -> String {
         .collect()
 }
 
-async fn authenticate(parts: &Parts, state: &AppState) -> Result<Option<Auth>, AppError> {
-    if parts.headers.contains_key(header::AUTHORIZATION) {
-        let Some(token) = bearer(&parts.headers).filter(|token| token.starts_with(TOKEN_PREFIX))
-        else {
+pub async fn authenticate(headers: &HeaderMap, state: &AppState) -> Result<Option<Auth>, AppError> {
+    if headers.contains_key(header::AUTHORIZATION) {
+        let Some(token) = bearer(headers).filter(|token| token.starts_with(TOKEN_PREFIX)) else {
             return Ok(None);
         };
         let found = kibotos_db::tokens::find(&state.db, &digest(token)).await?;
@@ -102,7 +109,7 @@ async fn authenticate(parts: &Parts, state: &AppState) -> Result<Option<Auth>, A
             },
         }));
     }
-    let jar = CookieJar::from_headers(&parts.headers);
+    let jar = CookieJar::from_headers(headers);
     let Some(cookie) = jar.get(COOKIE) else {
         return Ok(None);
     };
@@ -153,7 +160,7 @@ impl FromRequestParts<AppState> for Auth {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
-        authenticate(parts, state)
+        authenticate(&parts.headers, state)
             .await?
             .ok_or(AppError::Unauthenticated)
     }
@@ -166,7 +173,7 @@ impl OptionalFromRequestParts<AppState> for Auth {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Option<Self>, AppError> {
-        authenticate(parts, state).await
+        authenticate(&parts.headers, state).await
     }
 }
 
@@ -174,7 +181,7 @@ impl FromRequestParts<AppState> for Session {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
-        match authenticate(parts, state).await? {
+        match authenticate(&parts.headers, state).await? {
             Some(Auth {
                 user,
                 via: Via::Session { id },
@@ -182,6 +189,46 @@ impl FromRequestParts<AppState> for Session {
             _ => Err(AppError::Unauthenticated),
         }
     }
+}
+
+impl FromRequestParts<AppState> for Admin {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
+        let auth = authenticate(&parts.headers, state)
+            .await?
+            .ok_or(AppError::Unauthenticated)?;
+        let scoped = match &auth.via {
+            Via::Session { .. } | Via::Key { .. } => true,
+            Via::Token { scopes } => scopes.contains(&Scope::Admin),
+        };
+        if auth.user.is_admin && scoped {
+            Ok(Admin(auth.user))
+        } else {
+            Err(AppError::Forbidden)
+        }
+    }
+}
+
+impl FromRequestParts<AppState> for Runner {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
+        let Some(token) = bearer(&parts.headers).filter(|token| token.starts_with(RUNNER_PREFIX))
+        else {
+            return Err(AppError::Unauthenticated);
+        };
+        let Some(agent) = kibotos_db::runners::authenticate(&state.db, &digest(token)).await?
+        else {
+            tracing::warn!("runner request refused: unknown runner token");
+            return Err(AppError::Unauthenticated);
+        };
+        Ok(Runner(agent))
+    }
+}
+
+pub fn runner_token() -> String {
+    format!("{RUNNER_PREFIX}{}", secret())
 }
 
 pub async fn csrf(req: Request, next: Next) -> Response {

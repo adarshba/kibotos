@@ -823,11 +823,10 @@ mod tests {
         let created = app.repo(&alice, "kibotos", "public").await;
         assert_eq!(
             created["merge_checks"],
-            json!({ "required_approvals": 0, "resolved_tasks": false, "no_needs_work": false })
+            json!({ "required_approvals": 0, "resolved_tasks": false, "no_needs_work": false, "passing_ci": false })
         );
         assert_eq!(created["open_pulls"], 0);
-        let checks =
-            json!({ "required_approvals": 2, "resolved_tasks": true, "no_needs_work": true });
+        let checks = json!({ "required_approvals": 2, "resolved_tasks": true, "no_needs_work": true, "passing_ci": true });
         let reply = app
             .patch("/repos/alice/kibotos")
             .cookie(&alice)
@@ -858,6 +857,18 @@ mod tests {
         assert_eq!(
             (reply.status, reply.field()),
             (StatusCode::UNPROCESSABLE_ENTITY, "merge_checks")
+        );
+        let before_ci =
+            json!({ "required_approvals": 1, "resolved_tasks": false, "no_needs_work": false });
+        let reply = app
+            .patch("/repos/alice/kibotos")
+            .cookie(&alice)
+            .json(json!({ "merge_checks": before_ci }))
+            .send()
+            .await;
+        assert_eq!(
+            reply.json["merge_checks"]["passing_ci"], false,
+            "a phase 6 client's merge_checks turn passing_ci off"
         );
         let partial = app
             .patch("/repos/alice/kibotos")

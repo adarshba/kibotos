@@ -14,7 +14,9 @@ use rustix::fs::{Access, access};
 use thiserror::Error;
 use tokio::task::{self, JoinError};
 
-pub use self::browse::{Body, Content, Entry, EntryKind, Node, Raw, Ref, Refs, Rev, TreePath};
+pub use self::browse::{
+    Archive, Body, Content, Entry, EntryKind, Node, Raw, Ref, Refs, Rev, TreePath,
+};
 pub use self::diff::{Diff, FileDiff, Hunk, Line, LineKind, Patch, Status};
 pub use self::history::{
     Annotation, Branch, Commit, CommitSummary, Comparison, Divergence, Listing, Log, Person, Sha,

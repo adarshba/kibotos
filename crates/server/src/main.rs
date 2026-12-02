@@ -1,6 +1,7 @@
 mod api;
 mod app;
 mod auth;
+mod ci;
 mod error;
 mod git_http;
 mod hook;
@@ -45,6 +46,8 @@ enum Command {
     Openapi,
     #[command(subcommand)]
     Admin(AdminCommand),
+    #[command(subcommand)]
+    RunnerToken(RunnerTokenCommand),
     #[command(hide = true)]
     Hook(HookArgs),
 }
@@ -53,6 +56,20 @@ enum Command {
 enum AdminCommand {
     /// Create a user; the password is read from stdin, or prompted twice on a terminal
     CreateUser(CreateUserArgs),
+}
+
+#[derive(Subcommand)]
+enum RunnerTokenCommand {
+    /// Register a CI runner and print its token once
+    Create(CreateRunnerArgs),
+}
+
+#[derive(Args)]
+struct CreateRunnerArgs {
+    #[command(flatten)]
+    db: DbArgs,
+    #[arg(long)]
+    name: String,
 }
 
 #[derive(Args)]
@@ -100,6 +117,7 @@ async fn main() -> anyhow::Result<ExitCode> {
     }
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .with_writer(std::io::stderr)
         .init();
 
     match command {
@@ -110,6 +128,7 @@ async fn main() -> anyhow::Result<ExitCode> {
             Ok(())
         }
         Command::Admin(AdminCommand::CreateUser(args)) => create_user(args).await,
+        Command::RunnerToken(RunnerTokenCommand::Create(args)) => create_runner(args).await,
         Command::Hook(_) => unreachable!("hooks return above"),
     }
     .map(|()| ExitCode::SUCCESS)
@@ -170,6 +189,8 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
             stop.cancel();
         }
     });
+    state.hub.start(db.clone(), stop.clone());
+    tokio::spawn(ci::reap(db.clone(), stop.clone()));
     let ssh = tokio::spawn(ssh::serve(
         ssh_listener,
         key,
@@ -238,6 +259,18 @@ async fn create_user(args: CreateUserArgs) -> anyhow::Result<()> {
     db.close().await;
     let user = user?;
     tracing::info!(user = user.id, username = %user.username, admin = user.is_admin, "user created");
+    Ok(())
+}
+
+async fn create_runner(args: CreateRunnerArgs) -> anyhow::Result<()> {
+    let db = kibotos_db::connect(&args.db.database_url)
+        .await
+        .context("connecting to database")?;
+    let created = api::create_runner(&db, &args.name, None).await;
+    db.close().await;
+    let (runner, token) = created?;
+    tracing::info!(runner = runner.id, name = %runner.name, "runner created");
+    println!("{token}");
     Ok(())
 }
 

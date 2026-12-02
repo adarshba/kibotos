@@ -1,8 +1,10 @@
 use axum::extract::State;
 use axum::http::StatusCode;
+use kibotos_core::ci::PipelineStatus;
 use kibotos_core::{
     Act, Action, Check, Mergeability, Outcome, PullState, ReviewState, Strategy, checks, permits,
 };
+use kibotos_db::pipelines::Badge;
 use kibotos_db::pulls::{self, Change, Filter, NewPull, PullPage, PullSummary, Snapshot};
 use kibotos_db::repos::{Reader, Repo, RepoAccess};
 use kibotos_db::{branch_permissions, default_reviewers, issues};
@@ -67,6 +69,7 @@ pub enum CheckKind {
     Tasks,
     NeedsWork,
     DefaultReviewers,
+    Ci,
     ReadOnly,
     Conflicts,
     Draft,
@@ -76,14 +79,20 @@ pub enum CheckKind {
 pub struct MergeCheck {
     kind: CheckKind,
     passed: bool,
-    /// Approvals given (all, or by default reviewers), open tasks or needs-work reviews; null for `read_only`, conflicts and draft
+    /// Approvals given (all, or by default reviewers), open tasks or needs-work reviews; null for `ci`, `read_only`, conflicts and draft
     #[schema(required = true)]
     have: Option<u32>,
-    /// Approvals needed, or 0 for tasks and needs work; null for `read_only`, conflicts and draft
+    /// Approvals needed, or 0 for tasks and needs work; null for `ci`, `read_only`, conflicts and draft
     #[schema(required = true)]
     need: Option<u32>,
     /// The default reviewers a `default_reviewers` check counts, never the author; empty for other checks
     reviewers: Vec<String>,
+    /// For `ci`: the pipeline the status comes from, null when none ran on the head commit
+    #[schema(required = true)]
+    pipeline: Option<i64>,
+    /// For `ci`: the newest pipeline on each ref at the head commit, combined; null otherwise
+    #[schema(required = true)]
+    status: Option<PipelineStatus>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -106,6 +115,9 @@ pub struct Pull {
     body: String,
     html: String,
     head_sha: String,
+    /// The newest pipeline on each ref at the head commit, combined
+    #[schema(required = true)]
+    pipeline: Option<Badge>,
     #[schema(required = true)]
     merge_base: Option<String>,
     /// Commits on the head that the target lacked at the last snapshot
@@ -231,6 +243,7 @@ impl From<Mergeability> for MergeState {
 
 impl From<Outcome> for MergeCheck {
     fn from(outcome: Outcome) -> Self {
+        let (mut pipeline, mut status) = (None, None);
         let (kind, have, need, reviewers) = match outcome.check {
             Check::Approvals { have, need } => (
                 CheckKind::Approvals,
@@ -250,6 +263,13 @@ impl From<Outcome> for MergeCheck {
                 Some(need),
                 reviewers,
             ),
+            Check::Ci {
+                pipeline: id,
+                status: found,
+            } => {
+                (pipeline, status) = (id, found);
+                (CheckKind::Ci, None, None, Vec::new())
+            }
             Check::ReadOnly => (CheckKind::ReadOnly, None, None, Vec::new()),
             Check::Conflicts => (CheckKind::Conflicts, None, None, Vec::new()),
             Check::Draft => (CheckKind::Draft, None, None, Vec::new()),
@@ -260,6 +280,8 @@ impl From<Outcome> for MergeCheck {
             have,
             need,
             reviewers,
+            pipeline,
+            status,
         }
     }
 }
@@ -300,12 +322,14 @@ async fn present(
         .remove(0);
     let own = owns(auth, pull.summary.author_id);
     let open = pull.summary.state == PullState::Open;
+    let mut conn = state.db.acquire().await?;
+    let pipeline = pull::head_pipeline(&mut conn, access.repo.id, &pull.head_sha).await?;
     let checks = if open {
-        let mut conn = state.db.acquire().await?;
         let viewer = auth.map(|auth| auth.user.id);
         let rules = branch_permissions::rules(&mut conn, access.repo.id, viewer).await?;
         let conditions = default_reviewers::conditions(&mut conn, access.repo.id).await?;
-        pull::facts(&pull, &rules, &conditions).map_or_else(Vec::new, |facts| {
+        let ci = pipeline.map(|badge| (badge.id, badge.status));
+        pull::facts(&pull, &rules, &conditions, ci).map_or_else(Vec::new, |facts| {
             checks(&access.rules, &facts)
                 .into_iter()
                 .map(MergeCheck::from)
@@ -330,6 +354,7 @@ async fn present(
         summary: pull.summary,
         body: pull.body,
         head_sha: pull.head_sha,
+        pipeline,
         merge_base: pull.merge_base_sha,
         ahead: pull.ahead,
         merge_sha: pull.merge_sha,
@@ -650,6 +675,13 @@ pub async fn create(
         by = auth.user.id,
         "pull request opened"
     );
+    crate::ci::enqueue_logged(
+        &state.db,
+        &state.repos,
+        &repo,
+        &pull::pull_target(&row, head.as_str(), Some(auth.user.id)),
+    )
+    .await;
     let pull = refreshed(&state, &repo, number).await?;
     let pull = present(&state, &access, Some(&auth), pull).await?;
     Ok((StatusCode::CREATED, Json(pull)))
@@ -1347,8 +1379,8 @@ pub(super) mod tests {
         assert_eq!(
             pull["checks"],
             json!([
-                { "kind": "conflicts", "passed": true, "have": null, "need": null, "reviewers": [] },
-                { "kind": "draft", "passed": true, "have": null, "need": null, "reviewers": [] },
+                { "kind": "conflicts", "passed": true, "have": null, "need": null, "reviewers": [], "pipeline": null, "status": null },
+                { "kind": "draft", "passed": true, "have": null, "need": null, "reviewers": [], "pipeline": null, "status": null },
             ])
         );
         assert_eq!(
@@ -1561,7 +1593,7 @@ pub(super) mod tests {
         );
         assert_eq!(
             reply.json["checks"][1],
-            json!({ "kind": "draft", "passed": false, "have": null, "need": null, "reviewers": [] })
+            json!({ "kind": "draft", "passed": false, "have": null, "need": null, "reviewers": [], "pipeline": null, "status": null })
         );
         let kinds: Vec<Value> = events(app, &team.alice, 1)
             .await
@@ -1745,7 +1777,7 @@ pub(super) mod tests {
         let head = pull["head_sha"].as_str().unwrap().to_owned();
         assert_eq!(
             pull["checks"][0],
-            json!({ "kind": "approvals", "passed": false, "have": 0, "need": 1, "reviewers": [] })
+            json!({ "kind": "approvals", "passed": false, "have": 0, "need": 1, "reviewers": [], "pipeline": null, "status": null })
         );
         let order =
             |strategy: &str| json!({ "strategy": strategy, "head": head, "delete_source": true });
@@ -1839,6 +1871,133 @@ pub(super) mod tests {
             .send()
             .await;
         assert_eq!(repo_detail.json["open_pulls"], 0);
+    }
+
+    async fn claim_and_finish(app: &TestApp, runner: &str, exit_code: i32) -> i64 {
+        let claim = app.post("/runner/claim").bearer(runner).send().await;
+        assert_eq!(claim.status, StatusCode::OK, "{claim:?}");
+        let id = claim.json["job"]["id"].as_i64().unwrap();
+        let reply = app
+            .post(&format!("/runner/jobs/{id}/finish"))
+            .bearer(runner)
+            .json(json!({ "attempt": claim.json["job"]["attempt"], "exit_code": exit_code }))
+            .send()
+            .await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT, "{reply:?}");
+        claim.json["pipeline"]["id"].as_i64().unwrap()
+    }
+
+    #[sqlx::test]
+    async fn a_passing_pipeline_gates_the_merge_until_the_head_is_green(db: PgPool) {
+        let team = team(db, "private").await;
+        let app = &team.app;
+        let runner = app.runner("one").await;
+        merge_checks(
+            &team,
+            json!({ "required_approvals": 0, "resolved_tasks": false, "no_needs_work": false, "passing_ci": true }),
+        )
+        .await;
+        let pull = feature(&team).await;
+        let ci = |pull: &Value| {
+            pull["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|check| check["kind"] == "ci")
+                .cloned()
+                .unwrap()
+        };
+        assert_eq!(
+            ci(&pull),
+            json!({ "kind": "ci", "passed": false, "have": null, "need": null, "reviewers": [], "pipeline": null, "status": null })
+        );
+        assert_eq!(pull["pipeline"], Value::Null);
+        let order = |head: &Value| json!({ "strategy": "merge", "head": head });
+        let reply = merge(&team, &team.alice, 1, order(&pull["head_sha"])).await;
+        refused(&reply, StatusCode::CONFLICT, "checks_failed");
+        assert!(
+            reply.json["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("no pipeline has run on the head commit"),
+            "{reply:?}"
+        );
+
+        app.commit(
+            "alice",
+            "kibotos",
+            "feature",
+            &[(
+                ".kibotos-ci.yml",
+                b"jobs:\n  check: {image: x, script: [x], only: {pull_requests: true}}\n",
+            )],
+        );
+        let pull = show(app, &team.bob, 1).await;
+        let id = pull["pipeline"]["id"].clone();
+        assert_eq!(pull["pipeline"]["status"], "queued");
+        assert_eq!(
+            (&ci(&pull)["pipeline"], &ci(&pull)["status"]),
+            (&id, &json!("queued"))
+        );
+        let reply = app
+            .get(&format!("/repos/alice/kibotos/pipelines/{id}"))
+            .cookie(&team.bob)
+            .send()
+            .await;
+        assert_eq!(
+            (
+                &reply.json["trigger"],
+                &reply.json["ref"],
+                &reply.json["pull"]
+            ),
+            (
+                &json!("pull_request"),
+                &json!("refs/pull/1/head"),
+                &json!(1)
+            )
+        );
+        let reply = merge(&team, &team.alice, 1, order(&pull["head_sha"])).await;
+        assert!(
+            reply.json["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("pipeline #{id} is queued")),
+            "{reply:?}"
+        );
+
+        claim_and_finish(app, &runner, 1).await;
+        let pull = show(app, &team.bob, 1).await;
+        assert_eq!(
+            (&ci(&pull)["passed"], &ci(&pull)["status"]),
+            (&json!(false), &json!("failed"))
+        );
+        let reply = merge(&team, &team.alice, 1, order(&pull["head_sha"])).await;
+        assert!(
+            reply.json["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("pipeline #{id} failed")),
+            "{reply:?}"
+        );
+
+        let retry = app
+            .post(&format!("/repos/alice/kibotos/pipelines/{id}/retry"))
+            .cookie(&team.bob)
+            .send()
+            .await;
+        assert_eq!(retry.status, StatusCode::CREATED, "{retry:?}");
+        claim_and_finish(app, &runner, 0).await;
+        let pull = show(app, &team.bob, 1).await;
+        assert_eq!(
+            (
+                &ci(&pull)["passed"],
+                &ci(&pull)["pipeline"],
+                &ci(&pull)["status"]
+            ),
+            (&json!(true), &retry.json["id"], &json!("succeeded"))
+        );
+        let reply = merge(&team, &team.alice, 1, order(&pull["head_sha"])).await;
+        assert_eq!(reply.status, StatusCode::OK, "{reply:?}");
     }
 
     #[sqlx::test]

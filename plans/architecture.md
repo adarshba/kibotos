@@ -13,9 +13,9 @@ flowchart LR
   P -->|yes| U[refs updated]
   U -->|post-receive: kibotos hook| Q[(Postgres: pipelines, jobs)]
   S <-->|sqlx| Q
-  W[kibotos-runner] -->|claim job FOR UPDATE SKIP LOCKED| Q
+  W[kibotos-runner] -->|runner API + runner token: claim, heartbeat, log, finish, source tar| S
+  S -->|claim FOR UPDATE SKIP LOCKED, job_logs + NOTIFY| Q
   W -->|bollard| C[Podman/Docker container]
-  W -->|log chunks + status| Q
   Q -->|LISTEN/NOTIFY| S -->|SSE live log| B
   W -->|job fails / times out| F[status failed, PR merge check blocks]
 ```
@@ -36,8 +36,8 @@ flowchart LR
 | Numbers | Issues and pull requests share one per-repo counter (`repos.next_number`); cross-repo references are blocked by composite foreign keys on `repo_id` | `#123` names exactly one thing, and no row can point into another repo |
 | Bitbucket parity | Branch permissions (block force-push, deletion and direct writes, by pattern), default reviewers, required approvals, merge checks (approvals, green CI, no open tasks), PR tasks, @mentions, Bitbucket DC importer (git mirror plus REST 1.0 for PRs and comments) | What the team would miss on day one |
 | PR merges | Merge commit, squash, fast-forward. Done with git2 in the bare repo; PR heads kept at `refs/pull/<n>/head` | No working trees on the server |
-| CI | `.kibotos-ci.yml` in the repo: jobs with `image`, `script`, `needs`, `only` (branches/PRs). Runner claims jobs with `SKIP LOCKED`, runs them via bollard on `DOCKER_HOST` (Podman locally), with no privileged mode, no host mounts, CPU/memory limits and a per-job timeout | Postgres is the queue, so there is no broker to run |
-| Live logs | Runner appends chunks to `job_logs`. The server forwards them over SSE via `LISTEN/NOTIFY` | Works across server replicas |
+| CI | `.kibotos-ci.yml` in the repo: jobs with `image`, `script`, `needs`, `only` (branches/PRs). The runner calls the server's runner API with a runner token; the server claims jobs for it with `SKIP LOCKED`. The runner runs them via bollard on `DOCKER_HOST`, with no privileged mode, no host mounts, CPU/memory limits and a per-job timeout | Postgres is the queue, so there is no broker to run. A host that runs untrusted code holds a revocable runner token, never database credentials |
+| Live logs | The runner posts chunks to the runner API; the server appends them to `job_logs`, `NOTIFY`s, and forwards them over SSE via `LISTEN` | Works across server replicas |
 | API | REST under `/api/v1`, OpenAPI from `utoipa` at `/api/v1/openapi.json`. `openapi-typescript` generates `web/src/lib/types/api.ts` from the committed `web/openapi.json` | One contract; frontend types can't drift |
 | Errors | `thiserror` per library crate, `anyhow` only in `main`. The server's `AppError` maps to a status code plus `{"error":{"code","message"}}` | Typed errors inside, one wire shape outside |
 | Markdown and code | `pulldown-cmark` then `ammonia` sanitising; `syntect` highlighting on the server | No untrusted HTML reaches the browser |

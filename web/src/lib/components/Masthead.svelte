@@ -107,6 +107,13 @@
 								Settings
 							</a>
 						</li>
+						{#if user.is_admin}
+							<li class="border-t border-line">
+								<a href={resolve('/admin/runners')} class="block px-4 py-2 hover:bg-band">
+									Runners
+								</a>
+							</li>
+						{/if}
 						<li class="border-t border-line">
 							<button
 								type="button"

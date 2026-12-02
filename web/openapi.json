@@ -10,6 +10,250 @@
 		"version": "0.1.0"
 	},
 	"paths": {
+		"/api/v1/admin/runners": {
+			"get": {
+				"tags": ["admin"],
+				"operationId": "list_runners",
+				"responses": {
+					"200": {
+						"description": "Every runner by name, with how many jobs each is running",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Runner"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not a site admin, or a token without the admin scope",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["admin"],
+				"operationId": "create_runner",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunnerRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Runner registered; its token is shown only here",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreatedRunner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not a site admin, or a token without the admin scope; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "runner_exists",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid name",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/admin/runners/{id}": {
+			"delete": {
+				"tags": ["admin"],
+				"operationId": "delete_runner",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Runner id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Runner deleted; its token stops working and the leases of its running jobs expire now, so they are queued again or fail"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not a site admin, or a token without the admin scope; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
 		"/api/v1/auth/login": {
 			"post": {
 				"tags": ["auth"],
@@ -3649,6 +3893,371 @@
 				]
 			}
 		},
+		"/api/v1/repos/{owner}/{name}/jobs/{id}": {
+			"get": {
+				"tags": ["pipelines"],
+				"operationId": "show_job",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Job id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The job",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Job"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the job",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/jobs/{id}/log": {
+			"get": {
+				"tags": ["pipelines"],
+				"operationId": "job_log",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Job id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "after",
+						"in": "query",
+						"description": "Only chunks after this seq; -1 when absent",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int32",
+							"minimum": -1
+						}
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"description": "1000 when absent",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"maximum": 1000,
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Log chunks after the seq in order, and the job's status",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LogPage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the job",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid after (below -1) or limit (not 1 to 1000)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/jobs/{id}/log/stream": {
+			"get": {
+				"tags": ["pipelines"],
+				"operationId": "stream_job_log",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Job id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "after",
+						"in": "query",
+						"description": "Only chunks after this seq; a Last-Event-ID header wins over it",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int32",
+							"minimum": -1
+						}
+					},
+					{
+						"name": "Last-Event-ID",
+						"in": "header",
+						"description": "The last chunk seq received; sent by EventSource on reconnect",
+						"required": false,
+						"schema": {
+							"type": ["integer", "null"],
+							"format": "int32"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Server-sent events: `chunk` with id = seq and data {seq, text}, then one `status` with data {status} once the job has finished, and the stream closes. A comment line keeps the stream alive every 15 s",
+						"content": {
+							"text/event-stream": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the job",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid after (below -1)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "too_many_streams: this viewer has 16 live logs open, anonymous viewers 256, or the server 512",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
 		"/api/v1/repos/{owner}/{name}/labels": {
 			"get": {
 				"tags": ["issues"],
@@ -4739,6 +5348,575 @@
 					},
 					"422": {
 						"description": "invalid title or description",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pipelines": {
+			"get": {
+				"tags": ["pipelines"],
+				"operationId": "list_pipelines",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "ref",
+						"in": "query",
+						"description": "A branch name or a full ref like refs/pull/3/head",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Pipelines, newest first, 50 per page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PipelinePage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found, also for a private repository you cannot read",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["pipelines"],
+				"operationId": "run_pipeline",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "A manual pipeline from .kibotos-ci.yml at the branch tip or pull request head; failed with config_errors when the file is invalid",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pipeline"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below developer or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid branch (missing or unknown), pull (unknown or not open), or config (no file, or no job runs on this trigger)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pipelines/{id}": {
+			"get": {
+				"tags": ["pipelines"],
+				"operationId": "show_pipeline",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Pipeline id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The pipeline with its jobs and what you may do to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pipeline"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pipeline",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pipelines/{id}/cancel": {
+			"post": {
+				"tags": ["pipelines"],
+				"operationId": "cancel_pipeline",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Pipeline id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Canceled: waiting jobs at once, running jobs too, with a line in their log; their runner stops them within 5 s",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pipeline"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below developer or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pipeline",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "finished",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pipelines/{id}/retry": {
+			"post": {
+				"tags": ["pipelines"],
+				"operationId": "retry_pipeline",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Pipeline id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": "A new manual pipeline for the same ref, commit and pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pipeline"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below developer or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pipeline",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "not_finished",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid config: the file or its jobs for this trigger are gone",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -7144,6 +8322,489 @@
 				]
 			}
 		},
+		"/api/v1/runner/claim": {
+			"post": {
+				"tags": ["runner"],
+				"operationId": "claim_job",
+				"responses": {
+					"200": {
+						"description": "The oldest queued job, now running on this runner with a 60 s lease; heartbeat every 5 s",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Claim"
+								}
+							}
+						}
+					},
+					"204": {
+						"description": "Nothing is queued"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated: no runner token, or an unknown one",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "csrf_required: send X-Kibotos-Csrf: 1 or a bearer token",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"runner": []
+					}
+				]
+			}
+		},
+		"/api/v1/runner/jobs/{id}/finish": {
+			"post": {
+				"tags": ["runner"],
+				"operationId": "finish_job",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Job id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/Finish"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "Job succeeded (exit code 0) or failed; the jobs that need it are queued or skipped. Repeating it is a no-op"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "csrf_required: send X-Kibotos-Csrf: 1 or a bearer token",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the job is gone",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "job_canceled or lease_lost",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"runner": []
+					}
+				]
+			}
+		},
+		"/api/v1/runner/jobs/{id}/heartbeat": {
+			"post": {
+				"tags": ["runner"],
+				"operationId": "heartbeat_job",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Job id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/Heartbeat"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Lease extended by 60 s",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Lease"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "csrf_required: send X-Kibotos-Csrf: 1 or a bearer token",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the job is gone",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "job_canceled: stop the job; lease_lost: another attempt or runner holds it, stop the job",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"runner": []
+					}
+				]
+			}
+		},
+		"/api/v1/runner/jobs/{id}/log": {
+			"post": {
+				"tags": ["runner"],
+				"operationId": "append_job_log",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Job id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/LogRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Chunk stored at its seq; a seq already stored is a no-op. Past 4 MiB the log ends with a marker line and truncated is true",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LogReceipt"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "csrf_required: send X-Kibotos-Csrf: 1 or a bearer token",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the job is gone",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "job_canceled or lease_lost: stop the job",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid text (over 64 KiB) or seq (negative)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"runner": []
+					}
+				]
+			}
+		},
+		"/api/v1/runner/jobs/{id}/source": {
+			"get": {
+				"tags": ["runner"],
+				"operationId": "job_source",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Job id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "attempt",
+						"in": "query",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int32"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A tar of the pipeline's commit under workspace/, without .git",
+						"content": {
+							"application/x-tar": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"type": "integer",
+										"format": "int32",
+										"minimum": 0
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the job, its repository or its commit is gone",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "job_canceled or lease_lost",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"runner": []
+					}
+				]
+			}
+		},
 		"/api/v1/user": {
 			"get": {
 				"tags": ["user"],
@@ -8482,6 +10143,20 @@
 					}
 				}
 			},
+			"Badge": {
+				"type": "object",
+				"required": ["id", "status"],
+				"properties": {
+					"id": {
+						"type": "integer",
+						"format": "int64",
+						"description": "The pipeline the status comes from"
+					},
+					"status": {
+						"$ref": "#/components/schemas/PipelineStatus"
+					}
+				}
+			},
 			"BlobBody": {
 				"oneOf": [
 					{
@@ -8601,10 +10276,99 @@
 					"tasks",
 					"needs_work",
 					"default_reviewers",
+					"ci",
 					"read_only",
 					"conflicts",
 					"draft"
 				]
+			},
+			"Claim": {
+				"type": "object",
+				"required": ["job", "repo", "pipeline", "lease_expires_at"],
+				"properties": {
+					"job": {
+						"$ref": "#/components/schemas/ClaimedJob"
+					},
+					"lease_expires_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"pipeline": {
+						"$ref": "#/components/schemas/ClaimedPipeline"
+					},
+					"repo": {
+						"type": "string",
+						"description": "owner/name"
+					}
+				}
+			},
+			"ClaimedJob": {
+				"type": "object",
+				"required": ["id", "attempt", "name", "image", "script", "env", "timeout_secs", "next_seq"],
+				"properties": {
+					"attempt": {
+						"type": "integer",
+						"format": "int32",
+						"description": "Send it with every call about this job; 1 on the first claim, 2 after a lost lease"
+					},
+					"env": {
+						"type": "object",
+						"description": "The job's variables plus CI and KIBOTOS_*",
+						"additionalProperties": {
+							"type": "string"
+						},
+						"propertyNames": {
+							"type": "string"
+						}
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"image": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"next_seq": {
+						"type": "integer",
+						"format": "int32",
+						"description": "The seq of the first log chunk to send"
+					},
+					"script": {
+						"type": "string",
+						"description": "A shell script for `sh -c`; it echoes each line before running it"
+					},
+					"timeout_secs": {
+						"type": "integer",
+						"format": "int32"
+					}
+				}
+			},
+			"ClaimedPipeline": {
+				"type": "object",
+				"required": ["id", "ref", "commit_sha", "trigger", "pull"],
+				"properties": {
+					"commit_sha": {
+						"type": "string"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"pull": {
+						"type": ["integer", "null"],
+						"format": "int64",
+						"description": "Pull request number"
+					},
+					"ref": {
+						"type": "string"
+					},
+					"trigger": {
+						"$ref": "#/components/schemas/Trigger"
+					}
+				}
 			},
 			"CollaboratorRequest": {
 				"type": "object",
@@ -8677,13 +10441,24 @@
 					},
 					{
 						"type": "object",
-						"required": ["body", "diff"],
+						"required": ["body", "diff", "pipeline"],
 						"properties": {
 							"body": {
 								"type": "string"
 							},
 							"diff": {
 								"$ref": "#/components/schemas/Diff"
+							},
+							"pipeline": {
+								"oneOf": [
+									{
+										"$ref": "#/components/schemas/Badge",
+										"description": "The newest pipeline on each ref at this commit, combined"
+									},
+									{
+										"type": "null"
+									}
+								]
 							}
 						}
 					}
@@ -8696,7 +10471,7 @@
 					"commits": {
 						"type": "array",
 						"items": {
-							"$ref": "#/components/schemas/CommitSummary"
+							"$ref": "#/components/schemas/ListedCommit"
 						}
 					},
 					"exists": {
@@ -8782,6 +10557,31 @@
 					}
 				}
 			},
+			"ConfigError": {
+				"type": "object",
+				"required": ["line", "column", "path", "message"],
+				"properties": {
+					"column": {
+						"type": ["integer", "null"],
+						"format": "int32",
+						"description": "1-based; null when the error has no position",
+						"minimum": 0
+					},
+					"line": {
+						"type": ["integer", "null"],
+						"format": "int32",
+						"description": "1-based; null when the error has no position",
+						"minimum": 0
+					},
+					"message": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string",
+						"description": "Where in the file, like `jobs.test.needs[0]`; empty for the whole file"
+					}
+				}
+			},
 			"Contents": {
 				"oneOf": [
 					{
@@ -8844,6 +10644,19 @@
 						}
 					}
 				]
+			},
+			"CreatedRunner": {
+				"type": "object",
+				"required": ["runner", "token"],
+				"properties": {
+					"runner": {
+						"$ref": "#/components/schemas/Runner"
+					},
+					"token": {
+						"type": "string",
+						"description": "`kbr_` and 43 letters and digits; shown only here"
+					}
+				}
 			},
 			"CreatedToken": {
 				"type": "object",
@@ -9264,6 +11077,31 @@
 					}
 				}
 			},
+			"Finish": {
+				"type": "object",
+				"required": ["attempt", "exit_code"],
+				"properties": {
+					"attempt": {
+						"type": "integer",
+						"format": "int32"
+					},
+					"exit_code": {
+						"type": ["integer", "null"],
+						"format": "int32",
+						"description": "0 succeeds the job; any other code, or null for a timeout or an engine error, fails it"
+					}
+				}
+			},
+			"Heartbeat": {
+				"type": "object",
+				"required": ["attempt"],
+				"properties": {
+					"attempt": {
+						"type": "integer",
+						"format": "int32"
+					}
+				}
+			},
 			"Hunk": {
 				"type": "object",
 				"required": ["old_start", "old_lines", "new_start", "new_lines", "header", "lines"],
@@ -9493,6 +11331,84 @@
 					}
 				}
 			},
+			"Job": {
+				"type": "object",
+				"required": [
+					"id",
+					"pipeline_id",
+					"name",
+					"status",
+					"image",
+					"needs",
+					"stage",
+					"runner",
+					"attempt",
+					"exit_code",
+					"timeout_secs",
+					"started_at",
+					"finished_at"
+				],
+				"properties": {
+					"attempt": {
+						"type": "integer",
+						"format": "int32",
+						"description": "0 until claimed; 2 after a runner was lost once"
+					},
+					"exit_code": {
+						"type": ["integer", "null"],
+						"format": "int32"
+					},
+					"finished_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"image": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"needs": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"pipeline_id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"runner": {
+						"type": ["string", "null"],
+						"description": "Name of the runner that ran or runs it"
+					},
+					"stage": {
+						"type": "integer",
+						"format": "int32",
+						"description": "Longest chain of needs before it, from 0; jobs in one stage can run together",
+						"minimum": 0
+					},
+					"started_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"status": {
+						"$ref": "#/components/schemas/JobStatus"
+					},
+					"timeout_secs": {
+						"type": "integer",
+						"format": "int32"
+					}
+				}
+			},
+			"JobStatus": {
+				"type": "string",
+				"enum": ["pending", "queued", "running", "succeeded", "failed", "canceled", "skipped"]
+			},
 			"KeyRequest": {
 				"type": "object",
 				"required": ["key"],
@@ -9574,6 +11490,16 @@
 					}
 				}
 			},
+			"Lease": {
+				"type": "object",
+				"required": ["lease_expires_at"],
+				"properties": {
+					"lease_expires_at": {
+						"type": "string",
+						"format": "date-time"
+					}
+				}
+			},
 			"LineKind": {
 				"type": "string",
 				"enum": ["context", "added", "removed"]
@@ -9585,8 +11511,19 @@
 					},
 					{
 						"type": "object",
-						"required": ["restrictions"],
+						"required": ["restrictions", "pipeline"],
 						"properties": {
+							"pipeline": {
+								"oneOf": [
+									{
+										"$ref": "#/components/schemas/Badge",
+										"description": "The newest pipeline on each ref at the branch's commit, combined"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
 							"restrictions": {
 								"type": "array",
 								"items": {
@@ -9597,6 +11534,90 @@
 						}
 					}
 				]
+			},
+			"ListedCommit": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/CommitSummary"
+					},
+					{
+						"type": "object",
+						"required": ["pipeline"],
+						"properties": {
+							"pipeline": {
+								"oneOf": [
+									{
+										"$ref": "#/components/schemas/Badge",
+										"description": "The newest pipeline on each ref at this commit, combined"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						}
+					}
+				]
+			},
+			"LogChunk": {
+				"type": "object",
+				"required": ["seq", "text"],
+				"properties": {
+					"seq": {
+						"type": "integer",
+						"format": "int32"
+					},
+					"text": {
+						"type": "string"
+					}
+				}
+			},
+			"LogPage": {
+				"type": "object",
+				"required": ["chunks", "status", "more"],
+				"properties": {
+					"chunks": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/LogChunk"
+						}
+					},
+					"more": {
+						"type": "boolean"
+					},
+					"status": {
+						"$ref": "#/components/schemas/JobStatus"
+					}
+				}
+			},
+			"LogReceipt": {
+				"type": "object",
+				"required": ["truncated"],
+				"properties": {
+					"truncated": {
+						"type": "boolean",
+						"description": "The log reached 4 MiB; later chunks are dropped"
+					}
+				}
+			},
+			"LogRequest": {
+				"type": "object",
+				"required": ["attempt", "seq", "text"],
+				"properties": {
+					"attempt": {
+						"type": "integer",
+						"format": "int32"
+					},
+					"seq": {
+						"type": "integer",
+						"format": "int32",
+						"minimum": 0
+					},
+					"text": {
+						"type": "string",
+						"description": "At most 64 KiB; control characters and ANSI escapes are dropped"
+					}
+				}
 			},
 			"LoginRequest": {
 				"type": "object",
@@ -9698,12 +11719,12 @@
 			},
 			"MergeCheck": {
 				"type": "object",
-				"required": ["kind", "passed", "have", "need", "reviewers"],
+				"required": ["kind", "passed", "have", "need", "reviewers", "pipeline", "status"],
 				"properties": {
 					"have": {
 						"type": ["integer", "null"],
 						"format": "int32",
-						"description": "Approvals given (all, or by default reviewers), open tasks or needs-work reviews; null for `read_only`, conflicts and draft",
+						"description": "Approvals given (all, or by default reviewers), open tasks or needs-work reviews; null for `ci`, `read_only`, conflicts and draft",
 						"minimum": 0
 					},
 					"kind": {
@@ -9712,11 +11733,16 @@
 					"need": {
 						"type": ["integer", "null"],
 						"format": "int32",
-						"description": "Approvals needed, or 0 for tasks and needs work; null for `read_only`, conflicts and draft",
+						"description": "Approvals needed, or 0 for tasks and needs work; null for `ci`, `read_only`, conflicts and draft",
 						"minimum": 0
 					},
 					"passed": {
 						"type": "boolean"
+					},
+					"pipeline": {
+						"type": ["integer", "null"],
+						"format": "int64",
+						"description": "For `ci`: the pipeline the status comes from, null when none ran on the head commit"
 					},
 					"reviewers": {
 						"type": "array",
@@ -9724,6 +11750,17 @@
 							"type": "string"
 						},
 						"description": "The default reviewers a `default_reviewers` check counts, never the author; empty for other checks"
+					},
+					"status": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/PipelineStatus",
+								"description": "For `ci`: the newest pipeline on each ref at the head commit, combined; null otherwise"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				}
 			},
@@ -9733,6 +11770,10 @@
 				"properties": {
 					"no_needs_work": {
 						"type": "boolean"
+					},
+					"passing_ci": {
+						"type": "boolean",
+						"description": "Merge only when the newest pipeline on every ref at the head commit succeeded"
 					},
 					"required_approvals": {
 						"type": "integer",
@@ -9989,6 +12030,126 @@
 					}
 				}
 			},
+			"Pipeline": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/PipelineSummary"
+					},
+					{
+						"type": "object",
+						"required": ["config_errors", "jobs", "can"],
+						"properties": {
+							"can": {
+								"$ref": "#/components/schemas/PipelineCan"
+							},
+							"config_errors": {
+								"type": ["array", "null"],
+								"items": {
+									"$ref": "#/components/schemas/ConfigError"
+								},
+								"description": "Why .kibotos-ci.yml was refused; the pipeline then failed without jobs"
+							},
+							"jobs": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/Job"
+								},
+								"description": "In file order"
+							}
+						}
+					}
+				]
+			},
+			"PipelineCan": {
+				"type": "object",
+				"required": ["cancel", "retry"],
+				"properties": {
+					"cancel": {
+						"type": "boolean"
+					},
+					"retry": {
+						"type": "boolean"
+					}
+				}
+			},
+			"PipelinePage": {
+				"type": "object",
+				"required": ["pipelines", "more"],
+				"properties": {
+					"more": {
+						"type": "boolean"
+					},
+					"pipelines": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PipelineSummary"
+						}
+					}
+				}
+			},
+			"PipelineStatus": {
+				"type": "string",
+				"enum": ["queued", "running", "succeeded", "failed", "canceled"]
+			},
+			"PipelineSummary": {
+				"type": "object",
+				"required": [
+					"id",
+					"status",
+					"ref",
+					"branch",
+					"pull",
+					"commit_sha",
+					"trigger",
+					"actor",
+					"created_at",
+					"started_at",
+					"finished_at"
+				],
+				"properties": {
+					"actor": {
+						"type": ["string", "null"],
+						"description": "Who pushed, opened or ran it"
+					},
+					"branch": {
+						"type": ["string", "null"]
+					},
+					"commit_sha": {
+						"type": "string"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"finished_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"pull": {
+						"type": ["integer", "null"],
+						"format": "int64",
+						"description": "Pull request number"
+					},
+					"ref": {
+						"type": "string",
+						"description": "Full ref name: refs/heads/<branch> or refs/pull/<n>/head"
+					},
+					"started_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"status": {
+						"$ref": "#/components/schemas/PipelineStatus"
+					},
+					"trigger": {
+						"$ref": "#/components/schemas/Trigger"
+					}
+				}
+			},
 			"Profile": {
 				"type": "object",
 				"required": ["username", "display_name", "created_at"],
@@ -10027,6 +12188,7 @@
 							"body",
 							"html",
 							"head_sha",
+							"pipeline",
 							"merge_base",
 							"ahead",
 							"strategy",
@@ -10090,6 +12252,17 @@
 							},
 							"merged_by": {
 								"type": ["string", "null"]
+							},
+							"pipeline": {
+								"oneOf": [
+									{
+										"$ref": "#/components/schemas/Badge",
+										"description": "The newest pipeline on each ref at the head commit, combined"
+									},
+									{
+										"type": "null"
+									}
+								]
 							},
 							"strategy": {
 								"oneOf": [
@@ -10836,6 +13009,60 @@
 				"type": "string",
 				"enum": ["reporter", "developer", "maintainer", "owner"]
 			},
+			"RunRequest": {
+				"type": "object",
+				"properties": {
+					"branch": {
+						"type": ["string", "null"],
+						"description": "Run on this branch's tip; send this or pull"
+					},
+					"pull": {
+						"type": ["integer", "null"],
+						"format": "int64",
+						"description": "Run on this open pull request's head"
+					}
+				}
+			},
+			"Runner": {
+				"type": "object",
+				"required": ["id", "name", "created_by", "created_at", "last_seen_at", "running"],
+				"properties": {
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"created_by": {
+						"type": ["string", "null"],
+						"description": "Username of the admin who made it"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"last_seen_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"name": {
+						"type": "string"
+					},
+					"running": {
+						"type": "integer",
+						"format": "int64",
+						"description": "Jobs it is running now"
+					}
+				}
+			},
+			"RunnerRequest": {
+				"type": "object",
+				"required": ["name"],
+				"properties": {
+					"name": {
+						"type": "string",
+						"description": "Lowercase letters, digits, `.`, `_` and `-`, at most 63, starting with a letter or digit"
+					}
+				}
+			},
 			"Scope": {
 				"type": "string",
 				"enum": ["repo:read", "repo:write", "admin"]
@@ -11134,6 +13361,10 @@
 					}
 				}
 			},
+			"Trigger": {
+				"type": "string",
+				"enum": ["push", "pull_request", "manual"]
+			},
 			"User": {
 				"type": "object",
 				"required": ["id", "username", "email", "display_name", "is_admin", "created_at"],
@@ -11169,6 +13400,11 @@
 			"basic": {
 				"type": "http",
 				"scheme": "basic"
+			},
+			"runner": {
+				"type": "http",
+				"scheme": "bearer",
+				"bearerFormat": "kbr_"
 			},
 			"session": {
 				"type": "apiKey",

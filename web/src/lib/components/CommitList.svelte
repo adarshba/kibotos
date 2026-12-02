@@ -1,11 +1,15 @@
 <script lang="ts">
-	import { commitHref, treeHref } from '#lib/api.ts';
+	import { commitHref, pipelineHref, treeHref } from '#lib/api.ts';
 	import CopyButton from '#lib/components/CopyButton.svelte';
+	import PipelineStatus from '#lib/components/PipelineStatus.svelte';
 	import { byDay, relativeTime } from '#lib/format.ts';
-	import type { CommitSummary } from '#lib/types';
+	import type { CommitSummary, ListedCommit } from '#lib/types';
 
-	let { owner, repo, commits }: { owner: string; repo: string; commits: CommitSummary[] } =
-		$props();
+	let {
+		owner,
+		repo,
+		commits
+	}: { owner: string; repo: string; commits: (CommitSummary | ListedCommit)[] } = $props();
 
 	const days = $derived(byDay(commits));
 
@@ -44,6 +48,15 @@
 							</div>
 						</div>
 						<div class="flex shrink-0 items-stretch gap-2 pl-11 sm:pl-0">
+							{#if 'pipeline' in commit && commit.pipeline}
+								<PipelineStatus
+									status={commit.pipeline.status}
+									href={pipelineHref(owner, repo, commit.pipeline.id)}
+									label="Pipeline #{commit.pipeline.id}"
+									compact
+									class="px-1"
+								/>
+							{/if}
 							<div class="flex overflow-hidden rounded-md border border-line">
 								<a
 									href={commitHref(owner, repo, commit.sha)}

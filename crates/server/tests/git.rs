@@ -55,13 +55,13 @@ async fn start(db: PgPool) -> Server {
         .env("KIBOTOS_BIND", "127.0.0.1:0")
         .env("KIBOTOS_SSH_BIND", "127.0.0.1:0")
         .env("KIBOTOS_DATA_DIR", data.path())
-        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let stdout = child.stdout.take().unwrap();
+    let stderr = child.stderr.take().unwrap();
     let (found, addresses) = mpsc::channel();
     std::thread::spawn(move || {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
             eprintln!("server: {line}");
             for (marker, kind) in [
                 (" ssh listening addr=", "ssh"),
@@ -326,6 +326,75 @@ async fn http_clone_and_push_with_a_token(db: PgPool) {
     let wrong = server.http_url(Some(("alice", "kbt_wrong")), "alice/kibotos.git");
     let refused = server.fails(root.path(), &["clone", &wrong, "fourth"]);
     assert!(refused.contains("Authentication failed"), "{refused}");
+}
+
+#[sqlx::test]
+async fn a_push_with_a_ci_config_queues_a_pipeline_and_says_so(db: PgPool) {
+    let server = start(db).await;
+    let alice = server.user("alice").await;
+    let repo = server.repo(&alice, "kibotos").await;
+    let token = server.token(&alice, Scope::RepoWrite).await;
+    let root = tempfile::tempdir().unwrap();
+    let dir = work("ci", &root);
+    server.ok(&dir, &["init", "-b", "main"]);
+    write(&dir, "README.md", "x\n");
+    server.ok(&dir, &["add", "."]);
+    server.ok(&dir, &["commit", "-m", "no ci yet"]);
+    let url = server.http_url(Some(("alice", &token)), "alice/kibotos.git");
+    let said = server.ok(&dir, &["push", &url, "main"]);
+    assert!(!said.contains("pipeline"), "{said}");
+
+    write(
+        &dir,
+        ".kibotos-ci.yml",
+        "jobs:\n  build: {image: alpine:3.22, script: [make]}\n",
+    );
+    server.ok(&dir, &["add", "."]);
+    server.ok(&dir, &["commit", "-m", "ci"]);
+    let said = server.ok(
+        &dir,
+        &[
+            "push",
+            &url,
+            "main",
+            "main:refs/heads/next",
+            "main:refs/tags/v1",
+        ],
+    );
+    let rows: Vec<(i64, String, String, String, Option<i64>)> = sqlx::query_as(
+        "select id, ref, trigger, status, actor_id from pipelines where repo_id = $1 order by id",
+    )
+    .bind(repo.id)
+    .fetch_all(&server.db)
+    .await
+    .unwrap();
+    let refs: Vec<&str> = rows.iter().map(|row| row.1.as_str()).collect();
+    assert_eq!(
+        refs,
+        ["refs/heads/main", "refs/heads/next"],
+        "tags get no pipeline"
+    );
+    for (id, refname, trigger, status, actor) in &rows {
+        let branch = refname.trim_start_matches("refs/heads/");
+        assert!(
+            said.contains(&format!(
+                "remote: kibotos: pipeline #{id} queued for {branch}"
+            )),
+            "{said}"
+        );
+        assert_eq!(
+            (trigger.as_str(), status.as_str(), *actor),
+            ("push", "queued", Some(alice.id))
+        );
+    }
+
+    write(&dir, ".kibotos-ci.yml", "jobs:\n  build: {image: x}\n");
+    server.ok(&dir, &["commit", "-am", "broken"]);
+    let said = server.ok(&dir, &["push", &url, "main"]);
+    assert!(
+        said.contains("failed for main: .kibotos-ci.yml has errors"),
+        "{said}"
+    );
 }
 
 #[sqlx::test]
@@ -851,6 +920,29 @@ async fn serve_stops_cleanly_on_sigterm(db: PgPool) {
         std::thread::sleep(Duration::from_millis(100));
     }
     panic!("serve did not stop within 10 s");
+}
+
+#[sqlx::test]
+async fn runner_token_create_prints_only_the_token(db: PgPool) {
+    kibotos_db::migrate(&db).await.unwrap();
+    let output = Command::new(BIN)
+        .args(["runner-token", "create", "--name", "r1"])
+        .env_clear()
+        .env("RUST_LOG", "info")
+        .env("KIBOTOS_DATABASE_URL", database_url(&db))
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let token = stdout.strip_suffix('\n').unwrap_or_default();
+    assert!(
+        token.len() == 47
+            && token.starts_with("kbr_")
+            && token[4..].bytes().all(|b| b.is_ascii_alphanumeric()),
+        "stdout is the token alone: {stdout:?}"
+    );
+    assert!(stderr.contains("runner created"), "{stderr}");
 }
 
 #[test]

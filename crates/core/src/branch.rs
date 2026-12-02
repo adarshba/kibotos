@@ -96,7 +96,6 @@ impl fmt::Display for Matcher {
 // Bitbucket matches a pattern against a segment-aligned suffix of the full ref name, so a leading
 // `**` is implied, and a trailing `/` appends `**`:
 // https://confluence.atlassian.com/bitbucketserver/branch-permission-patterns-776639814.html
-// ok[i][j] says whether globs[i..] matches segments[j..]; no backtracking.
 fn suffix_matches(pattern: &str, refname: &str) -> bool {
     let mut globs = vec!["**"];
     globs.extend(pattern.split('/'));
@@ -105,7 +104,16 @@ fn suffix_matches(pattern: &str, refname: &str) -> bool {
     {
         *last = "**";
     }
-    let segments: Vec<&str> = refname.split('/').collect();
+    segments_match(&globs, &refname.split('/').collect::<Vec<_>>())
+}
+
+pub(crate) fn glob(pattern: &str, branch: &str) -> bool {
+    let globs: Vec<&str> = pattern.split('/').collect();
+    segments_match(&globs, &branch.split('/').collect::<Vec<_>>())
+}
+
+// ok[i][j] says whether globs[i..] matches segments[j..]; no backtracking.
+fn segments_match(globs: &[&str], segments: &[&str]) -> bool {
     let (m, n) = (globs.len(), segments.len());
     let mut ok = vec![vec![false; n + 1]; m + 1];
     ok[m][n] = true;

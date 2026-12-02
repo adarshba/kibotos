@@ -28,12 +28,17 @@ const {
 	issueQuery,
 	issuesHref,
 	notFound,
+	pipelineHref,
+	pipelineQuery,
+	pipelinesHref,
 	pullHref,
 	pullQuery,
 	pullsHref,
 	rawHref,
 	refChoices,
 	safeNext,
+	streamedChunk,
+	streamedStatus,
 	tidyMatcher,
 	treeHref
 } = await import('./api.ts');
@@ -523,5 +528,79 @@ describe('signing in again', () => {
 		failWith(401, { code: 'unauthenticated', message: 'sign in' });
 		await caught(api.viewer());
 		expect(navigations).toEqual([]);
+	});
+});
+
+describe('pipelines', () => {
+	test('list links filter by ref and leave page one out of the URL', () => {
+		expect(pipelinesHref('mira', 'dotfiles')).toBe('/mira/dotfiles/pipelines');
+		const link = new URL(
+			pipelinesHref('mira', 'dotfiles', { ref: 'refs/heads/feature/x', page: 2 }),
+			'http://kibotos.test'
+		);
+		expect([...link.searchParams]).toEqual([
+			['ref', 'refs/heads/feature/x'],
+			['page', '2']
+		]);
+		expect(pipelineQuery(new URL('http://kibotos.test/p?ref=%20&page=0'))).toEqual({
+			ref: undefined,
+			page: 1
+		});
+		expect(pipelineHref('mira', 'dotfiles', 12)).toBe('/mira/dotfiles/pipelines/12');
+		expect(pipelineHref('mira', 'dotfiles', 12, 40)).toBe('/mira/dotfiles/pipelines/12/jobs/40');
+	});
+
+	test('pipeline, job log and runner calls use their own paths', async () => {
+		reply = () => Response.json({});
+		await api.pipelines('mira', 'dotfiles', { ref: 'refs/heads/main', page: 1 });
+		await api.pipeline('mira', 'dotfiles', 12);
+		await api.runPipeline('mira', 'dotfiles', { branch: 'main' });
+		await api.runPipeline('mira', 'dotfiles', { pull: 3 });
+		await api.cancelPipeline('mira', 'dotfiles', 12);
+		await api.retryPipeline('mira', 'dotfiles', 12);
+		await api.jobLog('mira', 'dotfiles', 40, -1);
+		await api.runners(here);
+		await api.createRunner({ name: 'build-1' });
+		reply = () => new Response(null, { status: 204 });
+		await api.deleteRunner(5);
+		expect(
+			requests.map(({ method, url }) => `${method} ${new URL(url).pathname}${new URL(url).search}`)
+		).toEqual([
+			'GET /api/v1/repos/mira/dotfiles/pipelines?ref=refs%2Fheads%2Fmain&page=1',
+			'GET /api/v1/repos/mira/dotfiles/pipelines/12',
+			'POST /api/v1/repos/mira/dotfiles/pipelines',
+			'POST /api/v1/repos/mira/dotfiles/pipelines',
+			'POST /api/v1/repos/mira/dotfiles/pipelines/12/cancel',
+			'POST /api/v1/repos/mira/dotfiles/pipelines/12/retry',
+			'GET /api/v1/repos/mira/dotfiles/jobs/40/log?after=-1&limit=1000',
+			'GET /api/v1/admin/runners',
+			'POST /api/v1/admin/runners',
+			'DELETE /api/v1/admin/runners/5'
+		]);
+		expect(await requests[3]?.json()).toEqual({ pull: 3 });
+		expect(requests[4]?.headers.get('x-kibotos-csrf')).toBe('1');
+	});
+
+	test('a finished pipeline refuses cancel and a taken runner name lands on the name field', async () => {
+		failWith(409, { code: 'finished', message: 'finished' });
+		expect((await caught(api.cancelPipeline('mira', 'dotfiles', 12))).message).toBe(
+			'This pipeline has already finished.'
+		);
+		failWith(409, { code: 'runner_exists', message: 'exists' });
+		expect((await caught(api.createRunner({ name: 'build-1' }))).field).toBe('name');
+	});
+
+	test('a streamed chunk is read from its {seq, text} body, and anything else is refused', () => {
+		expect(streamedChunk('{"seq":7,"text":"$ make\\n"}')).toEqual({ seq: 7, text: '$ make\n' });
+		expect(streamedChunk('start\nend')).toBeUndefined();
+		expect(streamedChunk('{"seq":"7","text":"x"}')).toBeUndefined();
+		expect(streamedChunk('{"seq":7}')).toBeUndefined();
+	});
+
+	test('a streamed status is read from its {status} body, and unknown words are dropped', () => {
+		expect(streamedStatus('{"status":"canceled"}')).toBe('canceled');
+		expect(streamedStatus('succeeded')).toBeUndefined();
+		expect(streamedStatus('{"status":"exploded"}')).toBeUndefined();
+		expect(streamedStatus('{"status":"toString"}')).toBeUndefined();
 	});
 });

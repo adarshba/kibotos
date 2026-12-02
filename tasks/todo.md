@@ -25,7 +25,7 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
 - [x] 4. Issues: create, comment, close, labels, milestones, assignees, #refs
 - [x] 5. Pull requests: compare, inline review, approvals, tasks, merge checks, merge/squash/ff
 - [x] 6. Branch permissions and default reviewers, enforced in hooks
-- [ ] 7. CI: `.kibotos-ci.yml`, queue, runner on Podman, live logs, PR status
+- [x] 7. CI: `.kibotos-ci.yml`, queue, runner (docker executor, opt-in process executor), live logs, PR status
 - [ ] 8. Platform: orgs, teams, webhooks, deploy keys, OpenAPI page, search
 - [ ] 9. Bitbucket DC importer
 - [ ] 10. Delivery: container image, compose, backup docs, full Playwright Firefox e2e, final review
@@ -45,3 +45,7 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
   to request types and a test per handler (phase 10 API review).
 - No API or UI to delete a branch; phase 3 lists branches only. Add `DELETE /repos/{owner}/{name}/branches/{branch}`
   honouring `no_deletes`/`read_only`, the default-branch guard and PR decline (phase 6 left it out as non-trivial).
+- CI checkouts have no `.git`, jobs share no artifacts or caches, images pull without registry auth, and pipelines
+  are never pruned. Any runner runs any repo's jobs, and the queue is FIFO across repos (phase 7 accepted these).
+- An open PR page polls only while its pipeline runs, so a later push (new head, new pipeline) shows after a
+  reload. Bitbucket shows an "updated" banner; add one when PR pages learn about pushes (phase 8, with webhooks).

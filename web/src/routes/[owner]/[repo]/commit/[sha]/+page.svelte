@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { commitHref, treeHref } from '#lib/api.ts';
+	import { commitHref, pipelineHref, treeHref } from '#lib/api.ts';
 	import CopyButton from '#lib/components/CopyButton.svelte';
 	import DiffFile from '#lib/components/DiffFile.svelte';
 	import DiffSummary from '#lib/components/DiffSummary.svelte';
+	import PipelineStatus from '#lib/components/PipelineStatus.svelte';
 	import { relativeTime } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
@@ -70,6 +71,16 @@
 					<span class="font-sans text-muted">None, this is the first commit</span>
 				{/each}
 			</dd>
+			{#if commit.pipeline}
+				<dt class="text-muted">Pipeline</dt>
+				<dd>
+					<PipelineStatus
+						status={commit.pipeline.status}
+						href={pipelineHref(owner, name, commit.pipeline.id)}
+						label="Pipeline #{commit.pipeline.id}"
+					/>
+				</dd>
+			{/if}
 		</dl>
 	</header>
 
