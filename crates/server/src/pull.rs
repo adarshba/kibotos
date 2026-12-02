@@ -517,7 +517,7 @@ pub async fn on_push(
     store: &Store,
     slots: &Semaphore,
     repo: &Repo,
-    actor: i64,
+    actor: Option<i64>,
     updates: &[RefUpdate],
 ) -> usize {
     let (mut moved, mut deleted) = (Vec::new(), Vec::new());
@@ -543,7 +543,7 @@ pub async fn on_push(
     };
     let mut failures = 0;
     for number in numbers {
-        if let Err(err) = refresh(db, store, slots, repo, number, Some(actor)).await {
+        if let Err(err) = refresh(db, store, slots, repo, number, actor).await {
             let reason = err
                 .source()
                 .map_or_else(|| err.to_string(), ToString::to_string);

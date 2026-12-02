@@ -86,9 +86,7 @@ pub async fn conditions(conn: &mut PgConnection, repo_id: i64) -> Result<Vec<Con
                 join users u on u.id = du.user_id
                 join owners o on o.id = u.id
                 where du.default_reviewer_id = d.id
-                    and (r.visibility = 'public' or r.owner_id = u.id or u.is_admin
-                        or exists (select 1 from collaborators c
-                            where c.repo_id = r.id and c.user_id = u.id))
+                    and (r.visibility = 'public' or repo_role(r.id, u.id) is not null)
             ), '{}')
         from default_reviewers d join repos r on r.id = d.repo_id
         where d.repo_id = $1

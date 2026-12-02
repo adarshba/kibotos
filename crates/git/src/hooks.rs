@@ -4,7 +4,8 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::process::Stdio;
 
-use git2::Repository;
+use git2::{Oid, Repository};
+use kibotos_core::webhook::{CommitPerson, CommitRef, MAX_TEXT};
 use tempfile::NamedTempFile;
 use tokio::process::Command;
 use tokio::task;
@@ -61,6 +62,33 @@ pub(crate) fn write(git_dir: &Path) -> Result<(), Error> {
         file.persist(&path).map_err(|err| err.error)?;
     }
     Ok(())
+}
+
+pub fn head_commit(git_dir: &Path, sha: &str) -> Result<Option<CommitRef>, Error> {
+    let repo = Repository::open_bare(git_dir)?;
+    let Ok(oid) = Oid::from_str(sha) else {
+        return Ok(None);
+    };
+    let Ok(commit) = repo
+        .find_object(oid, None)
+        .and_then(|object| object.peel_to_commit())
+    else {
+        return Ok(None);
+    };
+    let author = commit.author();
+    let limit = usize::try_from(MAX_TEXT).unwrap_or(usize::MAX);
+    Ok(Some(CommitRef {
+        id: commit.id().to_string(),
+        message: crate::lossy(commit.message_bytes().into())
+            .chars()
+            .take(limit)
+            .collect(),
+        author: CommitPerson {
+            name: crate::lossy(Some(author.name_bytes())),
+            email: crate::lossy(Some(author.email_bytes())),
+        },
+        timestamp: crate::history::when(author.when()),
+    }))
 }
 
 pub fn adopt_head(git_dir: &Path, pushed: &[&str]) -> Result<String, Error> {

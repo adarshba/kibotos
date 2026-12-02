@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -158,12 +159,13 @@ pub(super) fn owns(auth: Option<&Auth>, author: Option<i64>) -> bool {
     auth.is_some_and(|auth| author == Some(auth.user.id))
 }
 
-fn links(repo: &Repo) -> Links {
+fn links(repo: &Repo, images: Arc<[u8]>) -> Links {
     Links {
         owner: repo.owner.clone(),
         name: repo.name.clone(),
         rev: repo.default_branch.clone(),
         commit: repo.default_branch.clone(),
+        images,
     }
 }
 
@@ -178,7 +180,7 @@ pub(super) async fn discussion(
     })
     .await?;
     let resolved = resolve(state, repo.id, refs).await?;
-    let links = links(repo);
+    let links = links(repo, state.image_key().await?);
     Ok(tokio::task::spawn_blocking(move || {
         texts
             .iter()

@@ -16,7 +16,9 @@
 			{
 				href: resolve('/[owner]/[repo]/settings/default-reviewers', params),
 				label: 'Default reviewers'
-			}
+			},
+			{ href: resolve('/[owner]/[repo]/settings/webhooks', params), label: 'Webhooks' },
+			{ href: resolve('/[owner]/[repo]/settings/deploy-keys', params), label: 'Deploy keys' }
 		];
 	});
 </script>
@@ -28,7 +30,10 @@
 				<li>
 					<a
 						href={link.href}
-						aria-current={page.url.pathname === link.href ? 'page' : undefined}
+						aria-current={page.url.pathname === link.href ||
+						(link !== links[0] && page.url.pathname.startsWith(`${link.href}/`))
+							? 'page'
+							: undefined}
 						class="block rounded-md border-l-3 border-transparent px-3 py-2 whitespace-nowrap text-muted hover:bg-band hover:text-ink aria-[current=page]:border-accent aria-[current=page]:bg-surface aria-[current=page]:font-semibold aria-[current=page]:text-ink"
 					>
 						{link.label}

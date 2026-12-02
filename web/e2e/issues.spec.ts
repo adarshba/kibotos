@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { CSRF, createRepo, signUp, unique } from './fixtures.ts';
+import { CSRF, ORIGIN, RECEIVER, createRepo, received, signUp, unique } from './fixtures.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 60_000 });
 
@@ -291,4 +291,33 @@ test('an outsider’s long-titled issue wraps on a phone and its author is one c
 	await expect(activity(page)).toContainText('changed the title from');
 	expect(await width()).toBeLessThanOrEqual(400);
 	await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+test('a remote image in a comment loads through the image proxy, never from its host', async () => {
+	const { page } = alice;
+	const opened = await alice.context.request.post(apiPath('/issues'), {
+		headers: CSRF,
+		data: { title: 'Screenshot of the crash' }
+	});
+	expect(opened.status()).toBe(201);
+	const { number } = (await opened.json()) as { number: number };
+	const pixel = `/pixel-${unique('img')}.png`;
+	const outside: string[] = [];
+	const watch = (request: { url: () => string }) => {
+		if (!request.url().startsWith(ORIGIN)) outside.push(request.url());
+	};
+	page.on('request', watch);
+
+	await page.goto(repoPath(`/issues/${number}`));
+	await page.getByLabel('Add a comment').fill(`![x](${RECEIVER}${pixel})`);
+	await page.getByRole('button', { name: 'Comment', exact: true }).click();
+	const image = activity(page).getByRole('img', { name: 'x' });
+	await expect(image).toHaveAttribute('src', /^\/api\/v1\/image\?/);
+	await expect
+		.poll(() => image.evaluate((element: HTMLImageElement) => element.complete))
+		.toBe(true);
+	page.off('request', watch);
+
+	expect(outside).toEqual([]);
+	expect(await received(pixel)).toEqual([]);
 });

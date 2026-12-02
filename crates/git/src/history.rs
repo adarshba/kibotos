@@ -422,7 +422,7 @@ fn person(signature: &Signature<'_>) -> Person {
     }
 }
 
-fn when(time: git2::Time) -> OffsetDateTime {
+pub(crate) fn when(time: git2::Time) -> OffsetDateTime {
     let offset = UtcOffset::from_whole_seconds(time.offset_minutes().saturating_mul(60))
         .ok()
         .filter(|offset| offset.whole_hours().abs() < 24)

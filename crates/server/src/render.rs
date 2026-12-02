@@ -2,7 +2,10 @@ use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::path::Path;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
+
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::Sha256;
 
 use kibotos_core::validate_owner;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
@@ -51,6 +54,7 @@ pub struct Links {
     pub name: String,
     pub rev: String,
     pub commit: String,
+    pub images: Arc<[u8]>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -207,18 +211,16 @@ fn clean(events: Vec<Event<'_>>, dir: &str, links: &Links, refs: bool) -> String
                 return Some(Cow::Owned(path));
             }
             match (element, attribute) {
-                ("img", "src") => Some(resolve(&dir, value).map_or(
-                    Cow::Borrowed(value),
-                    |(path, _)| {
-                        Cow::Owned(format!(
-                            "/api/v1/repos/{}/{}/raw?ref={}&path={}",
-                            links.owner,
-                            links.name,
-                            links.commit,
-                            encode_path(&path)
-                        ))
-                    },
-                )),
+                ("img", "src") => match resolve(&dir, value) {
+                    Some((path, _)) => Some(Cow::Owned(format!(
+                        "/api/v1/repos/{}/{}/raw?ref={}&path={}",
+                        links.owner,
+                        links.name,
+                        links.commit,
+                        encode_path(&path)
+                    ))),
+                    None => remote(value).map(|url| Cow::Owned(proxied(&links.images, &url))),
+                },
                 ("a", "href") if value.len() > 1 && value.starts_with('#') => {
                     Some(Cow::Owned(format!("#{ID_PREFIX}{}", &value[1..])))
                 }
@@ -239,6 +241,43 @@ fn clean(events: Vec<Event<'_>>, dir: &str, links: &Links, refs: bool) -> String
         })
         .clean(&html)
         .to_string()
+}
+
+fn remote(src: &str) -> Option<String> {
+    let lower = src.get(..8).unwrap_or(src).to_ascii_lowercase();
+    if src.starts_with("//") {
+        Some(format!("https:{src}"))
+    } else if lower.starts_with("http://") || lower.starts_with("https://") {
+        Some(src.to_owned())
+    } else {
+        None
+    }
+}
+
+fn image_mac(key: &[u8], url: &str) -> Hmac<Sha256> {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("HMAC takes a key of any length");
+    mac.update(url.as_bytes());
+    mac
+}
+
+pub fn proxied(key: &[u8], url: &str) -> String {
+    let signature = crate::auth::hex(&image_mac(key, url).finalize().into_bytes());
+    format!(
+        "/api/v1/image?url={}&sig={signature}",
+        utf8_percent_encode(url, NON_ALPHANUMERIC)
+    )
+}
+
+pub fn signed(key: &[u8], url: &str, signature: &str) -> bool {
+    let bytes: Option<Vec<u8>> = (signature.len() == 64)
+        .then(|| {
+            (0..64)
+                .step_by(2)
+                .map(|at| u8::from_str_radix(signature.get(at..at + 2)?, 16).ok())
+                .collect()
+        })
+        .flatten();
+    bytes.is_some_and(|bytes| image_mac(key, url).verify_slice(&bytes).is_ok())
 }
 
 fn shallow(events: Vec<Event<'_>>) -> impl Iterator<Item = Event<'_>> {
@@ -535,6 +574,68 @@ mod tests {
             name: "kibotos".into(),
             rev: "feature/x".into(),
             commit: "c0ffee".into(),
+            images: Arc::from(&b"0123456789abcdef0123456789abcdef"[..]),
+        }
+    }
+
+    #[test]
+    fn remote_images_load_through_the_signed_proxy_and_local_ones_stay() {
+        let key = links().images;
+        let html = markdown(
+            "![a](http://127.0.0.1:38150/pixel.png) ![b](HTTPS://img.example.com/b.svg?x=1&y=2) \
+             ![c](//cdn.example.com/c.png) ![d](docs/d.png) [e](http://example.com/)\n\n\
+             <img src=\"ftp://example.com/f.png\">",
+            "README.md",
+            &links(),
+        );
+        let a = proxied(&key, "http://127.0.0.1:38150/pixel.png");
+        assert!(a.starts_with(
+            "/api/v1/image?url=http%3A%2F%2F127%2E0%2E0%2E1%3A38150%2Fpixel%2Epng&sig="
+        ));
+        for want in [
+            a,
+            proxied(&key, "HTTPS://img.example.com/b.svg?x=1&y=2"),
+            proxied(&key, "https://cdn.example.com/c.png"),
+        ] {
+            assert!(
+                html.contains(&want.replace('&', "&amp;")),
+                "{want} in {html}"
+            );
+        }
+        assert!(
+            html.contains(
+                r#"src="/api/v1/repos/alice/kibotos/raw?ref=c0ffee&amp;path=docs/d.png""#
+            ),
+            "{html}"
+        );
+        assert!(
+            html.contains(r#"href="http://example.com/""#),
+            "links are left alone: {html}"
+        );
+        for leaked in ["src=\"http", "src=\"HTTPS", "src=\"//", "ftp://"] {
+            assert!(!html.contains(leaked), "{leaked} in {html}");
+        }
+        let discussed = discussion(
+            "![x](https://evil.example/t.gif)",
+            &links(),
+            &Resolved::default(),
+        );
+        assert!(
+            discussed.contains("/api/v1/image?url=https%3A%2F%2Fevil"),
+            "{discussed}"
+        );
+    }
+
+    #[test]
+    fn only_the_exact_url_matches_its_signature() {
+        let key = b"0123456789abcdef0123456789abcdef";
+        let url = "https://img.example.com/a.png";
+        let signature = proxied(key, url).rsplit_once("sig=").unwrap().1.to_owned();
+        assert!(signed(key, url, &signature));
+        assert!(!signed(key, "https://img.example.com/b.png", &signature));
+        assert!(!signed(b"another key", url, &signature));
+        for bad in ["", "zz", &signature[..62], &format!("{signature}00")] {
+            assert!(!signed(key, url, bad), "{bad}");
         }
     }
 
@@ -598,7 +699,7 @@ mod tests {
     #[test]
     fn absolute_and_anchor_links_are_left_alone() {
         let html = markdown(
-            "[web](https://example.com/x) [mail](mailto:a@b) [anchor](#usage) [proto](//cdn.example/x) ![remote](https://example.com/a.png)",
+            "[web](https://example.com/x) [mail](mailto:a@b) [anchor](#usage) [proto](//cdn.example/x)",
             "README.md",
             &links(),
         );
@@ -606,7 +707,6 @@ mod tests {
             r#"href="https://example.com/x""#,
             r#"href="mailto:a@b""#,
             r#"href="//cdn.example/x""#,
-            r#"src="https://example.com/a.png""#,
         ] {
             assert!(html.contains(want), "{want} not in {html}");
         }

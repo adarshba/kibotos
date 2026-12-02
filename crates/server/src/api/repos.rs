@@ -1,6 +1,7 @@
 use axum::extract::State;
 use axum::http::StatusCode;
 use kibotos_core::{Action, Role, Rules, Visibility, validate_repo};
+use kibotos_db::orgs::{self, OwnerKind};
 use kibotos_db::repos::{self, Member, NewRepo, Repo, RepoAccess, RepoPatch};
 use kibotos_db::users;
 use serde::{Deserialize, Serialize};
@@ -43,10 +44,19 @@ pub struct CollaboratorRequest {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct RepoRequest {
     name: String,
+    /// You (the default) or an organization where you are maintainer or owner
+    #[serde(default)]
+    owner: Option<String>,
     #[serde(default)]
     description: Option<String>,
     #[serde(default)]
     visibility: Option<Visibility>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TransferRequest {
+    /// You, or an organization where you are maintainer or owner
+    owner: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -58,6 +68,22 @@ pub struct RepoUpdateRequest {
     /// Replaces the merge checks
     #[serde(default)]
     merge_checks: Option<Rules>,
+}
+
+async fn target(state: &AppState, auth: &Auth, owner: &str) -> Result<i64, AppError> {
+    if owner == auth.user.username {
+        return Ok(auth.user.id);
+    }
+    if owner.contains('\0') {
+        return Err(AppError::NotFound);
+    }
+    let found = orgs::owner(&state.db, owner, Some(auth.user.id))
+        .await?
+        .ok_or(AppError::NotFound)?;
+    match found.kind {
+        OwnerKind::Org if found.role >= Some(Role::Maintainer) => Ok(found.id),
+        _ => Err(AppError::Forbidden),
+    }
 }
 
 async fn detail(state: &AppState, access: RepoAccess) -> Result<RepoDetail, AppError> {
@@ -149,9 +175,10 @@ pub async fn list(
     security(("session" = []), ("token" = [])),
     request_body = RepoRequest,
     responses(
-        (status = 201, description = "Repository created under your account, private unless asked", body = RepoDetail),
+        (status = 201, description = "Repository created under your account or the organization, private unless asked", body = RepoDetail),
         (status = 401, description = "unauthenticated", body = ErrorBody),
-        (status = 403, description = "forbidden: the token lacks repo:write; or csrf_required", body = ErrorBody),
+        (status = 403, description = "forbidden: the owner is another user or an organization where you are below maintainer, or the token lacks repo:write; or csrf_required", body = ErrorBody),
+        (status = 404, description = "not_found: no user or organization is named owner", body = ErrorBody),
         (status = 409, description = "repo_exists", body = ErrorBody),
         (status = 422, description = "invalid name or description", body = ErrorBody),
     )
@@ -165,12 +192,16 @@ pub async fn create(
     validate_repo(&request.name).map_err(|err| AppError::invalid("name", err.to_string()))?;
     let description = request.description.unwrap_or_default();
     check_len("description", &description, MAX_DESCRIPTION)?;
+    let owner_id = match &request.owner {
+        Some(owner) => target(&state, &auth, owner).await?,
+        None => auth.user.id,
+    };
 
     let mut tx = state.db.begin().await?;
     let repo = repos::insert(
         &mut tx,
         NewRepo {
-            owner_id: auth.user.id,
+            owner_id,
             name: &request.name,
             description: &description,
             visibility: request.visibility.unwrap_or(Visibility::Private),
@@ -183,12 +214,15 @@ pub async fn create(
         .await
         .inspect_err(|err| tracing::error!(%err, repo = repo.id, owner = %repo.owner, name = %repo.name, "creating repository on disk failed"))?;
     tx.commit().await?;
-    tracing::info!(repo = repo.id, owner = %repo.owner, name = %repo.name, "repository created");
+    tracing::info!(repo = repo.id, owner = %repo.owner, name = %repo.name, by = auth.user.id, "repository created");
+    let role = repos::find(&state.db, &repo.owner, &repo.name, Some(auth.user.id))
+        .await?
+        .and_then(|access| access.role);
     let detail = detail(
         &state,
         RepoAccess {
             repo,
-            role: Some(Role::Owner),
+            role,
             open_issues: 0,
             open_pulls: 0,
             rules: Rules::default(),
@@ -325,7 +359,7 @@ pub async fn delete(
         ("name" = String, Path, description = "Repository name"),
     ),
     responses(
-        (status = 200, description = "The owner, then collaborators by name; the assignee picker offers these", body = Vec<Member>),
+        (status = 200, description = "Everyone with a role through ownership, collaboration, the owning organization or a team, each at their highest role: owners first, then by name. The assignee picker offers these", body = Vec<Member>),
         (status = 403, description = "forbidden: the token lacks repo:read or repo:write", body = ErrorBody),
         (status = 404, description = "not_found", body = ErrorBody),
     )
@@ -337,6 +371,71 @@ pub async fn members(
 ) -> Result<Json<Vec<Member>>, AppError> {
     let access = auth::repo(&state, auth.as_ref(), &owner, &name, Action::Read).await?;
     Ok(Json(repos::members(&state.db, access.repo.id).await?))
+}
+
+#[utoipa::path(
+    post,
+    path = "/repos/{owner}/{name}/transfer",
+    operation_id = "transfer_repo",
+    tag = "repos",
+    security(("session" = []), ("token" = [])),
+    params(
+        ("owner" = String, Path, description = "Owner name"),
+        ("name" = String, Path, description = "Repository name"),
+    ),
+    request_body = TransferRequest,
+    responses(
+        (status = 200, description = "The repository under its new owner. Team grants are dropped; collaborators, issues, pull requests and hooks stay. Old URLs answer 404", body = RepoDetail),
+        (status = 401, description = "unauthenticated", body = ErrorBody),
+        (status = 403, description = "forbidden: not an owner of the repository, the target is another user or an organization where you are below maintainer, or the token lacks repo:write; or csrf_required", body = ErrorBody),
+        (status = 404, description = "not_found: the repository, or no user or organization is named owner", body = ErrorBody),
+        (status = 409, description = "repo_exists: the target already has a repository by that name", body = ErrorBody),
+        (status = 422, description = "invalid owner: the repository already belongs to it", body = ErrorBody),
+    )
+)]
+pub async fn transfer(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((owner, name)): Path<(String, String)>,
+    Json(request): Json<TransferRequest>,
+) -> Result<Json<RepoDetail>, AppError> {
+    let repo = auth::repo(&state, Some(&auth), &owner, &name, Action::Delete)
+        .await?
+        .repo;
+    if request.owner == repo.owner {
+        return Err(AppError::invalid(
+            "owner",
+            "the repository already belongs to it",
+        ));
+    }
+    let new_owner = target(&state, &auth, &request.owner).await?;
+    let mut tx = state.db.begin().await?;
+    if !repos::lock(&mut tx, repo.id).await? {
+        return Err(AppError::NotFound);
+    }
+    let moved = repos::transfer(&mut tx, repo.id, new_owner)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    state
+        .repos
+        .rename(&repo.owner, &repo.name, &moved.owner)
+        .await
+        .inspect_err(|err| tracing::error!(%err, repo = repo.id, from = %repo.owner, to = %moved.owner, "moving repository on disk failed"))?;
+    if let Err(err) = tx.commit().await {
+        if let Err(undo) = state
+            .repos
+            .rename(&moved.owner, &repo.name, &repo.owner)
+            .await
+        {
+            tracing::error!(%undo, repo = repo.id, from = %moved.owner, to = %repo.owner, "transfer not recorded and the directory could not move back");
+        }
+        return Err(err.into());
+    }
+    tracing::info!(repo = repo.id, from = %repo.owner, to = %moved.owner, by = auth.user.id, "repository transferred");
+    let access = repos::find(&state.db, &moved.owner, &moved.name, Some(auth.user.id))
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok(Json(detail(&state, access).await?))
 }
 
 async fn collaborator(
@@ -366,6 +465,31 @@ async fn collaborator(
         return Err(AppError::Forbidden);
     }
     Ok((access.repo.id, user.id))
+}
+
+#[utoipa::path(
+    get,
+    path = "/repos/{owner}/{name}/collaborators",
+    tag = "repos",
+    security(("session" = []), ("token" = [])),
+    params(
+        ("owner" = String, Path, description = "Owner name"),
+        ("name" = String, Path, description = "Repository name"),
+    ),
+    responses(
+        (status = 200, description = "People given a role on this repository directly, by name. Access through the owning organization or a team is not listed; members shows everyone", body = Vec<Member>),
+        (status = 401, description = "unauthenticated", body = ErrorBody),
+        (status = 403, description = "forbidden: below maintainer, or the token lacks repo:write", body = ErrorBody),
+        (status = 404, description = "not_found", body = ErrorBody),
+    )
+)]
+pub async fn collaborators(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((owner, name)): Path<(String, String)>,
+) -> Result<Json<Vec<Member>>, AppError> {
+    let access = auth::repo(&state, Some(&auth), &owner, &name, Action::Manage).await?;
+    Ok(Json(repos::collaborators(&state.db, access.repo.id).await?))
 }
 
 #[utoipa::path(
@@ -1213,6 +1337,441 @@ mod tests {
                 .await
                 .status,
             StatusCode::NOT_FOUND
+        );
+    }
+
+    #[sqlx::test]
+    async fn collaborators_lists_direct_grants_only(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        app.signup("bob").await;
+        let carol = app.signup("carol").await;
+        org(&app, &alice, "acme").await;
+        app.post("/orgs/acme/teams")
+            .cookie(&alice)
+            .json(json!({ "name": "devs" }))
+            .send()
+            .await;
+        app.put("/orgs/acme/teams/devs/members/carol")
+            .cookie(&alice)
+            .send()
+            .await;
+        app.post("/repos")
+            .cookie(&alice)
+            .json(json!({ "name": "app", "owner": "acme" }))
+            .send()
+            .await;
+        app.put("/orgs/acme/teams/devs/repos/app")
+            .cookie(&alice)
+            .json(json!({ "role": "developer" }))
+            .send()
+            .await;
+        app.put("/repos/acme/app/collaborators/bob")
+            .cookie(&alice)
+            .json(json!({ "role": "reporter" }))
+            .send()
+            .await;
+
+        let path = "/repos/acme/app/collaborators";
+        let listed = app.get(path).cookie(&alice).send().await;
+        assert_eq!(listed.status, StatusCode::OK, "{listed:?}");
+        assert_eq!(
+            listed.json,
+            json!([{ "username": "bob", "display_name": "", "role": "reporter" }])
+        );
+        let members = app
+            .get("/repos/acme/app/members")
+            .cookie(&alice)
+            .send()
+            .await;
+        let usernames: Vec<_> = members
+            .json
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|member| member["username"].as_str().unwrap())
+            .collect();
+        assert_eq!(usernames, ["alice", "bob", "carol"]);
+
+        assert_eq!(
+            app.get(path).cookie(&carol).send().await.status,
+            StatusCode::FORBIDDEN,
+            "a team developer can't manage collaborators"
+        );
+        assert_eq!(app.get(path).send().await.status, StatusCode::UNAUTHORIZED);
+    }
+
+    async fn org(app: &TestApp, cookie: &str, name: &str) {
+        let reply = app
+            .post("/orgs")
+            .cookie(cookie)
+            .json(json!({ "name": name }))
+            .send()
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED, "{reply:?}");
+    }
+
+    async fn member(app: &TestApp, owner: &str, org: &str, user: &str, role: &str) {
+        let reply = app
+            .put(&format!("/orgs/{org}/members/{user}"))
+            .cookie(owner)
+            .json(json!({ "role": role }))
+            .send()
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{reply:?}");
+    }
+
+    #[sqlx::test]
+    async fn org_maintainers_create_repos_in_the_org(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        let bob = app.signup("bob").await;
+        let dave = app.signup("dave").await;
+        org(&app, &alice, "acme").await;
+        member(&app, &alice, "acme", "bob", "maintainer").await;
+        member(&app, &alice, "acme", "dave", "developer").await;
+        let create = |cookie: &str, owner: &str, name: &str| {
+            app.post("/repos")
+                .cookie(cookie)
+                .json(json!({ "name": name, "owner": owner }))
+        };
+        let made = create(&bob, "acme", "app").send().await;
+        assert_eq!(made.status, StatusCode::CREATED, "{made:?}");
+        assert_eq!(
+            (&made.json["owner"], &made.json["role"]),
+            (&json!("acme"), &json!("maintainer"))
+        );
+        assert!(app.dir.path().join("repos/acme/app.git").is_dir());
+        let shown = app.get("/repos/acme/app").cookie(&dave).send().await;
+        assert_eq!(
+            shown.json["role"], "developer",
+            "org roles reach every org repo"
+        );
+        for (cookie, owner, status) in [
+            (&dave, "acme", StatusCode::FORBIDDEN),
+            (&bob, "alice", StatusCode::FORBIDDEN),
+            (&bob, "nobody", StatusCode::NOT_FOUND),
+            (&bob, "a\0b", StatusCode::NOT_FOUND),
+        ] {
+            assert_eq!(
+                create(cookie, owner, "web").send().await.status,
+                status,
+                "{owner}"
+            );
+        }
+        let own = create(&bob, "bob", "mine").send().await;
+        assert_eq!(
+            (own.status, &own.json["owner"]),
+            (StatusCode::CREATED, &json!("bob"))
+        );
+        let names: Vec<String> = app
+            .get("/repos?owner=acme")
+            .cookie(&dave)
+            .send()
+            .await
+            .json
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|repo| repo["name"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, ["app"]);
+    }
+
+    #[sqlx::test]
+    async fn owners_transfer_repos_to_orgs_they_maintain(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        let bob = app.signup("bob").await;
+        let carol = app.signup("carol").await;
+        org(&app, &alice, "acme").await;
+        org(&app, &bob, "other").await;
+        app.post("/orgs/acme/teams")
+            .cookie(&alice)
+            .json(json!({ "name": "devs" }))
+            .send()
+            .await;
+        app.put("/orgs/acme/teams/devs/members/carol")
+            .cookie(&alice)
+            .send()
+            .await;
+        app.post("/repos")
+            .cookie(&alice)
+            .json(json!({ "name": "app", "owner": "acme" }))
+            .send()
+            .await;
+        app.put("/orgs/acme/teams/devs/repos/app")
+            .cookie(&alice)
+            .json(json!({ "role": "developer" }))
+            .send()
+            .await;
+        app.put("/repos/acme/app/collaborators/bob")
+            .cookie(&alice)
+            .json(json!({ "role": "reporter" }))
+            .send()
+            .await;
+        app.commit("acme", "app", "main", &[("README.md", b"hi")]);
+        let transfer = |cookie: &str, from: &str, to: &str| {
+            app.post(&format!("/repos/{from}/transfer"))
+                .cookie(cookie)
+                .json(json!({ "owner": to }))
+        };
+
+        assert_eq!(
+            transfer(&bob, "acme/app", "bob").send().await.status,
+            StatusCode::FORBIDDEN,
+            "a reporter may not transfer"
+        );
+        assert_eq!(
+            transfer(&carol, "acme/app", "carol").send().await.status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            transfer(&alice, "acme/app", "other").send().await.status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            transfer(&alice, "acme/app", "bob").send().await.status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            transfer(&alice, "acme/app", "nobody").send().await.status,
+            StatusCode::NOT_FOUND
+        );
+        let same = transfer(&alice, "acme/app", "acme").send().await;
+        assert_eq!(
+            (same.status, same.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "owner")
+        );
+
+        let moved = transfer(&alice, "acme/app", "alice").send().await;
+        assert_eq!(moved.status, StatusCode::OK, "{moved:?}");
+        assert_eq!(
+            (
+                &moved.json["owner"],
+                &moved.json["role"],
+                &moved.json["empty"]
+            ),
+            (&json!("alice"), &json!("owner"), &json!(false))
+        );
+        assert!(!app.dir.path().join("repos/acme/app.git").exists());
+        assert!(app.dir.path().join("repos/alice/app.git").is_dir());
+        assert_eq!(
+            app.get("/repos/acme/app")
+                .cookie(&alice)
+                .send()
+                .await
+                .status,
+            StatusCode::NOT_FOUND,
+            "no redirects"
+        );
+        assert_eq!(
+            app.get("/repos/alice/app")
+                .cookie(&carol)
+                .send()
+                .await
+                .status,
+            StatusCode::NOT_FOUND,
+            "team grants are dropped"
+        );
+        assert_eq!(
+            app.get("/repos/alice/app").cookie(&bob).send().await.json["role"],
+            "reporter",
+            "collaborators stay"
+        );
+        let team = app.get("/orgs/acme/teams/devs").cookie(&alice).send().await;
+        assert_eq!(team.json["repos"], json!([]));
+
+        app.post("/repos")
+            .cookie(&alice)
+            .json(json!({ "name": "app", "owner": "acme" }))
+            .send()
+            .await;
+        let taken = transfer(&alice, "alice/app", "acme").send().await;
+        assert_eq!(
+            (taken.status, taken.code()),
+            (StatusCode::CONFLICT, "repo_exists")
+        );
+        assert!(
+            app.dir.path().join("repos/alice/app.git").is_dir(),
+            "a refused transfer leaves the disk alone"
+        );
+    }
+
+    #[sqlx::test]
+    async fn one_team_grant_opens_every_entry_point_and_its_removal_closes_them(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        let carol = app.signup("carol").await;
+        org(&app, &alice, "acme").await;
+        app.post("/repos")
+            .cookie(&alice)
+            .json(json!({ "name": "app", "owner": "acme" }))
+            .send()
+            .await;
+        app.post("/orgs/acme/teams")
+            .cookie(&alice)
+            .json(json!({ "name": "devs" }))
+            .send()
+            .await;
+        app.put("/orgs/acme/teams/devs/members/carol")
+            .cookie(&alice)
+            .send()
+            .await;
+        app.post("/repos/acme/app/issues")
+            .cookie(&alice)
+            .json(json!({ "title": "zebra report" }))
+            .send()
+            .await;
+        let grant = app
+            .put("/orgs/acme/teams/devs/repos/app")
+            .cookie(&alice)
+            .json(json!({ "role": "developer" }))
+            .send()
+            .await;
+        assert_eq!(grant.status, StatusCode::OK);
+
+        let repo_names = |reply: Value| -> Vec<String> {
+            reply
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|repo| repo["name"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let reviewers = json!({
+            "source": { "kind": "any" },
+            "target": { "kind": "branch", "value": "main" },
+            "reviewers": ["carol"],
+            "required_approvals": 1,
+        });
+        let conditions = || async {
+            let mut conn = app.state.db.acquire().await.unwrap();
+            let (id,): (i64,) = sqlx::query_as("select r.id from repos r join owners o on o.id = r.owner_id where o.name = 'acme' and r.name = 'app'")
+                .fetch_one(&mut *conn).await.unwrap();
+            kibotos_db::default_reviewers::conditions(&mut conn, id)
+                .await
+                .unwrap()
+                .into_iter()
+                .flat_map(|condition| condition.reviewers)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            app.get("/repos/acme/app").cookie(&carol).send().await.json["role"],
+            "developer"
+        );
+        let opened = app
+            .post("/repos/acme/app/issues")
+            .cookie(&carol)
+            .json(json!({ "title": "by carol" }))
+            .send()
+            .await;
+        assert_eq!(opened.status, StatusCode::CREATED);
+        assert_eq!(
+            repo_names(app.get("/repos").cookie(&carol).send().await.json),
+            ["app"]
+        );
+        assert_eq!(
+            repo_names(app.get("/user/repos").cookie(&carol).send().await.json),
+            ["app"]
+        );
+        let assigned = app
+            .post("/repos/acme/app/issues")
+            .cookie(&alice)
+            .json(json!({ "title": "for carol", "assignees": ["carol"] }))
+            .send()
+            .await;
+        assert_eq!(assigned.status, StatusCode::CREATED, "{assigned:?}");
+        let condition = app
+            .post("/repos/acme/app/default-reviewers")
+            .cookie(&alice)
+            .json(reviewers.clone())
+            .send()
+            .await;
+        assert_eq!(condition.status, StatusCode::CREATED, "{condition:?}");
+        assert_eq!(conditions().await, ["carol"]);
+        let members = app
+            .get("/repos/acme/app/members")
+            .cookie(&carol)
+            .send()
+            .await;
+        assert_eq!(
+            members.json,
+            json!([
+                { "username": "alice", "display_name": "", "role": "owner" },
+                { "username": "carol", "display_name": "", "role": "developer" },
+            ])
+        );
+        assert_eq!(
+            app.get("/search?q=zebra&type=issues")
+                .cookie(&carol)
+                .send()
+                .await
+                .json["counts"]["issues"],
+            1
+        );
+
+        let revoked = app
+            .delete("/orgs/acme/teams/devs/repos/app")
+            .cookie(&alice)
+            .send()
+            .await;
+        assert_eq!(revoked.status, StatusCode::NO_CONTENT);
+        assert_eq!(
+            app.get("/repos/acme/app")
+                .cookie(&carol)
+                .send()
+                .await
+                .status,
+            StatusCode::NOT_FOUND
+        );
+        let refused = app
+            .post("/repos/acme/app/issues")
+            .cookie(&carol)
+            .json(json!({ "title": "again" }))
+            .send()
+            .await;
+        assert_eq!(refused.status, StatusCode::NOT_FOUND);
+        assert_eq!(
+            repo_names(app.get("/repos").cookie(&carol).send().await.json),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            repo_names(app.get("/user/repos").cookie(&carol).send().await.json),
+            Vec::<String>::new()
+        );
+        let unassignable = app
+            .post("/repos/acme/app/issues")
+            .cookie(&alice)
+            .json(json!({ "title": "x", "assignees": ["carol"] }))
+            .send()
+            .await;
+        assert_eq!(
+            (unassignable.status, unassignable.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "assignees")
+        );
+        let no_reviewer = app
+            .post("/repos/acme/app/default-reviewers")
+            .cookie(&alice)
+            .json(reviewers)
+            .send()
+            .await;
+        assert_eq!(no_reviewer.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(conditions().await, Vec::<String>::new());
+        let members = app
+            .get("/repos/acme/app/members")
+            .cookie(&alice)
+            .send()
+            .await;
+        assert_eq!(members.json.as_array().unwrap().len(), 1);
+        assert_eq!(
+            app.get("/search?q=zebra&type=issues")
+                .cookie(&carol)
+                .send()
+                .await
+                .json["counts"]["issues"],
+            0
         );
     }
 }

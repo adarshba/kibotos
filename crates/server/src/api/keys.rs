@@ -44,6 +44,32 @@ fn parse(text: &str) -> Result<PublicKey, AppError> {
     }
 }
 
+pub(super) struct Prepared {
+    pub title: String,
+    pub public_key: String,
+    pub fingerprint: String,
+}
+
+pub(super) fn prepare(text: &str, title: Option<String>) -> Result<Prepared, AppError> {
+    let mut key = parse(text)?;
+    let title = match title {
+        Some(title) => title.trim().to_owned(),
+        None if !key.comment().trim().is_empty() => {
+            key.comment().trim().chars().take(MAX_TITLE).collect()
+        }
+        None => key.algorithm().as_str().to_owned(),
+    };
+    check_required("title", &title, MAX_TITLE)?;
+    let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
+    key.set_comment("");
+    let public_key = key.to_openssh().map_err(AppError::internal)?;
+    Ok(Prepared {
+        title,
+        public_key: public_key.trim_end().to_owned(),
+        fingerprint,
+    })
+}
+
 fn rsa_bits(modulus: &ssh_key::Mpint) -> usize {
     modulus
         .as_positive_bytes()
@@ -92,25 +118,14 @@ pub async fn create(
     session: Session,
     Json(request): Json<KeyRequest>,
 ) -> Result<(StatusCode, Json<SshKey>), AppError> {
-    let mut key = parse(&request.key)?;
-    let title = match request.title {
-        Some(title) => title.trim().to_owned(),
-        None if !key.comment().trim().is_empty() => {
-            key.comment().trim().chars().take(MAX_TITLE).collect()
-        }
-        None => key.algorithm().as_str().to_owned(),
-    };
-    check_required("title", &title, MAX_TITLE)?;
-    let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
-    key.set_comment("");
-    let public_key = key.to_openssh().map_err(AppError::internal)?;
+    let key = prepare(&request.key, request.title)?;
     let created = ssh_keys::create(
         &state.db,
         NewKey {
             user_id: session.user.id,
-            title: &title,
-            public_key: public_key.trim_end(),
-            fingerprint: &fingerprint,
+            title: &key.title,
+            public_key: &key.public_key,
+            fingerprint: &key.fingerprint,
         },
     )
     .await?;
@@ -144,15 +159,16 @@ pub async fn delete(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use axum::http::StatusCode;
     use serde_json::json;
     use sqlx::PgPool;
 
     use super::super::testing::TestApp;
 
-    const ED25519: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBc6eDQylotwkV1iLrU60ajG+AdtiThOfSaxKQycpIdP alice@laptop";
-    const ED25519_FINGERPRINT: &str = "SHA256:cxVb3c5epIlKZGhPgfBFqWTT43Lktp9pMrHq3Cbetlc";
+    pub(in crate::api) const ED25519: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBc6eDQylotwkV1iLrU60ajG+AdtiThOfSaxKQycpIdP alice@laptop";
+    pub(in crate::api) const ED25519_FINGERPRINT: &str =
+        "SHA256:cxVb3c5epIlKZGhPgfBFqWTT43Lktp9pMrHq3Cbetlc";
     const ECDSA: &str = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBBHPGzZ/O5CRKDnxyiu8YOfrttp0TTP8VlKp/+I5Mja6Lrj2KtXkjBUEXkkX8c8wFVGlLA1DEX/maKriKvSh3NQ=";
     const SK_ED25519: &str = "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIM3RdQLgqIeT1ygcKF6BHzJxcQdbHdT1Z8fQTyreEUnqAAAABHNzaDo= yubikey";
     const RSA_2048: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC56NKK6MUIkxmkl8RzPqPZmWdnl2yymi9ZKBpgGgtQZpaQDYa/lMp07B9PZfkQeH0kGzH08j3F+Q1ipRo7AXKtIvF1lA4/b7hjxEUqN2nG0/YuuzFzXcFg5EWqS1xHrS1SjP/rE37+dT6g3zsR1c0UIEs1fOZSAex5C69rFAb6LAtEdcgQ4o2fyZ5QYuoJuBd8EMNiy5gNUiY2EK5kaOa0guwi6Pcs6DFKyH0ldQ2++8nPNRakInfnbKx5wOp1CtK/S2zymBmdO3+Z60jf6lUNxfu6AIoFbGoi6rHMDJYgDFGueXBjL3BbNAHnmT4lp2Kqa8TlHjV8c9IDMSuU7ZmZ rsa2048";

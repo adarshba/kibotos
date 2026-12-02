@@ -466,6 +466,89 @@
 				}
 			}
 		},
+		"/api/v1/image": {
+			"get": {
+				"tags": ["images"],
+				"operationId": "proxy_image",
+				"parameters": [
+					{
+						"name": "url",
+						"in": "query",
+						"description": "The remote image, as markdown rendering signed it",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "sig",
+						"in": "query",
+						"description": "HMAC-SHA256 of the url under the server's image key, hex",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The image, fetched without cookies or Referer, so its host never sees the viewer",
+						"content": {
+							"image/*": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"type": "integer",
+										"format": "int32",
+										"minimum": 0
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "bad_signature: rendering did not sign this url",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"502": {
+						"description": "upstream: the image is unreachable, refused by policy, not a 200, not an image, or over 5 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/v1/meta": {
 			"get": {
 				"tags": ["meta"],
@@ -502,6 +585,1485 @@
 						}
 					}
 				}
+			}
+		},
+		"/api/v1/orgs": {
+			"post": {
+				"tags": ["orgs"],
+				"operationId": "create_org",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/OrgRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Organization created with you as its owner",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Org"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "name_taken: a user or organization has the name",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid name (rules or reserved), display_name or description",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/orgs/{org}": {
+			"patch": {
+				"tags": ["orgs"],
+				"operationId": "update_org",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/OrgUpdateRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Updated organization",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Org"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not an owner, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid display_name or description",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/orgs/{org}/members": {
+			"get": {
+				"tags": ["orgs"],
+				"operationId": "list_org_members",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Members, owners first, then by name",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Member"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/orgs/{org}/members/{username}": {
+			"put": {
+				"tags": ["orgs"],
+				"operationId": "set_org_member",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "username",
+						"in": "path",
+						"description": "User to add or change",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RoleRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "The member with the role, which reaches every repository of the organization",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Member"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not an owner, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the organization or the user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "last_owner: the organization would have no owner",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"delete": {
+				"tags": ["orgs"],
+				"operationId": "remove_org_member",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "username",
+						"in": "path",
+						"description": "Member to remove; members may remove themselves",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "The user is no longer a member"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not an owner and not yourself, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the organization or the user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "last_owner: the organization would have no owner",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/orgs/{org}/teams": {
+			"get": {
+				"tags": ["teams"],
+				"operationId": "list_teams",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Every team for organization members; only your own teams otherwise",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Team"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found, also for someone in no team of the organization",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["teams"],
+				"operationId": "create_team",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TeamRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Team created, with no members and no repositories",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Team"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not an owner, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "team_exists",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid name or description",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/orgs/{org}/teams/{team}": {
+			"get": {
+				"tags": ["teams"],
+				"operationId": "show_team",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "team",
+						"in": "path",
+						"description": "Team name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The team with its members and repository grants",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TeamDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found, also for someone in neither the organization nor the team",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"delete": {
+				"tags": ["teams"],
+				"operationId": "delete_team",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "team",
+						"in": "path",
+						"description": "Team name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Team deleted; its members lose the access it granted"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not an owner, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"patch": {
+				"tags": ["teams"],
+				"operationId": "update_team",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "team",
+						"in": "path",
+						"description": "Team name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TeamUpdateRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Updated team",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TeamDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not an owner, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "team_exists",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid name or description",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/orgs/{org}/teams/{team}/members/{username}": {
+			"put": {
+				"tags": ["teams"],
+				"operationId": "add_team_member",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "team",
+						"in": "path",
+						"description": "Team name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "username",
+						"in": "path",
+						"description": "User to add; they need not be in the organization",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The team member",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TeamMember"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not an owner, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the organization, the team or the user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"delete": {
+				"tags": ["teams"],
+				"operationId": "remove_team_member",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "team",
+						"in": "path",
+						"description": "Team name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "username",
+						"in": "path",
+						"description": "Member to remove",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "The user is no longer in the team"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not an owner, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the organization, the team or the user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/orgs/{org}/teams/{team}/repos/{repo}": {
+			"put": {
+				"tags": ["teams"],
+				"operationId": "grant_team_repo",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "team",
+						"in": "path",
+						"description": "Team name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "repo",
+						"in": "path",
+						"description": "Repository of the organization",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/GrantRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Every team member gets the role on the repository",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TeamGrant"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not an owner, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the organization, the team, or no such repository in the organization",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid role: teams grant reporter, developer or maintainer",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"delete": {
+				"tags": ["teams"],
+				"operationId": "revoke_team_repo",
+				"parameters": [
+					{
+						"name": "org",
+						"in": "path",
+						"description": "Organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "team",
+						"in": "path",
+						"description": "Team name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "repo",
+						"in": "path",
+						"description": "Repository of the organization",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "The team no longer grants a role on the repository"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not an owner, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the organization, the team, or no such repository in the organization",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/owners/{name}": {
+			"get": {
+				"tags": ["orgs"],
+				"operationId": "show_owner",
+				"parameters": [
+					{
+						"name": "name",
+						"in": "path",
+						"description": "User or organization name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Whether the name is a user or an organization, and your role in it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Owner"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
 			}
 		},
 		"/api/v1/repos": {
@@ -609,7 +2171,7 @@
 				},
 				"responses": {
 					"201": {
-						"description": "Repository created under your account, private unless asked",
+						"description": "Repository created under your account or the organization, private unless asked",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -639,7 +2201,17 @@
 						}
 					},
 					"403": {
-						"description": "forbidden: the token lacks repo:write; or csrf_required",
+						"description": "forbidden: the owner is another user or an organization where you are below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: no user or organization is named owner",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1783,6 +3355,105 @@
 				]
 			}
 		},
+		"/api/v1/repos/{owner}/{name}/collaborators": {
+			"get": {
+				"tags": ["repos"],
+				"operationId": "collaborators",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "People given a role on this repository directly, by name. Access through the owning organization or a team is not listed; members shows everyone",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Member"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
 		"/api/v1/repos/{owner}/{name}/collaborators/{username}": {
 			"put": {
 				"tags": ["repos"],
@@ -2882,6 +4553,926 @@
 					},
 					"422": {
 						"description": "invalid source, target, reviewers or required_approvals",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/hooks": {
+			"get": {
+				"tags": ["webhooks"],
+				"operationId": "list_webhooks",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The repository's webhooks with their latest delivery; secrets are never returned",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Webhook"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["webhooks"],
+				"operationId": "create_webhook",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/WebhookRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Webhook created; the secret is in this response only",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreatedWebhook"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid url (scheme, user name, length, a private or loopback address), events or secret",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/hooks/{id}": {
+			"delete": {
+				"tags": ["webhooks"],
+				"operationId": "delete_webhook",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Webhook id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Webhook and its delivery log deleted"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the webhook",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"patch": {
+				"tags": ["webhooks"],
+				"operationId": "update_webhook",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Webhook id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/WebhookUpdateRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Updated webhook; deactivating it fails its pending deliveries",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Webhook"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the webhook",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid url, events or secret",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/hooks/{id}/deliveries": {
+			"get": {
+				"tags": ["webhooks"],
+				"operationId": "list_deliveries",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Webhook id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Deliveries of the last 30 days, newest first, 30 per page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DeliveryPage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the webhook",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/hooks/{id}/deliveries/{delivery}": {
+			"get": {
+				"tags": ["webhooks"],
+				"operationId": "show_delivery",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Webhook id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "delivery",
+						"in": "path",
+						"description": "Delivery id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The delivery with the request sent and the response received, its body cut at 16 KiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Delivery"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository, the webhook or the delivery",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/hooks/{id}/deliveries/{delivery}/redeliver": {
+			"post": {
+				"tags": ["webhooks"],
+				"operationId": "redeliver",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Webhook id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "delivery",
+						"in": "path",
+						"description": "Delivery id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"201": {
+						"description": "A new delivery of the same payload, under a new delivery id",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DeliverySummary"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository, the webhook or the delivery",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "webhook_disabled",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/hooks/{id}/test": {
+			"post": {
+				"tags": ["webhooks"],
+				"operationId": "test_webhook",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Webhook id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"202": {
+						"description": "A ping delivery is queued",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DeliverySummary"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the webhook",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "webhook_disabled",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -4258,6 +6849,328 @@
 				]
 			}
 		},
+		"/api/v1/repos/{owner}/{name}/keys": {
+			"get": {
+				"tags": ["deploy-keys"],
+				"operationId": "list_deploy_keys",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The repository's deploy keys, newest first",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/DeployKey"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["deploy-keys"],
+				"operationId": "create_deploy_key",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DeployKeyRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Deploy key added; it reaches this repository over SSH only. The title defaults to the key comment, then its type",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DeployKey"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "key_taken: the key is already a user key or a deploy key",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid_key, weak_key or invalid title",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/keys/{id}": {
+			"delete": {
+				"tags": ["deploy-keys"],
+				"operationId": "delete_deploy_key",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Deploy key id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Deploy key removed"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository, or no such key on it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
 		"/api/v1/repos/{owner}/{name}/labels": {
 			"get": {
 				"tags": ["issues"],
@@ -4847,7 +7760,7 @@
 				],
 				"responses": {
 					"200": {
-						"description": "The owner, then collaborators by name; the assignee picker offers these",
+						"description": "Everyone with a role through ownership, collaboration, the owning organization or a team, each at their highest role: owners first, then by name. The assignee picker offers these",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -8322,6 +11235,132 @@
 				]
 			}
 		},
+		"/api/v1/repos/{owner}/{name}/transfer": {
+			"post": {
+				"tags": ["repos"],
+				"operationId": "transfer_repo",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TransferRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "The repository under its new owner. Team grants are dropped; collaborators, issues, pull requests and hooks stay. Old URLs answer 404",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RepoDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not an owner of the repository, the target is another user or an organization where you are below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository, or no user or organization is named owner",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "repo_exists: the target already has a repository by that name",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid owner: the repository already belongs to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
 		"/api/v1/runner/claim": {
 			"post": {
 				"tags": ["runner"],
@@ -8805,6 +11844,122 @@
 				]
 			}
 		},
+		"/api/v1/search": {
+			"get": {
+				"tags": ["search"],
+				"operationId": "search",
+				"parameters": [
+					{
+						"name": "q",
+						"in": "query",
+						"description": "Words to find, 1 to 256 characters; quotes, `or` and `-` work as on the web",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "type",
+						"in": "query",
+						"description": "repos (default), issues, pulls or code",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "repo",
+						"in": "query",
+						"description": "owner/name; code search needs one",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Hits you can read, 20 per page (code: up to 100 lines on the default branch); issues and pulls ranked title first, with snippets as segments",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SearchResults"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repo filter names a repository you cannot read",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid q (1 to 256 characters), type, repo (owner/name; code needs one) or page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
 		"/api/v1/user": {
 			"get": {
 				"tags": ["user"],
@@ -9173,6 +12328,75 @@
 				"security": [
 					{
 						"session": []
+					}
+				]
+			}
+		},
+		"/api/v1/user/orgs": {
+			"get": {
+				"tags": ["orgs"],
+				"operationId": "my_orgs",
+				"responses": {
+					"200": {
+						"description": "Organizations you belong to, by name, with your role",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/UserOrg"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
 					}
 				]
 			}
@@ -10645,6 +13869,24 @@
 					}
 				]
 			},
+			"Counts": {
+				"type": "object",
+				"required": ["repos", "issues", "pulls"],
+				"properties": {
+					"issues": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"pulls": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"repos": {
+						"type": "integer",
+						"format": "int64"
+					}
+				}
+			},
 			"CreatedRunner": {
 				"type": "object",
 				"required": ["runner", "token"],
@@ -10667,6 +13909,184 @@
 					},
 					"token": {
 						"$ref": "#/components/schemas/Token"
+					}
+				}
+			},
+			"CreatedWebhook": {
+				"type": "object",
+				"required": ["webhook", "secret"],
+				"properties": {
+					"secret": {
+						"type": "string",
+						"description": "Shown once; sign-check deliveries with it"
+					},
+					"webhook": {
+						"$ref": "#/components/schemas/Webhook"
+					}
+				}
+			},
+			"Delivery": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/DeliverySummary"
+					},
+					{
+						"type": "object",
+						"required": ["next_attempt_at", "request", "response", "error"],
+						"properties": {
+							"error": {
+								"type": ["string", "null"]
+							},
+							"next_attempt_at": {
+								"type": "string",
+								"format": "date-time"
+							},
+							"request": {
+								"$ref": "#/components/schemas/SentRequest"
+							},
+							"response": {
+								"oneOf": [
+									{
+										"$ref": "#/components/schemas/Received"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						}
+					}
+				]
+			},
+			"DeliveryPage": {
+				"type": "object",
+				"required": ["deliveries", "more"],
+				"properties": {
+					"deliveries": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/DeliverySummary"
+						}
+					},
+					"more": {
+						"type": "boolean"
+					}
+				}
+			},
+			"DeliveryStatus": {
+				"type": "string",
+				"enum": ["pending", "delivering", "succeeded", "failed"]
+			},
+			"DeliverySummary": {
+				"type": "object",
+				"required": [
+					"id",
+					"guid",
+					"event",
+					"action",
+					"status",
+					"attempts",
+					"response_status",
+					"duration_ms",
+					"redelivery_of",
+					"created_at",
+					"finished_at"
+				],
+				"properties": {
+					"action": {
+						"type": ["string", "null"]
+					},
+					"attempts": {
+						"type": "integer",
+						"format": "int32"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"duration_ms": {
+						"type": ["integer", "null"],
+						"format": "int32"
+					},
+					"event": {
+						"$ref": "#/components/schemas/HookEvent"
+					},
+					"finished_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"guid": {
+						"type": "string"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"redelivery_of": {
+						"type": ["integer", "null"],
+						"format": "int64"
+					},
+					"response_status": {
+						"type": ["integer", "null"],
+						"format": "int32"
+					},
+					"status": {
+						"$ref": "#/components/schemas/DeliveryStatus"
+					}
+				}
+			},
+			"DeployKey": {
+				"type": "object",
+				"required": [
+					"id",
+					"title",
+					"algorithm",
+					"fingerprint",
+					"read_only",
+					"created_at",
+					"last_used_at"
+				],
+				"properties": {
+					"algorithm": {
+						"type": "string"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"fingerprint": {
+						"type": "string"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"last_used_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"read_only": {
+						"type": "boolean"
+					},
+					"title": {
+						"type": "string"
+					}
+				}
+			},
+			"DeployKeyRequest": {
+				"type": "object",
+				"required": ["key"],
+				"properties": {
+					"key": {
+						"type": "string"
+					},
+					"read_only": {
+						"type": "boolean",
+						"description": "Read-only keys clone and fetch; writable ones also push",
+						"default": true
+					},
+					"title": {
+						"type": ["string", "null"]
 					}
 				}
 			},
@@ -11092,6 +14512,16 @@
 					}
 				}
 			},
+			"GrantRequest": {
+				"type": "object",
+				"required": ["role"],
+				"properties": {
+					"role": {
+						"$ref": "#/components/schemas/Role",
+						"description": "reporter, developer or maintainer"
+					}
+				}
+			},
 			"Heartbeat": {
 				"type": "object",
 				"required": ["attempt"],
@@ -11101,6 +14531,108 @@
 						"format": "int32"
 					}
 				}
+			},
+			"Hit": {
+				"oneOf": [
+					{
+						"type": "object",
+						"required": ["repo", "type"],
+						"properties": {
+							"repo": {
+								"$ref": "#/components/schemas/Repo"
+							},
+							"type": {
+								"type": "string",
+								"enum": ["repo"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["repo", "number", "title", "state", "snippet", "type"],
+						"properties": {
+							"number": {
+								"type": "integer",
+								"format": "int64"
+							},
+							"repo": {
+								"type": "string",
+								"description": "owner/name"
+							},
+							"snippet": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/Segment"
+								}
+							},
+							"state": {
+								"$ref": "#/components/schemas/IssueState"
+							},
+							"title": {
+								"type": "string"
+							},
+							"type": {
+								"type": "string",
+								"enum": ["issue"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["repo", "number", "title", "state", "snippet", "type"],
+						"properties": {
+							"number": {
+								"type": "integer",
+								"format": "int64"
+							},
+							"repo": {
+								"type": "string",
+								"description": "owner/name"
+							},
+							"snippet": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/Segment"
+								}
+							},
+							"state": {
+								"$ref": "#/components/schemas/PullState"
+							},
+							"title": {
+								"type": "string"
+							},
+							"type": {
+								"type": "string",
+								"enum": ["pull"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["path", "line", "text", "type"],
+						"properties": {
+							"line": {
+								"type": "integer",
+								"format": "int32",
+								"minimum": 0
+							},
+							"path": {
+								"type": "string"
+							},
+							"text": {
+								"type": "string"
+							},
+							"type": {
+								"type": "string",
+								"enum": ["code"]
+							}
+						}
+					}
+				]
+			},
+			"HookEvent": {
+				"type": "string",
+				"enum": ["ping", "push", "pull_request", "issue", "comment", "pipeline"]
 			},
 			"Hunk": {
 				"type": "object",
@@ -11952,6 +15484,88 @@
 					}
 				}
 			},
+			"Org": {
+				"type": "object",
+				"required": ["name", "display_name", "description", "created_at"],
+				"properties": {
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"description": {
+						"type": "string"
+					},
+					"display_name": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					}
+				}
+			},
+			"OrgRequest": {
+				"type": "object",
+				"required": ["name"],
+				"properties": {
+					"description": {
+						"type": ["string", "null"]
+					},
+					"display_name": {
+						"type": ["string", "null"]
+					},
+					"name": {
+						"type": "string"
+					}
+				}
+			},
+			"OrgUpdateRequest": {
+				"type": "object",
+				"properties": {
+					"description": {
+						"type": ["string", "null"]
+					},
+					"display_name": {
+						"type": ["string", "null"]
+					}
+				}
+			},
+			"Owner": {
+				"type": "object",
+				"required": ["kind", "name", "display_name", "description", "created_at", "role"],
+				"properties": {
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"description": {
+						"type": "string"
+					},
+					"display_name": {
+						"type": "string"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/OwnerKind"
+					},
+					"name": {
+						"type": "string"
+					},
+					"role": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/Role",
+								"description": "Your role in the organization; null for users and outsiders"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
+			},
+			"OwnerKind": {
+				"type": "string",
+				"enum": ["user", "org"]
+			},
 			"PasswordRequest": {
 				"type": "object",
 				"required": ["current_password", "new_password"],
@@ -12585,6 +16199,31 @@
 					}
 				}
 			},
+			"Received": {
+				"type": "object",
+				"required": ["status", "headers", "body", "truncated"],
+				"properties": {
+					"body": {
+						"type": "string"
+					},
+					"headers": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string"
+						},
+						"propertyNames": {
+							"type": "string"
+						}
+					},
+					"status": {
+						"type": "integer",
+						"format": "int32"
+					},
+					"truncated": {
+						"type": "boolean"
+					}
+				}
+			},
 			"Ref": {
 				"type": "object",
 				"required": ["name", "commit"],
@@ -12736,6 +16375,10 @@
 					},
 					"name": {
 						"type": "string"
+					},
+					"owner": {
+						"type": ["string", "null"],
+						"description": "You (the default) or an organization where you are maintainer or owner"
 					},
 					"visibility": {
 						"oneOf": [
@@ -13009,6 +16652,15 @@
 				"type": "string",
 				"enum": ["reporter", "developer", "maintainer", "owner"]
 			},
+			"RoleRequest": {
+				"type": "object",
+				"required": ["role"],
+				"properties": {
+					"role": {
+						"$ref": "#/components/schemas/Role"
+					}
+				}
+			},
 			"RunRequest": {
 				"type": "object",
 				"properties": {
@@ -13066,6 +16718,65 @@
 			"Scope": {
 				"type": "string",
 				"enum": ["repo:read", "repo:write", "admin"]
+			},
+			"SearchResults": {
+				"type": "object",
+				"required": ["type", "counts", "hits", "more", "truncated"],
+				"properties": {
+					"counts": {
+						"$ref": "#/components/schemas/Counts",
+						"description": "Hits per type that you can read"
+					},
+					"hits": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Hit"
+						}
+					},
+					"more": {
+						"type": "boolean"
+					},
+					"truncated": {
+						"type": "boolean",
+						"description": "Code search stopped early, at 100 lines or its time limit; narrow the query to see the rest"
+					},
+					"type": {
+						"$ref": "#/components/schemas/SearchType"
+					}
+				}
+			},
+			"SearchType": {
+				"type": "string",
+				"enum": ["repos", "issues", "pulls", "code"]
+			},
+			"Segment": {
+				"type": "object",
+				"required": ["text", "hit"],
+				"properties": {
+					"hit": {
+						"type": "boolean"
+					},
+					"text": {
+						"type": "string"
+					}
+				}
+			},
+			"SentRequest": {
+				"type": "object",
+				"required": ["headers", "body"],
+				"properties": {
+					"body": {},
+					"headers": {
+						"type": ["object", "null"],
+						"description": "Null until the first attempt",
+						"additionalProperties": {
+							"type": "string"
+						},
+						"propertyNames": {
+							"type": "string"
+						}
+					}
+				}
 			},
 			"Side": {
 				"type": "string",
@@ -13258,6 +16969,101 @@
 					}
 				}
 			},
+			"Team": {
+				"type": "object",
+				"required": ["name", "description", "members", "repos"],
+				"properties": {
+					"description": {
+						"type": "string"
+					},
+					"members": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"name": {
+						"type": "string"
+					},
+					"repos": {
+						"type": "integer",
+						"format": "int64"
+					}
+				}
+			},
+			"TeamDetail": {
+				"type": "object",
+				"required": ["name", "description", "members", "repos"],
+				"properties": {
+					"description": {
+						"type": "string"
+					},
+					"members": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TeamMember"
+						}
+					},
+					"name": {
+						"type": "string"
+					},
+					"repos": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TeamGrant"
+						}
+					}
+				}
+			},
+			"TeamGrant": {
+				"type": "object",
+				"required": ["name", "role"],
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"role": {
+						"$ref": "#/components/schemas/TeamRole"
+					}
+				}
+			},
+			"TeamMember": {
+				"type": "object",
+				"required": ["username", "display_name"],
+				"properties": {
+					"display_name": {
+						"type": "string"
+					},
+					"username": {
+						"type": "string"
+					}
+				}
+			},
+			"TeamRequest": {
+				"type": "object",
+				"required": ["name"],
+				"properties": {
+					"description": {
+						"type": ["string", "null"]
+					},
+					"name": {
+						"type": "string"
+					}
+				}
+			},
+			"TeamRole": {
+				"type": "string",
+				"enum": ["reporter", "developer", "maintainer"]
+			},
+			"TeamUpdateRequest": {
+				"type": "object",
+				"properties": {
+					"description": {
+						"type": ["string", "null"]
+					},
+					"name": {
+						"type": ["string", "null"]
+					}
+				}
+			},
 			"Timeline": {
 				"type": "object",
 				"required": ["items", "more"],
@@ -13361,6 +17167,16 @@
 					}
 				}
 			},
+			"TransferRequest": {
+				"type": "object",
+				"required": ["owner"],
+				"properties": {
+					"owner": {
+						"type": "string",
+						"description": "You, or an organization where you are maintainer or owner"
+					}
+				}
+			},
 			"Trigger": {
 				"type": "string",
 				"enum": ["push", "pull_request", "manual"]
@@ -13391,9 +17207,118 @@
 					}
 				}
 			},
+			"UserOrg": {
+				"type": "object",
+				"required": ["org", "role"],
+				"properties": {
+					"org": {
+						"$ref": "#/components/schemas/Org"
+					},
+					"role": {
+						"$ref": "#/components/schemas/Role"
+					}
+				}
+			},
 			"Visibility": {
 				"type": "string",
 				"enum": ["public", "private"]
+			},
+			"Webhook": {
+				"type": "object",
+				"required": [
+					"id",
+					"url",
+					"events",
+					"active",
+					"disabled_reason",
+					"failures",
+					"created_at",
+					"last_delivery"
+				],
+				"properties": {
+					"active": {
+						"type": "boolean"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"disabled_reason": {
+						"type": ["string", "null"]
+					},
+					"events": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/HookEvent"
+						}
+					},
+					"failures": {
+						"type": "integer",
+						"format": "int32"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"last_delivery": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/DeliverySummary"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"url": {
+						"type": "string"
+					}
+				}
+			},
+			"WebhookRequest": {
+				"type": "object",
+				"required": ["url", "events"],
+				"properties": {
+					"active": {
+						"type": ["boolean", "null"],
+						"default": true
+					},
+					"events": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/HookEvent"
+						},
+						"description": "The events to send; ping is sent only by the test endpoint"
+					},
+					"secret": {
+						"type": ["string", "null"],
+						"description": "16 to 256 characters; generated when omitted"
+					},
+					"url": {
+						"type": "string"
+					}
+				}
+			},
+			"WebhookUpdateRequest": {
+				"type": "object",
+				"properties": {
+					"active": {
+						"type": ["boolean", "null"],
+						"description": "true reactivates a disabled hook and clears its failure count"
+					},
+					"events": {
+						"type": ["array", "null"],
+						"items": {
+							"$ref": "#/components/schemas/HookEvent"
+						}
+					},
+					"secret": {
+						"type": ["string", "null"]
+					},
+					"url": {
+						"type": ["string", "null"]
+					}
+				}
 			}
 		},
 		"securitySchemes": {

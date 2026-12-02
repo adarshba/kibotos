@@ -3,15 +3,19 @@ pub mod default_reviewers;
 pub mod issues;
 pub mod jobs;
 pub mod labels;
+pub mod orgs;
 pub mod pipelines;
 pub mod pulls;
 pub mod repos;
 pub mod reviews;
 pub mod runners;
+pub mod search;
 pub mod sessions;
 pub mod ssh_keys;
+pub mod teams;
 pub mod tokens;
 pub mod users;
+pub mod webhooks;
 
 use std::str::FromStr;
 use std::time::Duration;
@@ -53,6 +57,14 @@ pub enum Error {
     LeaseLost,
     #[error("the job was canceled")]
     JobCanceled,
+    #[error("this name is taken by a user or an organization")]
+    NameTaken,
+    #[error("an organization needs at least one owner")]
+    LastOwner,
+    #[error("a team with this name exists")]
+    TeamExists,
+    #[error("the webhook is disabled; activate it first")]
+    HookDisabled,
     #[error(transparent)]
     Sqlx(#[from] sqlx::Error),
     #[error(transparent)]
@@ -84,6 +96,22 @@ pub async fn connect(url: &str) -> Result<PgPool, Error> {
 pub async fn migrate(pool: &PgPool) -> Result<(), Error> {
     sqlx::migrate!().run(pool).await?;
     Ok(())
+}
+
+pub async fn instance_key(pool: &PgPool, name: &str) -> Result<Vec<u8>, Error> {
+    sqlx::query(
+        "insert into instance_keys (name, key)
+        values ($1, sha256(uuid_send(gen_random_uuid()) || uuid_send(gen_random_uuid())))
+        on conflict (name) do nothing",
+    )
+    .bind(name)
+    .execute(pool)
+    .await?;
+    let (key,) = sqlx::query_as("select key from instance_keys where name = $1")
+        .bind(name)
+        .fetch_one(pool)
+        .await?;
+    Ok(key)
 }
 
 pub async fn ping(pool: &PgPool) -> Result<(), Error> {
@@ -284,6 +312,17 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(columns, [("next_number".to_owned(),)]);
+    }
+
+    #[sqlx::test]
+    async fn the_instance_key_is_made_once_and_kept(pool: PgPool) {
+        let first = super::instance_key(&pool, "image_proxy").await.unwrap();
+        assert_eq!(first.len(), 32);
+        assert_eq!(
+            super::instance_key(&pool, "image_proxy").await.unwrap(),
+            first
+        );
+        assert!(super::instance_key(&pool, "other").await.is_err());
     }
 
     #[sqlx::test]

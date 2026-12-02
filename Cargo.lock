@@ -1904,6 +1904,7 @@ dependencies = [
 name = "kibotos-core"
 version = "0.1.0"
 dependencies = [
+ "ipnet",
  "saphyr-parser",
  "serde",
  "serde_json",
@@ -1979,15 +1980,19 @@ dependencies = [
  "clap",
  "futures-util",
  "git2",
+ "hmac 0.13.0",
+ "ipnet",
  "kibotos-core",
  "kibotos-db",
  "kibotos-git",
  "percent-encoding",
  "pulldown-cmark",
  "rand 0.10.4",
+ "reqwest",
  "rpassword",
  "russh",
  "rust-embed",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.11.3",

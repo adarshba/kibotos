@@ -1,3 +1,4 @@
+use kibotos_core::webhook::HookAction;
 use kibotos_core::{Event, Mergeability, PullState, ReviewState, Strategy};
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
@@ -7,6 +8,7 @@ use utoipa::ToSchema;
 
 use crate::issues::EventItem;
 use crate::repos::{Reader, next_number};
+use crate::webhooks;
 use crate::{Error, offset, unique_violation};
 
 pub const PAGE_SIZE: i64 = 50;
@@ -221,6 +223,7 @@ pub async fn create(conn: &mut PgConnection, pull: NewPull<'_>) -> Result<i64, E
         .bind(pull.reviewers)
         .execute(&mut *conn)
         .await?;
+    webhooks::pull(conn, id, HookAction::Opened, Some(pull.author_id)).await?;
     Ok(number)
 }
 
@@ -328,13 +331,14 @@ pub async fn set_head(
     .execute(&mut *conn)
     .await?;
     record(
-        conn,
+        &mut *conn,
         repo_id,
         current.id,
         actor,
         std::slice::from_ref(event),
     )
-    .await
+    .await?;
+    webhooks::pull(conn, current.id, HookAction::Synchronized, actor).await
 }
 
 pub async fn save_snapshot(
@@ -414,7 +418,8 @@ pub async fn update(
     .execute(&mut *conn)
     .await
     .map_err(exists)?;
-    record(conn, repo_id, current.id, Some(actor_id), &events).await
+    record(&mut *conn, repo_id, current.id, Some(actor_id), &events).await?;
+    webhooks::pull(conn, current.id, HookAction::Edited, Some(actor_id)).await
 }
 
 async fn rereview(
@@ -495,7 +500,8 @@ pub async fn decline(
     .bind(id)
     .execute(&mut *conn)
     .await?;
-    record(conn, repo_id, id, actor, &[Event::Declined]).await
+    record(&mut *conn, repo_id, id, actor, &[Event::Declined]).await?;
+    webhooks::pull(conn, id, HookAction::Declined, actor).await
 }
 
 pub async fn reopen(
@@ -512,7 +518,8 @@ pub async fn reopen(
     .execute(&mut *conn)
     .await
     .map_err(exists)?;
-    record(conn, repo_id, id, Some(actor), &[Event::Reopened]).await
+    record(&mut *conn, repo_id, id, Some(actor), &[Event::Reopened]).await?;
+    webhooks::pull(conn, id, HookAction::Reopened, Some(actor)).await
 }
 
 pub async fn mark_merged(
@@ -538,7 +545,8 @@ pub async fn mark_merged(
         strategy,
         sha: sha.to_owned(),
     };
-    record(conn, repo_id, id, Some(actor), &[merged]).await
+    record(&mut *conn, repo_id, id, Some(actor), &[merged]).await?;
+    webhooks::pull(conn, id, HookAction::Merged, Some(actor)).await
 }
 
 pub async fn record(

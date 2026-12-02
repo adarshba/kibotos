@@ -15,14 +15,14 @@ use thiserror::Error;
 use tokio::task::{self, JoinError};
 
 pub use self::browse::{
-    Archive, Body, Content, Entry, EntryKind, Node, Raw, Ref, Refs, Rev, TreePath,
+    Archive, Body, Content, Entry, EntryKind, Match, Node, Raw, Ref, Refs, Rev, TreePath,
 };
 pub use self::diff::{Diff, FileDiff, Hunk, Line, LineKind, Patch, Status};
 pub use self::history::{
     Annotation, Branch, Commit, CommitSummary, Comparison, Divergence, Listing, Log, Person, Sha,
     Stats, Tag,
 };
-pub use self::hooks::{adopt_head, is_ancestor};
+pub use self::hooks::{adopt_head, head_commit, is_ancestor};
 pub use self::pull::{MergeRequest, Placed, Push, Signer, Snapshot, Tips};
 pub use self::service::{Mode, Service, version};
 
@@ -121,6 +121,25 @@ impl Store {
         })
         .await??;
         Ok(path)
+    }
+
+    pub async fn rename(&self, owner: &str, name: &str, new_owner: &str) -> Result<(), Error> {
+        let from = self.path(owner, name)?;
+        let to = self.path(new_owner, name)?;
+        task::spawn_blocking(move || {
+            if !from.is_dir() {
+                return Err(Error::Missing(from));
+            }
+            if to.try_exists()? {
+                return Err(Error::Occupied(to));
+            }
+            if let Some(dir) = to.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::rename(&from, &to)?;
+            Ok(())
+        })
+        .await?
     }
 
     pub async fn remove(&self, owner: &str, name: &str, id: i64) -> Result<(), Error> {
@@ -480,6 +499,28 @@ mod tests {
         store.remove("alice", "kibotos", 1).await.unwrap();
         assert!(!trash.exists());
         assert!(!path.exists());
+    }
+
+    #[tokio::test]
+    async fn rename_moves_the_repo_to_another_owner_and_back() {
+        let (dir, store) = store().await;
+        let path = store.init_bare("alice", "kibotos", 1).await.unwrap();
+        commit_to_main(&path);
+        store.rename("alice", "kibotos", "acme").await.unwrap();
+        assert!(!path.exists());
+        assert!(!store.stats("acme", "kibotos").await.unwrap().empty);
+        store.init_bare("alice", "kibotos", 2).await.unwrap();
+        let err = store.rename("acme", "kibotos", "alice").await.unwrap_err();
+        assert!(matches!(err, Error::Occupied(_)), "{err:?}");
+        assert!(matches!(
+            store.rename("bob", "gone", "acme").await,
+            Err(Error::Missing(_))
+        ));
+        assert!(matches!(
+            store.rename("acme", "kibotos", "../x").await,
+            Err(Error::Name(_))
+        ));
+        assert!(dir.path().join("repos/acme/kibotos.git").is_dir());
     }
 
     #[tokio::test]

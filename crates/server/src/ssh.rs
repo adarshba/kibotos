@@ -7,6 +7,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use kibotos_core::{Role, permits};
+use kibotos_db::ssh_keys::Signer;
 use kibotos_git::{Mode, Service};
 use rand::rand_core::UnwrapErr;
 use rand::rngs::SysRng;
@@ -79,7 +81,7 @@ pub async fn serve(
         let client = Client {
             state: state.clone(),
             peer,
-            auth: None,
+            login: None,
             channels: HashMap::new(),
             protocol: false,
             tracker: tracker.clone(),
@@ -97,10 +99,20 @@ pub async fn serve(
     }
 }
 
+#[derive(Debug, Clone)]
+enum Login {
+    User(Auth),
+    Deploy {
+        key: i64,
+        repo_id: i64,
+        read_only: bool,
+    },
+}
+
 struct Client {
     state: AppState,
     peer: SocketAddr,
-    auth: Option<Auth>,
+    login: Option<Login>,
     channels: HashMap<ChannelId, Channel<Msg>>,
     protocol: bool,
     tracker: TaskTracker,
@@ -121,11 +133,24 @@ impl Handler for Client {
         }
         let fingerprint = key.public_key.fingerprint(HashAlg::Sha256).to_string();
         match kibotos_db::ssh_keys::find(&self.state.db, &fingerprint).await {
-            Ok(Some(signer)) => {
-                tracing::info!(%peer, user = signer.user.id, key = signer.id, "ssh login");
-                self.auth = Some(Auth {
-                    user: signer.user,
-                    via: Via::Key { id: signer.id },
+            Ok(Some(Signer::User { key, user })) => {
+                tracing::info!(%peer, user = user.id, key, "ssh login");
+                self.login = Some(Login::User(Auth {
+                    user,
+                    via: Via::Key { id: key },
+                }));
+                Ok(Verdict::Accept)
+            }
+            Ok(Some(Signer::Deploy {
+                key,
+                repo_id,
+                read_only,
+            })) => {
+                tracing::info!(%peer, key, repo = repo_id, "ssh login with a deploy key");
+                self.login = Some(Login::Deploy {
+                    key,
+                    repo_id,
+                    read_only,
                 });
                 Ok(Verdict::Accept)
             }
@@ -181,10 +206,11 @@ impl Handler for Client {
         channel: ChannelId,
         session: &mut Session,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send {
-        let name = self
-            .auth
-            .as_ref()
-            .map_or("there", |auth| auth.user.username.as_str());
+        let name = match &self.login {
+            Some(Login::User(auth)) => auth.user.username.as_str(),
+            Some(Login::Deploy { .. }) => "deploy key",
+            None => "there",
+        };
         let message = format!("Hi {name}, kibotos has no shell access");
         self.channels.remove(&channel);
         let replied = session
@@ -212,24 +238,46 @@ impl Handler for Client {
 
 impl Client {
     async fn start(&mut self, id: ChannelId, command: &[u8]) -> Result<(), String> {
-        let auth = self.auth.clone().ok_or("sign in first")?;
-        let Via::Key { id: key } = auth.via else {
-            return Err("sign in with a key".to_owned());
-        };
+        let login = self.login.clone().ok_or("sign in first")?;
         let Some((service, owner, name)) = parse_command(command) else {
-            tracing::info!(peer = %self.peer, user = auth.user.id, command = %String::from_utf8_lossy(command), "ssh command refused");
+            tracing::info!(peer = %self.peer, command = %String::from_utf8_lossy(command), "ssh command refused");
             return Err("only git-upload-pack and git-receive-pack are allowed".to_owned());
         };
         let state = &self.state;
-        let repo = match auth::repo(state, Some(&auth), owner, name, service.action()).await {
-            Ok(access) => access.repo,
-            Err(err) => {
-                tracing::info!(peer = %self.peer, user = auth.user.id, owner, name, service = service.as_str(), %err, "ssh git refused");
-                return Err(match err {
-                    AppError::NotFound => format!("repository {owner}/{name} not found"),
-                    AppError::Forbidden => format!("you have no write access to {owner}/{name}"),
-                    _ => "internal error".to_owned(),
-                });
+        let (repo, identity) = match login {
+            Login::User(auth) => {
+                let Via::Key { id: key } = auth.via else {
+                    return Err("sign in with a key".to_owned());
+                };
+                match auth::repo(state, Some(&auth), owner, name, service.action()).await {
+                    Ok(access) => (
+                        access.repo,
+                        Identity::User {
+                            id: auth.user.id,
+                            key,
+                        },
+                    ),
+                    Err(err) => {
+                        tracing::info!(peer = %self.peer, user = auth.user.id, owner, name, service = service.as_str(), %err, "ssh git refused");
+                        return Err(match err {
+                            AppError::NotFound => format!("repository {owner}/{name} not found"),
+                            AppError::Forbidden => {
+                                format!("you have no write access to {owner}/{name}")
+                            }
+                            _ => "internal error".to_owned(),
+                        });
+                    }
+                }
+            }
+            Login::Deploy {
+                key,
+                repo_id,
+                read_only,
+            } => {
+                let repo = self
+                    .deployed(key, repo_id, read_only, service, owner, name)
+                    .await?;
+                (repo, Identity::Deploy { key })
             }
         };
         let failed = |err: AppError| {
@@ -237,7 +285,10 @@ impl Client {
             "internal error".to_owned()
         };
         let repo_id = repo.id.to_string();
-        let user_id = auth.user.id.to_string();
+        let (identity_name, identity_value) = match identity {
+            Identity::User { id, .. } => ("KIBOTOS_USER_ID", id.to_string()),
+            Identity::Deploy { key } => ("KIBOTOS_DEPLOY_KEY_ID", key.to_string()),
+        };
         let bin = state.hook.bin.to_string_lossy();
         let data_dir = state.hook.data_dir.to_string_lossy();
         let mut env = Vec::new();
@@ -254,7 +305,7 @@ impl Client {
                 ("KIBOTOS_BIN", &*bin),
                 ("KIBOTOS_DATABASE_URL", state.hook.database_url.as_str()),
                 ("KIBOTOS_REPO_ID", repo_id.as_str()),
-                ("KIBOTOS_USER_ID", user_id.as_str()),
+                (identity_name, identity_value.as_str()),
                 ("KIBOTOS_DATA_DIR", &*data_dir),
             ]);
         }
@@ -269,9 +320,56 @@ impl Client {
             .spawn(&repo.owner, &repo.name, service, Mode::Ssh, &env)
             .map_err(|err| failed(err.into()))?;
         let channel = self.channels.remove(&id).ok_or("no such channel")?;
-        tracing::info!(peer = %self.peer, repo = repo.id, user = auth.user.id, key, service = service.as_str(), "git over ssh");
+        let (user, key) = match identity {
+            Identity::User { id, key } => (Some(id), key),
+            Identity::Deploy { key } => (None, key),
+        };
+        tracing::info!(peer = %self.peer, repo = repo.id, user, key, deploy = user.is_none(), service = service.as_str(), "git over ssh");
         self.tracker.spawn(pump(channel, child, permit, repo.id));
         Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Identity {
+    User { id: i64, key: i64 },
+    Deploy { key: i64 },
+}
+
+impl Client {
+    async fn deployed(
+        &self,
+        key: i64,
+        repo_id: i64,
+        read_only: bool,
+        service: Service,
+        owner: &str,
+        name: &str,
+    ) -> Result<kibotos_db::repos::Repo, String> {
+        let missing = || format!("repository {owner}/{name} not found");
+        if owner.contains('\0') || name.contains('\0') {
+            return Err(missing());
+        }
+        let found = kibotos_db::repos::find(&self.state.db, owner, name, None)
+            .await
+            .map_err(|err| {
+                tracing::error!(key, %err, "ssh git failed: looking up the repository");
+                "internal error".to_owned()
+            })?;
+        let Some(access) = found.filter(|access| access.repo.id == repo_id) else {
+            tracing::info!(peer = %self.peer, key, owner, name, "ssh git refused: the deploy key belongs to another repository");
+            return Err(missing());
+        };
+        let role = if read_only {
+            Role::Reporter
+        } else {
+            Role::Developer
+        };
+        if !permits(access.repo.visibility, Some(role), service.action()) {
+            tracing::info!(peer = %self.peer, key, repo = repo_id, "ssh git refused: the deploy key is read-only");
+            return Err("deploy key is read-only".to_owned());
+        }
+        Ok(access.repo)
     }
 }
 

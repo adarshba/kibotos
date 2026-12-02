@@ -4,14 +4,14 @@ import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ params, url }) => {
 	const page = pageOf(url);
-	const [profile, repos] = await Promise.all([
-		api.profile(params.owner),
+	const [owner, repos] = await Promise.all([
+		api.owner(params.owner),
 		api.repos(page, params.owner)
 	]).catch((caught: unknown) => {
 		if (caught instanceof ApiError && caught.status === 404) {
-			error(404, `There is no user called ${params.owner}.`);
+			error(404, `There is no user or organization called ${params.owner}.`);
 		}
 		throw caught;
 	});
-	return { page, profile, repos };
+	return { page, owner, repos };
 };

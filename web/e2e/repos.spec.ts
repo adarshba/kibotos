@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { SSH_BIND, createRepo, signUp, unique } from './fixtures.ts';
+import { ORIGIN, SSH_BIND, createRepo, signUp, unique } from './fixtures.ts';
 
 test('create a private repo, see it, list it, then publish it for anonymous readers', async ({
 	page,
@@ -95,4 +95,25 @@ test('creating a name that is already taken explains the conflict', async ({ pag
 	await page.getByRole('button', { name: 'Create repository' }).click();
 	await expect(page.getByText('You already have a repository with that name.')).toBeVisible();
 	await expect(page.getByLabel('Name')).toHaveAttribute('aria-invalid', 'true');
+});
+
+test('the API page documents create_repo and its body schema without leaving the origin', async ({
+	page
+}) => {
+	const outside: string[] = [];
+	page.on('request', (request) => {
+		if (!request.url().startsWith(ORIGIN)) outside.push(request.url());
+	});
+
+	await page.goto('/');
+	await page.getByRole('contentinfo').getByRole('link', { name: 'API' }).click();
+	await expect(page).toHaveURL('/help/api');
+	const operation = page.getByRole('listitem').filter({ hasText: 'create_repo' });
+	await operation.locator('summary').click();
+	await expect(operation.getByText('application/json')).toBeVisible();
+	await operation.getByRole('link', { name: 'RepoRequest' }).first().click();
+	const schema = page.locator('#schema-RepoRequest');
+	await expect(schema).toHaveAttribute('open', '');
+	await expect(schema.getByRole('cell', { name: 'visibility', exact: true })).toBeVisible();
+	expect(outside).toEqual([]);
 });

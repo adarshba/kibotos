@@ -62,6 +62,29 @@
 		await refreshAll();
 	};
 
+	let target = $derived(data.targets[0] ?? '');
+	let moving = $state('');
+
+	const transfer = async () => {
+		const to = target;
+		const moved = await api
+			.transferRepo(repo.owner, repo.name, { owner: to })
+			.catch((caught: unknown) => {
+				if (caught instanceof ApiError && caught.code === 'repo_exists') {
+					throw new ApiError(
+						caught.status,
+						caught.code,
+						`${to} already has a repository called ${repo.name}.`,
+						'owner'
+					);
+				}
+				throw caught;
+			});
+		await goto(resolve('/[owner]/[repo]', { owner: moved.owner, repo: moved.name }), {
+			invalidateAll: true
+		});
+	};
+
 	const remove = async () => {
 		await api.deleteRepo(repo.owner, repo.name);
 		await goto(resolve('/'), { invalidateAll: true });
@@ -157,7 +180,7 @@
 			its issues.
 		</p>
 		<ul class="mb-4 divide-y divide-line rounded-md border border-line bg-surface">
-			{#each data.members as member (member.username)}
+			{#each data.collaborators as member (member.username)}
 				<li class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
 					<p class="min-w-0 flex-1 break-words">
 						<a
@@ -237,6 +260,8 @@
 						</div>
 					{/if}
 				</li>
+			{:else}
+				<li class="px-4 py-3 text-muted">This repository has no collaborators.</li>
 			{/each}
 		</ul>
 		<Form submit={invite} class="panel flex flex-col gap-4">
@@ -277,6 +302,59 @@
 	</section>
 
 	{#if atLeast(repo.role, 'owner')}
+		<section aria-labelledby="transfer-heading">
+			<h2 id="transfer-heading" class="mb-4 text-xl font-semibold text-danger">
+				Transfer repository
+			</h2>
+			{#if data.targets.length}
+				<Form submit={transfer} class="panel flex flex-col gap-4 border-danger">
+					{#snippet children(pending)}
+						<p>
+							Moves <strong>{repo.owner}/{repo.name}</strong> to a new owner. Old URLs and clone remotes
+							stop working, and team grants are dropped. Collaborators, issues and pull requests stay.
+						</p>
+						<Field
+							name="owner"
+							label="New owner"
+							hint="You, or an organization where you are a maintainer or owner."
+						>
+							{#snippet children(field)}
+								<select {...field} bind:value={target} class="input sm:w-72">
+									{#each data.targets as candidate (candidate)}
+										<option value={candidate}>{candidate}</option>
+									{/each}
+								</select>
+							{/snippet}
+						</Field>
+						<Field name="transfer_confirmation" label="Type {repo.name} to transfer it">
+							{#snippet children(field)}
+								<input
+									{...field}
+									bind:value={moving}
+									autocomplete="off"
+									autocapitalize="none"
+									spellcheck="false"
+									class="input"
+								/>
+							{/snippet}
+						</Field>
+						<button
+							type="submit"
+							class="button button-danger self-start"
+							disabled={pending || moving !== repo.name || !target}
+						>
+							{pending ? 'Transferring…' : `Transfer to ${target}`}
+						</button>
+					{/snippet}
+				</Form>
+			{:else}
+				<p class="panel border-danger text-muted">
+					You can transfer this repository to an organization where you are a maintainer or owner.
+					You are not one in any organization yet.
+				</p>
+			{/if}
+		</section>
+
 		<section aria-labelledby="delete-heading">
 			<h2 id="delete-heading" class="mb-4 text-xl font-semibold text-danger">Delete repository</h2>
 			<Form submit={remove} class="panel flex flex-col gap-4 border-danger">

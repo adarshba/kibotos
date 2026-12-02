@@ -1,10 +1,11 @@
+use kibotos_core::webhook::Thread;
 use kibotos_core::{Event, ReviewState, Side, TaskState};
 use sqlx::{FromRow, PgConnection, PgPool};
 use time::OffsetDateTime;
 
-use crate::Error;
 use crate::pulls::{Reviewer, record};
 use crate::repos::Reader;
+use crate::{Error, webhooks};
 
 macro_rules! comment_columns {
     () => {
@@ -126,7 +127,7 @@ pub async fn add_comment(
     parent: Option<i64>,
     anchor: Option<&Anchor<'_>>,
 ) -> Result<Comment, Error> {
-    let comment = sqlx::query_as(concat!(
+    let comment: Comment = sqlx::query_as(concat!(
         "with c as (
             insert into pr_comments (pr_id, author_id, body, parent_id, path, side, line, commit_sha)
             values ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -146,8 +147,9 @@ pub async fn add_comment(
     .bind(anchor.map(|anchor| anchor.side.as_str()))
     .bind(anchor.map(|anchor| i32::try_from(anchor.line).unwrap_or(i32::MAX)))
     .bind(anchor.map(|anchor| anchor.commit_sha))
-    .fetch_one(conn)
+    .fetch_one(&mut *conn)
     .await?;
+    webhooks::comment(conn, Thread::PullRequest, comment.id, author_id).await?;
     Ok(comment)
 }
 

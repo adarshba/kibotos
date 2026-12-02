@@ -84,6 +84,22 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/image': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['proxy_image'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/meta': {
 		parameters: {
 			query?: never;
@@ -92,6 +108,150 @@ export interface paths {
 			cookie?: never;
 		};
 		get: operations['meta'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/orgs': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['create_org'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/orgs/{org}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch: operations['update_org'];
+		trace?: never;
+	};
+	'/api/v1/orgs/{org}/members': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_org_members'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/orgs/{org}/members/{username}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put: operations['set_org_member'];
+		post?: never;
+		delete: operations['remove_org_member'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/orgs/{org}/teams': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_teams'];
+		put?: never;
+		post: operations['create_team'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/orgs/{org}/teams/{team}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['show_team'];
+		put?: never;
+		post?: never;
+		delete: operations['delete_team'];
+		options?: never;
+		head?: never;
+		patch: operations['update_team'];
+		trace?: never;
+	};
+	'/api/v1/orgs/{org}/teams/{team}/members/{username}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put: operations['add_team_member'];
+		post?: never;
+		delete: operations['remove_team_member'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/orgs/{org}/teams/{team}/repos/{repo}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put: operations['grant_team_repo'];
+		post?: never;
+		delete: operations['revoke_team_repo'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/owners/{name}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['show_owner'];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -212,6 +372,22 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/repos/{owner}/{name}/collaborators': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['collaborators'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/repos/{owner}/{name}/collaborators/{username}': {
 		parameters: {
 			query?: never;
@@ -322,6 +498,102 @@ export interface paths {
 		options?: never;
 		head?: never;
 		patch: operations['update_default_reviewers'];
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/hooks': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_webhooks'];
+		put?: never;
+		post: operations['create_webhook'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/hooks/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete: operations['delete_webhook'];
+		options?: never;
+		head?: never;
+		patch: operations['update_webhook'];
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/hooks/{id}/deliveries': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_deliveries'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/hooks/{id}/deliveries/{delivery}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['show_delivery'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/hooks/{id}/deliveries/{delivery}/redeliver': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['redeliver'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/hooks/{id}/test': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['test_webhook'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	'/api/v1/repos/{owner}/{name}/issues': {
@@ -447,6 +719,38 @@ export interface paths {
 		put?: never;
 		post?: never;
 		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/keys': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_deploy_keys'];
+		put?: never;
+		post: operations['create_deploy_key'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/keys/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete: operations['delete_deploy_key'];
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -868,6 +1172,22 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/repos/{owner}/{name}/transfer': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['transfer_repo'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/runner/claim': {
 		parameters: {
 			query?: never;
@@ -948,6 +1268,22 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/search': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['search'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/user': {
 		parameters: {
 			query?: never;
@@ -991,6 +1327,22 @@ export interface paths {
 		put?: never;
 		post?: never;
 		delete: operations['delete_key'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/user/orgs': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['my_orgs'];
+		put?: never;
+		post?: never;
+		delete?: never;
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -1368,6 +1720,14 @@ export interface components {
 					/** Format: int64 */
 					size: number;
 			  };
+		Counts: {
+			/** Format: int64 */
+			issues: number;
+			/** Format: int64 */
+			pulls: number;
+			/** Format: int64 */
+			repos: number;
+		};
 		CreatedRunner: {
 			runner: components['schemas']['Runner'];
 			/** @description `kbr_` and 43 letters and digits; shown only here */
@@ -1376,6 +1736,65 @@ export interface components {
 		CreatedToken: {
 			secret: string;
 			token: components['schemas']['Token'];
+		};
+		CreatedWebhook: {
+			/** @description Shown once; sign-check deliveries with it */
+			secret: string;
+			webhook: components['schemas']['Webhook'];
+		};
+		Delivery: components['schemas']['DeliverySummary'] & {
+			error: string | null;
+			/** Format: date-time */
+			next_attempt_at: string;
+			request: components['schemas']['SentRequest'];
+			response: components['schemas']['Received'] | null;
+		};
+		DeliveryPage: {
+			deliveries: components['schemas']['DeliverySummary'][];
+			more: boolean;
+		};
+		/** @enum {string} */
+		DeliveryStatus: 'pending' | 'delivering' | 'succeeded' | 'failed';
+		DeliverySummary: {
+			action: string | null;
+			/** Format: int32 */
+			attempts: number;
+			/** Format: date-time */
+			created_at: string;
+			/** Format: int32 */
+			duration_ms: number | null;
+			event: components['schemas']['HookEvent'];
+			/** Format: date-time */
+			finished_at: string | null;
+			guid: string;
+			/** Format: int64 */
+			id: number;
+			/** Format: int64 */
+			redelivery_of: number | null;
+			/** Format: int32 */
+			response_status: number | null;
+			status: components['schemas']['DeliveryStatus'];
+		};
+		DeployKey: {
+			algorithm: string;
+			/** Format: date-time */
+			created_at: string;
+			fingerprint: string;
+			/** Format: int64 */
+			id: number;
+			/** Format: date-time */
+			last_used_at: string | null;
+			read_only: boolean;
+			title: string;
+		};
+		DeployKeyRequest: {
+			key: string;
+			/**
+			 * @description Read-only keys clone and fetch; writable ones also push
+			 * @default true
+			 */
+			read_only?: boolean;
+			title?: string | null;
 		};
 		Diff: {
 			additions: number;
@@ -1534,10 +1953,52 @@ export interface components {
 			 */
 			exit_code: number | null;
 		};
+		GrantRequest: {
+			/** @description reporter, developer or maintainer */
+			role: components['schemas']['Role'];
+		};
 		Heartbeat: {
 			/** Format: int32 */
 			attempt: number;
 		};
+		Hit:
+			| {
+					repo: components['schemas']['Repo'];
+					/** @enum {string} */
+					type: 'repo';
+			  }
+			| {
+					/** Format: int64 */
+					number: number;
+					/** @description owner/name */
+					repo: string;
+					snippet: components['schemas']['Segment'][];
+					state: components['schemas']['IssueState'];
+					title: string;
+					/** @enum {string} */
+					type: 'issue';
+			  }
+			| {
+					/** Format: int64 */
+					number: number;
+					/** @description owner/name */
+					repo: string;
+					snippet: components['schemas']['Segment'][];
+					state: components['schemas']['PullState'];
+					title: string;
+					/** @enum {string} */
+					type: 'pull';
+			  }
+			| {
+					/** Format: int32 */
+					line: number;
+					path: string;
+					text: string;
+					/** @enum {string} */
+					type: 'code';
+			  };
+		/** @enum {string} */
+		HookEvent: 'ping' | 'push' | 'pull_request' | 'issue' | 'comment' | 'pipeline';
 		Hunk: {
 			header: string;
 			lines: components['schemas']['DiffLine'][];
@@ -1828,6 +2289,33 @@ export interface components {
 			state?: components['schemas']['MilestoneState'] | null;
 			title?: string | null;
 		};
+		Org: {
+			/** Format: date-time */
+			created_at: string;
+			description: string;
+			display_name: string;
+			name: string;
+		};
+		OrgRequest: {
+			description?: string | null;
+			display_name?: string | null;
+			name: string;
+		};
+		OrgUpdateRequest: {
+			description?: string | null;
+			display_name?: string | null;
+		};
+		Owner: {
+			/** Format: date-time */
+			created_at: string;
+			description: string;
+			display_name: string;
+			kind: components['schemas']['OwnerKind'];
+			name: string;
+			role: components['schemas']['Role'] | null;
+		};
+		/** @enum {string} */
+		OwnerKind: 'user' | 'org';
 		PasswordRequest: {
 			current_password: string;
 			new_password: string;
@@ -2026,6 +2514,15 @@ export interface components {
 			html: string;
 			path: string;
 		};
+		Received: {
+			body: string;
+			headers: {
+				[key: string]: string;
+			};
+			/** Format: int32 */
+			status: number;
+			truncated: boolean;
+		};
 		Ref: {
 			commit: string;
 			name: string;
@@ -2067,6 +2564,8 @@ export interface components {
 		RepoRequest: {
 			description?: string | null;
 			name: string;
+			/** @description You (the default) or an organization where you are maintainer or owner */
+			owner?: string | null;
 			visibility?: components['schemas']['Visibility'] | null;
 		};
 		RepoUpdateRequest: {
@@ -2149,6 +2648,9 @@ export interface components {
 		};
 		/** @enum {string} */
 		Role: 'reporter' | 'developer' | 'maintainer' | 'owner';
+		RoleRequest: {
+			role: components['schemas']['Role'];
+		};
 		RunRequest: {
 			/** @description Run on this branch's tip; send this or pull */
 			branch?: string | null;
@@ -2180,6 +2682,28 @@ export interface components {
 		};
 		/** @enum {string} */
 		Scope: 'repo:read' | 'repo:write' | 'admin';
+		SearchResults: {
+			/** @description Hits per type that you can read */
+			counts: components['schemas']['Counts'];
+			hits: components['schemas']['Hit'][];
+			more: boolean;
+			/** @description Code search stopped early, at 100 lines or its time limit; narrow the query to see the rest */
+			truncated: boolean;
+			type: components['schemas']['SearchType'];
+		};
+		/** @enum {string} */
+		SearchType: 'repos' | 'issues' | 'pulls' | 'code';
+		Segment: {
+			hit: boolean;
+			text: string;
+		};
+		SentRequest: {
+			body: unknown;
+			/** @description Null until the first attempt */
+			headers: {
+				[key: string]: string;
+			} | null;
+		};
 		/** @enum {string} */
 		Side: 'old' | 'new';
 		/** @enum {string} */
@@ -2244,6 +2768,38 @@ export interface components {
 			body?: string | null;
 			state?: components['schemas']['TaskState'] | null;
 		};
+		Team: {
+			description: string;
+			/** Format: int64 */
+			members: number;
+			name: string;
+			/** Format: int64 */
+			repos: number;
+		};
+		TeamDetail: {
+			description: string;
+			members: components['schemas']['TeamMember'][];
+			name: string;
+			repos: components['schemas']['TeamGrant'][];
+		};
+		TeamGrant: {
+			name: string;
+			role: components['schemas']['TeamRole'];
+		};
+		TeamMember: {
+			display_name: string;
+			username: string;
+		};
+		TeamRequest: {
+			description?: string | null;
+			name: string;
+		};
+		/** @enum {string} */
+		TeamRole: 'reporter' | 'developer' | 'maintainer';
+		TeamUpdateRequest: {
+			description?: string | null;
+			name?: string | null;
+		};
 		Timeline: {
 			items: components['schemas']['TimelineItem'][];
 			more: boolean;
@@ -2275,6 +2831,10 @@ export interface components {
 			name: string;
 			scopes: components['schemas']['Scope'][];
 		};
+		TransferRequest: {
+			/** @description You, or an organization where you are maintainer or owner */
+			owner: string;
+		};
 		/** @enum {string} */
 		Trigger: 'push' | 'pull_request' | 'manual';
 		User: {
@@ -2287,8 +2847,41 @@ export interface components {
 			is_admin: boolean;
 			username: string;
 		};
+		UserOrg: {
+			org: components['schemas']['Org'];
+			role: components['schemas']['Role'];
+		};
 		/** @enum {string} */
 		Visibility: 'public' | 'private';
+		Webhook: {
+			active: boolean;
+			/** Format: date-time */
+			created_at: string;
+			disabled_reason: string | null;
+			events: components['schemas']['HookEvent'][];
+			/** Format: int32 */
+			failures: number;
+			/** Format: int64 */
+			id: number;
+			last_delivery: components['schemas']['DeliverySummary'] | null;
+			url: string;
+		};
+		WebhookRequest: {
+			/** @default true */
+			active?: boolean | null;
+			/** @description The events to send; ping is sent only by the test endpoint */
+			events: components['schemas']['HookEvent'][];
+			/** @description 16 to 256 characters; generated when omitted */
+			secret?: string | null;
+			url: string;
+		};
+		WebhookUpdateRequest: {
+			/** @description true reactivates a disabled hook and clears its failure count */
+			active?: boolean | null;
+			events?: components['schemas']['HookEvent'][] | null;
+			secret?: string | null;
+			url?: string | null;
+		};
 	};
 	responses: never;
 	parameters: never;
@@ -2690,6 +3283,67 @@ export interface operations {
 			};
 		};
 	};
+	proxy_image: {
+		parameters: {
+			query: {
+				/** @description The remote image, as markdown rendering signed it */
+				url: string;
+				/** @description HMAC-SHA256 of the url under the server's image key, hex */
+				sig: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The image, fetched without cookies or Referer, so its host never sees the viewer */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'image/*': number[];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description bad_signature: rendering did not sign this url */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description upstream: the image is unreachable, refused by policy, not a 200, not an image, or over 5 MiB */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
 	meta: {
 		parameters: {
 			query?: never;
@@ -2710,6 +3364,1101 @@ export interface operations {
 			};
 			/** @description bad_request: malformed JSON, path or query */
 			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_org: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['OrgRequest'];
+			};
+		};
+		responses: {
+			/** @description Organization created with you as its owner */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Org'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description name_taken: a user or organization has the name */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid name (rules or reserved), display_name or description */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	update_org: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['OrgUpdateRequest'];
+			};
+		};
+		responses: {
+			/** @description Updated organization */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Org'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not an owner, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid display_name or description */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	list_org_members: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Members, owners first, then by name */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Member'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	set_org_member: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+				/** @description User to add or change */
+				username: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RoleRequest'];
+			};
+		};
+		responses: {
+			/** @description The member with the role, which reaches every repository of the organization */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Member'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not an owner, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the organization or the user */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description last_owner: the organization would have no owner */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	remove_org_member: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+				/** @description Member to remove; members may remove themselves */
+				username: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The user is no longer a member */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not an owner and not yourself, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the organization or the user */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description last_owner: the organization would have no owner */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	list_teams: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Every team for organization members; only your own teams otherwise */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Team'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found, also for someone in no team of the organization */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_team: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['TeamRequest'];
+			};
+		};
+		responses: {
+			/** @description Team created, with no members and no repositories */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Team'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not an owner, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description team_exists */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid name or description */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	show_team: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+				/** @description Team name */
+				team: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The team with its members and repository grants */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['TeamDetail'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found, also for someone in neither the organization nor the team */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	delete_team: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+				/** @description Team name */
+				team: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Team deleted; its members lose the access it granted */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not an owner, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	update_team: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+				/** @description Team name */
+				team: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['TeamUpdateRequest'];
+			};
+		};
+		responses: {
+			/** @description Updated team */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['TeamDetail'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not an owner, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description team_exists */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid name or description */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	add_team_member: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+				/** @description Team name */
+				team: string;
+				/** @description User to add; they need not be in the organization */
+				username: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The team member */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['TeamMember'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not an owner, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the organization, the team or the user */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	remove_team_member: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+				/** @description Team name */
+				team: string;
+				/** @description Member to remove */
+				username: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The user is no longer in the team */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not an owner, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the organization, the team or the user */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	grant_team_repo: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+				/** @description Team name */
+				team: string;
+				/** @description Repository of the organization */
+				repo: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['GrantRequest'];
+			};
+		};
+		responses: {
+			/** @description Every team member gets the role on the repository */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['TeamGrant'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not an owner, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the organization, the team, or no such repository in the organization */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid role: teams grant reporter, developer or maintainer */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	revoke_team_repo: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Organization name */
+				org: string;
+				/** @description Team name */
+				team: string;
+				/** @description Repository of the organization */
+				repo: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The team no longer grants a role on the repository */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not an owner, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the organization, the team, or no such repository in the organization */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	show_owner: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description User or organization name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Whether the name is a user or an organization, and your role in it */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Owner'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -2801,7 +4550,7 @@ export interface operations {
 			};
 		};
 		responses: {
-			/** @description Repository created under your account, private unless asked */
+			/** @description Repository created under your account or the organization, private unless asked */
 			201: {
 				headers: {
 					[name: string]: unknown;
@@ -2828,8 +4577,17 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
-			/** @description forbidden: the token lacks repo:write; or csrf_required */
+			/** @description forbidden: the owner is another user or an organization where you are below maintainer, or the token lacks repo:write; or csrf_required */
 			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: no user or organization is named owner */
+			404: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -3643,6 +5401,76 @@ export interface operations {
 			};
 		};
 	};
+	collaborators: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description People given a role on this repository directly, by name. Access through the owning organization or a team is not listed; members shows everyone */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Member'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
 	set_collaborator: {
 		parameters: {
 			query?: never;
@@ -4395,6 +6223,635 @@ export interface operations {
 			};
 			/** @description invalid source, target, reviewers or required_approvals */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	list_webhooks: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The repository's webhooks with their latest delivery; secrets are never returned */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Webhook'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_webhook: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['WebhookRequest'];
+			};
+		};
+		responses: {
+			/** @description Webhook created; the secret is in this response only */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['CreatedWebhook'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid url (scheme, user name, length, a private or loopback address), events or secret */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	delete_webhook: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Webhook id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Webhook and its delivery log deleted */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the webhook */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	update_webhook: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Webhook id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['WebhookUpdateRequest'];
+			};
+		};
+		responses: {
+			/** @description Updated webhook; deactivating it fails its pending deliveries */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Webhook'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the webhook */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid url, events or secret */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	list_deliveries: {
+		parameters: {
+			query?: {
+				page?: number;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Webhook id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Deliveries of the last 30 days, newest first, 30 per page */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['DeliveryPage'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the webhook */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid page */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	show_delivery: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Webhook id */
+				id: number;
+				/** @description Delivery id */
+				delivery: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The delivery with the request sent and the response received, its body cut at 16 KiB */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Delivery'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository, the webhook or the delivery */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	redeliver: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Webhook id */
+				id: number;
+				/** @description Delivery id */
+				delivery: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description A new delivery of the same payload, under a new delivery id */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['DeliverySummary'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository, the webhook or the delivery */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description webhook_disabled */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	test_webhook: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Webhook id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description A ping delivery is queued */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['DeliverySummary'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the webhook */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description webhook_disabled */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -5273,6 +7730,238 @@ export interface operations {
 			};
 		};
 	};
+	list_deploy_keys: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The repository's deploy keys, newest first */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['DeployKey'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_deploy_key: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['DeployKeyRequest'];
+			};
+		};
+		responses: {
+			/** @description Deploy key added; it reaches this repository over SSH only. The title defaults to the key comment, then its type */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['DeployKey'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description key_taken: the key is already a user key or a deploy key */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid_key, weak_key or invalid title */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	delete_deploy_key: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Deploy key id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Deploy key removed */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository, or no such key on it */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
 	list_labels: {
 		parameters: {
 			query?: never;
@@ -5687,7 +8376,7 @@ export interface operations {
 		};
 		requestBody?: never;
 		responses: {
-			/** @description The owner, then collaborators by name; the assignee picker offers these */
+			/** @description Everyone with a role through ownership, collaboration, the owning organization or a team, each at their highest role: owners first, then by name. The assignee picker offers these */
 			200: {
 				headers: {
 					[name: string]: unknown;
@@ -8038,6 +10727,98 @@ export interface operations {
 			};
 		};
 	};
+	transfer_repo: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['TransferRequest'];
+			};
+		};
+		responses: {
+			/** @description The repository under its new owner. Team grants are dropped; collaborators, issues, pull requests and hooks stay. Old URLs answer 404 */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RepoDetail'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not an owner of the repository, the target is another user or an organization where you are below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository, or no user or organization is named owner */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description repo_exists: the target already has a repository by that name */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid owner: the repository already belongs to it */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
 	claim_job: {
 		parameters: {
 			query?: never;
@@ -8421,6 +11202,79 @@ export interface operations {
 			};
 		};
 	};
+	search: {
+		parameters: {
+			query?: {
+				/** @description Words to find, 1 to 256 characters; quotes, `or` and `-` work as on the web */
+				q?: string;
+				/** @description repos (default), issues, pulls or code */
+				type?: string;
+				/** @description owner/name; code search needs one */
+				repo?: string;
+				page?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Hits you can read, 20 per page (code: up to 100 lines on the default branch); issues and pulls ranked title first, with snippets as segments */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['SearchResults'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repo filter names a repository you cannot read */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid q (1 to 256 characters), type, repo (owner/name; code needs one) or page */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
 	me: {
 		parameters: {
 			query?: never;
@@ -8719,6 +11573,62 @@ export interface operations {
 			};
 			/** @description not_found, also for another user's key */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	my_orgs: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Organizations you belong to, by name, with your role */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['UserOrg'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
 				headers: {
 					[name: string]: unknown;
 				};

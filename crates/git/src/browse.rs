@@ -5,7 +5,9 @@ use std::task::{Context, Poll};
 
 use git2::{Commit, ObjectType, Oid, Reference, Repository, Tree, TreeEntry};
 use serde::Serialize;
-use tokio::io::{AsyncRead, AsyncReadExt, Chain, ReadBuf};
+use tokio::io::{
+    AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader, Chain, ReadBuf,
+};
 use tokio::process::{Child, ChildStdout};
 use tokio::task;
 use utoipa::ToSchema;
@@ -18,6 +20,17 @@ const MAX_VIEW: usize = 1024 * 1024;
 const SNIFF: usize = 8 * 1024;
 const REF_PREFIXES: [&str; 2] = ["refs/heads/", "refs/tags/"];
 const README_NAMES: [&str; 2] = ["readme.md", "readme.markdown"];
+const GREP_TIME: std::time::Duration = std::time::Duration::from_secs(5);
+const GREP_PATH: usize = 4096;
+const GREP_HITS: usize = 100;
+const GREP_TEXT: usize = 500;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Match {
+    pub path: String,
+    pub line: u32,
+    pub text: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rev(String);
@@ -301,6 +314,103 @@ impl Store {
             stdout,
             _child: child,
         })
+    }
+}
+
+impl Store {
+    pub async fn grep(
+        &self,
+        owner: &str,
+        name: &str,
+        sha: &Sha,
+        query: &str,
+    ) -> Result<(Vec<Match>, bool), Error> {
+        let path = self.path(owner, name)?;
+        if !path.is_dir() {
+            return Err(Error::Missing(path));
+        }
+        let mut child = git()
+            .arg("--git-dir")
+            .arg(&path)
+            .args(["-c", "core.quotePath=false", "grep", "-I", "-n", "-i", "-F"])
+            .args(["--null", "--max-count=5", "-e", query, sha.as_str(), "--"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| Error::Io(std::io::Error::other("git grep has no stdout")))?;
+        let mut found = Vec::new();
+        let cut = tokio::time::timeout(
+            GREP_TIME,
+            matches(&mut BufReader::new(stdout), sha.as_str(), &mut found),
+        )
+        .await
+        .unwrap_or(Ok(true));
+        let _ = child.kill().await;
+        let _ = child.wait().await;
+        Ok((found, cut?))
+    }
+}
+
+async fn matches(
+    output: &mut (impl AsyncBufRead + Unpin),
+    rev: &str,
+    found: &mut Vec<Match>,
+) -> std::io::Result<bool> {
+    let prefix = format!("{rev}:");
+    let (mut path, mut line, mut text) = (Vec::new(), Vec::new(), Vec::new());
+    loop {
+        if output.fill_buf().await?.is_empty() {
+            return Ok(false);
+        }
+        if found.len() == GREP_HITS {
+            return Ok(true);
+        }
+        let complete = field(output, 0, GREP_PATH, &mut path).await?
+            && field(output, 0, GREP_PATH, &mut line).await?
+            && field(output, b'\n', GREP_TEXT * 4, &mut text).await?;
+        if !complete {
+            return Ok(true);
+        }
+        let Ok(line) = std::str::from_utf8(&line).unwrap_or_default().parse() else {
+            continue;
+        };
+        let path = String::from_utf8_lossy(&path);
+        found.push(Match {
+            path: path.strip_prefix(&prefix).unwrap_or(&path).to_owned(),
+            line,
+            text: String::from_utf8_lossy(&text)
+                .chars()
+                .take(GREP_TEXT)
+                .collect(),
+        });
+    }
+}
+
+async fn field(
+    output: &mut (impl AsyncBufRead + Unpin),
+    end: u8,
+    cap: usize,
+    kept: &mut Vec<u8>,
+) -> std::io::Result<bool> {
+    kept.clear();
+    loop {
+        let buf = output.fill_buf().await?;
+        if buf.is_empty() {
+            return Ok(false);
+        }
+        let (len, ended) = buf
+            .iter()
+            .position(|&b| b == end)
+            .map_or((buf.len(), false), |at| (at, true));
+        let room = cap.saturating_sub(kept.len());
+        kept.extend_from_slice(&buf[..len.min(room)]);
+        output.consume(len + usize::from(ended));
+        if ended {
+            return Ok(true);
+        }
     }
 }
 
@@ -1027,5 +1137,110 @@ mod tests {
             Content::Text
         );
         assert_eq!(sniff(b"", true), Content::Text);
+    }
+
+    #[tokio::test]
+    async fn grep_finds_fixed_strings_case_blind_and_skips_binaries() {
+        let (_dir, store, path) = store().await;
+        let tip = commit(
+            &path,
+            "main",
+            &[
+                (
+                    "README.md",
+                    b"Hello Zebra\nnothing\nzebra again\n",
+                    FileMode::Blob,
+                ),
+                ("dir/odd name.txt", b"a.*b zebra\n", FileMode::Blob),
+                ("image.bin", b"zebra\0\x01\x02", FileMode::Blob),
+            ],
+        );
+        let sha = Sha::parse(&tip.to_string()).unwrap();
+        let (found, cut) = store.grep("alice", "kibotos", &sha, "ZEBRA").await.unwrap();
+        assert!(!cut);
+        assert_eq!(
+            found,
+            [
+                Match {
+                    path: "README.md".into(),
+                    line: 1,
+                    text: "Hello Zebra".into()
+                },
+                Match {
+                    path: "README.md".into(),
+                    line: 3,
+                    text: "zebra again".into()
+                },
+                Match {
+                    path: "dir/odd name.txt".into(),
+                    line: 1,
+                    text: "a.*b zebra".into()
+                },
+            ]
+        );
+        let (literal, _) = store.grep("alice", "kibotos", &sha, "a.*b").await.unwrap();
+        assert_eq!(
+            literal.len(),
+            1,
+            "the query is a fixed string, not a pattern"
+        );
+        assert_eq!(
+            store
+                .grep("alice", "kibotos", &sha, "--version")
+                .await
+                .unwrap(),
+            (Vec::new(), false),
+            "a query never becomes an option"
+        );
+        assert!(matches!(
+            store.grep("alice", "gone", &sha, "x").await,
+            Err(Error::Missing(_))
+        ));
+    }
+
+    async fn parsed(output: &[u8]) -> (Vec<Match>, bool) {
+        let mut found = Vec::new();
+        let cut = matches(&mut &output[..], "abc", &mut found).await.unwrap();
+        (found, cut)
+    }
+
+    fn records(range: std::ops::RangeInclusive<u32>) -> Vec<u8> {
+        range
+            .flat_map(|n| format!("abc:f\0{n}\0line {n}\n").into_bytes())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn grep_output_stops_at_a_hundred_matches_and_says_it_was_cut() {
+        let (found, cut) = parsed(&records(1..=150)).await;
+        assert_eq!(found.len(), 100);
+        assert_eq!(found[0].path, "f");
+        assert_eq!(found[99].text, "line 100");
+        assert!(cut);
+        let (found, cut) = parsed(&records(1..=100)).await;
+        assert_eq!(
+            (found.len(), cut),
+            (100, false),
+            "exactly a hundred is whole"
+        );
+        assert_eq!(
+            parsed(b"abc:f\0").await,
+            (Vec::new(), true),
+            "a cut record is dropped"
+        );
+    }
+
+    #[tokio::test]
+    async fn one_long_matching_line_does_not_hide_the_matches_after_it() {
+        let mut output = b"abc:big.txt\x001\0zebra ".to_vec();
+        output.extend(std::iter::repeat_n(b'x', 2_000_000));
+        output.push(b'\n');
+        output.extend(records(1..=300));
+        let (found, cut) = parsed(&output).await;
+        assert_eq!(found.len(), 100);
+        assert!(cut);
+        assert_eq!(found[0].path, "big.txt");
+        assert_eq!(found[0].text.chars().count(), GREP_TEXT);
+        assert_eq!(found[1].text, "line 1");
     }
 }

@@ -5,13 +5,16 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use kibotos_core::{Event, Matcher, PullState, Restriction, Scope, Visibility};
+use kibotos_core::webhook::HookEvent;
+use kibotos_core::{Event, Matcher, PullState, Restriction, Role, Scope, TeamRole, Visibility};
 use kibotos_db::branch_permissions::{self, NewPermission};
 use kibotos_db::pulls::{self, NewPull};
 use kibotos_db::repos::{self, NewRepo};
-use kibotos_db::ssh_keys::{self, NewKey};
+use kibotos_db::ssh_keys::{self, NewDeployKey, NewKey};
 use kibotos_db::tokens::{self, NewToken};
 use kibotos_db::users::{self, NewUser, User};
+use kibotos_db::webhooks::{self, NewHook};
+use kibotos_db::{orgs, teams};
 use kibotos_git::Store;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -152,6 +155,46 @@ impl Server {
             .await
             .unwrap();
         repo
+    }
+
+    async fn repo_of(&self, owner_id: i64, name: &str) -> repos::Repo {
+        let mut conn = self.db.acquire().await.unwrap();
+        let repo = repos::insert(
+            &mut conn,
+            NewRepo {
+                owner_id,
+                name,
+                description: "",
+                visibility: Visibility::Private,
+            },
+        )
+        .await
+        .unwrap();
+        Store::open(self.data.path())
+            .await
+            .unwrap()
+            .init_bare(&repo.owner, &repo.name, repo.id)
+            .await
+            .unwrap();
+        repo
+    }
+
+    async fn deploy(&self, repo: &repos::Repo, public: &str, read_only: bool) -> i64 {
+        let key = ssh_key::PublicKey::from_openssh(public.trim()).unwrap();
+        let fingerprint = key.fingerprint(ssh_key::HashAlg::Sha256).to_string();
+        ssh_keys::deploy_create(
+            &self.db,
+            NewDeployKey {
+                repo_id: repo.id,
+                title: "ci",
+                public_key: public.trim(),
+                fingerprint: &fingerprint,
+                read_only,
+            },
+        )
+        .await
+        .unwrap()
+        .id
     }
 
     async fn reload(&self, repo: &repos::Repo) -> repos::Repo {
@@ -999,4 +1042,182 @@ fn hooks_fail_closed_without_the_kibotos_environment() {
         .output()
         .unwrap();
     assert!(!output.status.success());
+}
+
+#[sqlx::test]
+async fn a_team_grant_lets_its_members_push_over_http_and_ssh_until_it_is_removed(db: PgPool) {
+    let server = start(db).await;
+    let alice = server.user("alice").await;
+    let carol = server.user("carol").await;
+    let acme = orgs::create(
+        &server.db,
+        orgs::NewOrg {
+            name: "acme",
+            display_name: "",
+            description: "",
+        },
+        alice.id,
+    )
+    .await
+    .unwrap();
+    let repo = server.repo_of(acme.id, "app").await;
+    let devs = teams::create(&server.db, acme.id, "devs", "")
+        .await
+        .unwrap();
+    teams::set_member(&server.db, devs.id, carol.id)
+        .await
+        .unwrap();
+    let token = server.token(&carol, Scope::RepoWrite).await;
+    server.register(&carol, &server.keygen()).await;
+    let http = server.http_url(Some(("carol", &token)), "acme/app.git");
+    let ssh = server.ssh_url("acme/app.git");
+    let root = tempfile::tempdir().unwrap();
+    let dir = work("work", &root);
+    server.ok(&dir, &["init", "-b", "main"]);
+    let commit = |name: &str| {
+        write(&dir, name, name);
+        server.ok(&dir, &["add", "."]);
+        server.ok(&dir, &["commit", "-m", name]);
+    };
+    commit("a");
+    let refused = server.fails(&dir, &["push", &http, "main"]);
+    assert!(
+        refused.contains("404") || refused.contains("not found"),
+        "{refused}"
+    );
+    let refused = server.fails(&dir, &["push", &ssh, "main"]);
+    assert!(
+        refused.contains("repository acme/app not found"),
+        "{refused}"
+    );
+
+    teams::set_grant(&server.db, devs.id, acme.id, repo.id, TeamRole::Developer)
+        .await
+        .unwrap();
+    server.ok(&dir, &["push", &http, "main"]);
+    commit("b");
+    server.ok(&dir, &["push", &ssh, "main"]);
+    assert!(server.reload(&repo).await.pushed_at.is_some());
+
+    teams::remove_grant(&server.db, devs.id, repo.id)
+        .await
+        .unwrap();
+    commit("c");
+    let refused = server.fails(&dir, &["push", &http, "main"]);
+    assert!(
+        refused.contains("404") || refused.contains("not found"),
+        "{refused}"
+    );
+    let refused = server.fails(&dir, &["push", &ssh, "main"]);
+    assert!(
+        refused.contains("repository acme/app not found"),
+        "{refused}"
+    );
+    orgs::set_member(&server.db, acme.id, carol.id, Role::Reporter)
+        .await
+        .unwrap();
+    let refused = server.fails(&dir, &["push", &ssh, "main"]);
+    assert!(
+        refused.contains("you have no write access to acme/app"),
+        "{refused}"
+    );
+}
+
+#[sqlx::test]
+async fn deploy_keys_reach_one_repo_and_push_only_when_writable(db: PgPool) {
+    let server = start(db).await;
+    let alice = server.user("alice").await;
+    let repo = server.repo(&alice, "app").await;
+    server.repo(&alice, "other").await;
+    let token = server.token(&alice, Scope::RepoWrite).await;
+    let hook = webhooks::create(
+        &server.db,
+        NewHook {
+            repo_id: repo.id,
+            url: "http://192.0.2.1/hook",
+            events: &[HookEvent::Push],
+            secret: "0123456789abcdef",
+            active: true,
+        },
+    )
+    .await
+    .unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let dir = work("work", &root);
+    server.ok(&dir, &["init", "-b", "main"]);
+    write(&dir, "a.txt", "a");
+    server.ok(&dir, &["add", "."]);
+    server.ok(&dir, &["commit", "-m", "a"]);
+    server.ok(
+        &dir,
+        &[
+            "push",
+            &server.http_url(Some(("alice", &token)), "alice/app.git"),
+            "main",
+        ],
+    );
+
+    let key = server.deploy(&repo, &server.keygen(), true).await;
+    server.ok(
+        root.path(),
+        &["clone", &server.ssh_url("alice/app.git"), "clone"],
+    );
+    assert!(root.path().join("clone/a.txt").exists());
+    let refused = server.fails(
+        root.path(),
+        &["clone", &server.ssh_url("alice/other.git"), "x"],
+    );
+    assert!(
+        refused.contains("repository alice/other not found"),
+        "{refused}"
+    );
+    write(&dir, "b.txt", "b");
+    server.ok(&dir, &["add", "."]);
+    server.ok(&dir, &["commit", "-m", "b"]);
+    let refused = server.fails(&dir, &["push", &server.ssh_url("alice/app.git"), "main"]);
+    assert!(refused.contains("deploy key is read-only"), "{refused}");
+    let shell = server.ssh(&[]);
+    assert!(String::from_utf8_lossy(&shell.stderr).contains("Hi deploy key"));
+
+    sqlx::query("update ssh_keys set read_only = false where id = $1")
+        .bind(key)
+        .execute(&server.db)
+        .await
+        .unwrap();
+    let rule = protect(
+        &server.db,
+        &repo,
+        Matcher::Branch("main".into()),
+        Restriction::ReadOnly,
+        &[],
+    )
+    .await;
+    let refused = server.fails(&dir, &["push", &server.ssh_url("alice/app.git"), "main"]);
+    assert!(refused.contains("main is read-only"), "{refused}");
+    unprotect(&server.db, &repo, rule).await;
+    server.ok(&dir, &["push", &server.ssh_url("alice/app.git"), "main"]);
+
+    let (deliveries, _) = webhooks::deliveries(&server.db, hook.id, 1).await.unwrap();
+    assert_eq!(deliveries.len(), 2, "one push by alice, one by the key");
+    let by_key = webhooks::delivery(&server.db, hook.id, deliveries[0].id)
+        .await
+        .unwrap()
+        .unwrap()
+        .request
+        .body;
+    assert_eq!(by_key["sender"], serde_json::json!({ "deploy_key": "ci" }));
+    assert_eq!(by_key["ref"], "refs/heads/main");
+    assert_eq!(by_key["head_commit"]["message"], "b\n");
+    assert_eq!(by_key["repository"]["full_name"], "alice/app");
+    let by_alice = webhooks::delivery(&server.db, hook.id, deliveries[1].id)
+        .await
+        .unwrap()
+        .unwrap()
+        .request
+        .body;
+    assert_eq!(
+        by_alice["sender"],
+        serde_json::json!({ "username": "alice" })
+    );
+    assert_eq!(by_alice["before"], serde_json::Value::Null);
 }

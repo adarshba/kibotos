@@ -44,6 +44,10 @@ pub enum AppError {
     Unavailable(&'static str),
     #[error("too many live logs are open; try again later")]
     TooManyStreams,
+    #[error("the signature does not match the URL")]
+    BadSignature,
+    #[error("the image could not be loaded")]
+    Upstream,
     #[error("internal error")]
     Internal(#[source] Source),
 }
@@ -82,12 +86,14 @@ impl AppError {
             AppError::WrongPassword
             | AppError::CsrfRequired
             | AppError::SignupClosed
-            | AppError::Forbidden => StatusCode::FORBIDDEN,
+            | AppError::Forbidden
+            | AppError::BadSignature => StatusCode::FORBIDDEN,
             AppError::NotFound | AppError::UnknownRef => StatusCode::NOT_FOUND,
             AppError::Conflict { .. } => StatusCode::CONFLICT,
             AppError::UnsupportedMedia(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             AppError::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             AppError::Unavailable(_) | AppError::TooManyStreams => StatusCode::SERVICE_UNAVAILABLE,
+            AppError::Upstream => StatusCode::BAD_GATEWAY,
             AppError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -107,6 +113,8 @@ impl AppError {
             AppError::RateLimited { .. } => "rate_limited",
             AppError::Unavailable(_) => "unavailable",
             AppError::TooManyStreams => "too_many_streams",
+            AppError::BadSignature => "bad_signature",
+            AppError::Upstream => "upstream",
             AppError::Internal(_) => "internal",
         }
     }
@@ -130,6 +138,10 @@ impl From<kibotos_db::Error> for AppError {
             Error::NotFinished => "not_finished",
             Error::LeaseLost => "lease_lost",
             Error::JobCanceled => "job_canceled",
+            Error::NameTaken => "name_taken",
+            Error::LastOwner => "last_owner",
+            Error::TeamExists => "team_exists",
+            Error::HookDisabled => "webhook_disabled",
             Error::Sqlx(_) | Error::Migrate(_) => return AppError::internal(err),
         };
         AppError::Conflict {

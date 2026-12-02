@@ -10,6 +10,7 @@ use crate::error::AppError;
 struct Assets;
 
 const IMMUTABLE: &str = "_app/immutable/";
+const POLICY: &str = "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
 
 pub async fn serve(method: Method, uri: Uri) -> Result<Response, AppError> {
     if method != Method::GET && method != Method::HEAD {
@@ -48,7 +49,7 @@ fn asset(path: &str, file: EmbeddedFile) -> Response {
             (header::CACHE_CONTROL, cache),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
             (header::X_FRAME_OPTIONS, "DENY"),
-            (header::CONTENT_SECURITY_POLICY, "frame-ancestors 'none'"),
+            (header::CONTENT_SECURITY_POLICY, POLICY),
             (header::REFERRER_POLICY, "same-origin"),
         ],
         file.data,
@@ -112,7 +113,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn pages_refuse_framing() {
+    async fn pages_refuse_framing_and_remote_images() {
         let res = Router::new()
             .fallback(serve)
             .oneshot(Request::get("/").body(Body::empty()).unwrap())
@@ -122,7 +123,7 @@ mod tests {
         assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY");
         assert_eq!(
             headers[header::CONTENT_SECURITY_POLICY],
-            "frame-ancestors 'none'"
+            "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
         );
         assert_eq!(headers[header::REFERRER_POLICY], "same-origin");
     }

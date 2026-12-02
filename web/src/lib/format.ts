@@ -1,4 +1,5 @@
-import type { CommitSummary, Remote, Repo } from '#lib/types';
+import { HTTP_METHODS } from '#lib/constants.ts';
+import type { CommitSummary, Endpoint, OpenApiDocument, Remote, Repo, Segment } from '#lib/types';
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
@@ -93,3 +94,43 @@ export const duration = (from: string, to: string | null, now = Date.now()) => {
 	if (minutes) return `${minutes}m ${seconds % 60}s`;
 	return `${seconds}s`;
 };
+
+export const marks = (text: string, needle: string): Segment[] => {
+	const folded = text.toLowerCase();
+	const sameLength = folded.length === text.length;
+	const haystack = sameLength ? folded : text;
+	const wanted = sameLength ? needle.toLowerCase() : needle;
+	if (!wanted) return [{ text, hit: false }];
+	const segments: Segment[] = [];
+	let at = 0;
+	for (let found = haystack.indexOf(wanted); found !== -1; found = haystack.indexOf(wanted, at)) {
+		if (found > at) segments.push({ text: text.slice(at, found), hit: false });
+		at = found + wanted.length;
+		segments.push({ text: text.slice(found, at), hit: true });
+	}
+	if (at < text.length) segments.push({ text: text.slice(at), hit: false });
+	return segments;
+};
+
+export const refName = (ref: string) => ref.slice(ref.lastIndexOf('/') + 1);
+
+export const endpointsByTag = ({ paths }: OpenApiDocument) => {
+	const tags = new Map<string, Endpoint[]>();
+	for (const [path, item] of Object.entries(paths)) {
+		for (const method of HTTP_METHODS) {
+			const operation = item[method];
+			if (!operation) continue;
+			for (const tag of operation.tags?.length ? operation.tags : ['other']) {
+				tags.set(tag, [...(tags.get(tag) ?? []), { method, path, operation }]);
+			}
+		}
+	}
+	return [...tags]
+		.sort(([a], [b]) => a.localeCompare(b))
+		.map(([tag, endpoints]) => ({ tag, endpoints }));
+};
+
+export const headerLines = (headers: Record<string, string>) =>
+	Object.entries(headers)
+		.map(([name, value]) => `${name}: ${value}`)
+		.join('\n');

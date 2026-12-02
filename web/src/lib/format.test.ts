@@ -6,8 +6,12 @@ import {
 	calendarDate,
 	compactCount,
 	duration,
+	endpointsByTag,
+	headerLines,
 	httpLabel,
 	labelText,
+	marks,
+	refName,
 	relativeTime,
 	remoteUrl
 } from './format.ts';
@@ -147,5 +151,66 @@ describe('duration', () => {
 	test('measures an unfinished run up to now and never goes negative', () => {
 		expect(duration('2026-12-01T11:59:30Z', null, now)).toBe('30s');
 		expect(duration('2026-12-01T12:00:05Z', null, now)).toBe('0s');
+	});
+});
+
+describe('marks', () => {
+	test('marks every case-insensitive occurrence and keeps the original letters', () => {
+		expect(marks('Zebra and zebra', 'ZEBRA')).toEqual([
+			{ text: 'Zebra', hit: true },
+			{ text: ' and ', hit: false },
+			{ text: 'zebra', hit: true }
+		]);
+	});
+
+	test('text without the needle, or an empty needle, is one plain segment', () => {
+		expect(marks('fn main()', 'zebra')).toEqual([{ text: 'fn main()', hit: false }]);
+		expect(marks('fn main()', '')).toEqual([{ text: 'fn main()', hit: false }]);
+	});
+
+	test('text whose lowercase changes length falls back to exact matching', () => {
+		expect(marks('İstanbul zebra', 'zebra')).toEqual([
+			{ text: 'İstanbul ', hit: false },
+			{ text: 'zebra', hit: true }
+		]);
+	});
+});
+
+describe('webhook deliveries', () => {
+	test('headers read one per line', () => {
+		expect(headerLines({ 'X-Kibotos-Event': 'push', 'Content-Type': 'application/json' })).toBe(
+			'X-Kibotos-Event: push\nContent-Type: application/json'
+		);
+	});
+});
+
+describe('OpenAPI', () => {
+	test('a $ref names the schema it points at', () => {
+		expect(refName('#/components/schemas/RepoRequest')).toBe('RepoRequest');
+	});
+
+	test('operations group by tag in tag order, untagged ones under other', () => {
+		const tags = endpointsByTag({
+			openapi: '3.1.0',
+			info: { title: 'kibotos', version: '0.1.0' },
+			paths: {
+				'/api/v1/repos': {
+					get: { tags: ['repos'], operationId: 'list_repos' },
+					post: { tags: ['repos'], operationId: 'create_repo' }
+				},
+				'/api/v1/meta': { get: { operationId: 'meta' } },
+				'/api/v1/auth/login': { post: { tags: ['auth'], operationId: 'login' } }
+			}
+		});
+		expect(
+			tags.map(({ tag, endpoints }) => [
+				tag,
+				endpoints.map(({ method, operation }) => `${method} ${operation.operationId}`)
+			])
+		).toEqual([
+			['auth', ['post login']],
+			['other', ['get meta']],
+			['repos', ['get list_repos', 'post create_repo']]
+		]);
 	});
 });

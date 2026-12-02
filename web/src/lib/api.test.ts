@@ -32,11 +32,14 @@ const {
 	pipelineQuery,
 	pipelinesHref,
 	pullHref,
+	pullChange,
 	pullQuery,
 	pullsHref,
 	rawHref,
 	refChoices,
 	safeNext,
+	searchHref,
+	searchQuery,
 	streamedChunk,
 	streamedStatus,
 	tidyMatcher,
@@ -282,7 +285,7 @@ describe('issues', () => {
 		await api.markdown('mira', 'dotfiles', { text: '#4' });
 		await api.milestones('mira', 'dotfiles', 'all');
 		await api.setCollaborator('mira', 'dotfiles', 'bob', { role: 'developer' });
-		await api.profile('bob');
+		await api.owner('bob');
 		await api.repos(2, 'bob');
 		expect(
 			requests.map(({ method, url }) => `${method} ${new URL(url).pathname}${new URL(url).search}`)
@@ -295,7 +298,7 @@ describe('issues', () => {
 			'POST /api/v1/repos/mira/dotfiles/markdown',
 			'GET /api/v1/repos/mira/dotfiles/milestones?state=all',
 			'PUT /api/v1/repos/mira/dotfiles/collaborators/bob',
-			'GET /api/v1/users/bob',
+			'GET /api/v1/owners/bob',
 			'GET /api/v1/repos?owner=bob&page=2'
 		]);
 		expect(await requests[1]?.json()).toEqual({ state: 'closed' });
@@ -602,5 +605,138 @@ describe('pipelines', () => {
 		expect(streamedStatus('succeeded')).toBeUndefined();
 		expect(streamedStatus('{"status":"exploded"}')).toBeUndefined();
 		expect(streamedStatus('{"status":"toString"}')).toBeUndefined();
+	});
+});
+
+describe('organizations and teams', () => {
+	test('org, member and team calls use their own paths and escape names', async () => {
+		reply = () => Response.json({});
+		await api.owner('acme');
+		await api.createOrg({ name: 'acme' });
+		await api.myOrgs();
+		await api.setOrgMember('acme', 'bob', { role: 'developer' });
+		await api.removeOrgMember('acme', 'bob');
+		await api.team('acme', 'devs');
+		await api.addTeamMember('acme', 'devs', 'carol');
+		await api.grantTeam('acme', 'devs', 'app', { role: 'maintainer' });
+		await api.revokeTeam('acme', 'devs', 'app');
+		await api.transferRepo('mira', 'dotfiles', { owner: 'acme' });
+		expect(requests.map(({ method, url }) => `${method} ${new URL(url).pathname}`)).toEqual([
+			'GET /api/v1/owners/acme',
+			'POST /api/v1/orgs',
+			'GET /api/v1/user/orgs',
+			'PUT /api/v1/orgs/acme/members/bob',
+			'DELETE /api/v1/orgs/acme/members/bob',
+			'GET /api/v1/orgs/acme/teams/devs',
+			'PUT /api/v1/orgs/acme/teams/devs/members/carol',
+			'PUT /api/v1/orgs/acme/teams/devs/repos/app',
+			'DELETE /api/v1/orgs/acme/teams/devs/repos/app',
+			'POST /api/v1/repos/mira/dotfiles/transfer'
+		]);
+		expect(await requests[7]?.json()).toEqual({ role: 'maintainer' });
+		expect(await requests[9]?.json()).toEqual({ owner: 'acme' });
+	});
+
+	test('a creator can name an org owner for a new repo', async () => {
+		reply = () => Response.json({ id: 1 }, { status: 201 });
+		await api.createRepo({ name: 'app', owner: 'acme' });
+		expect(await requests[0]?.json()).toEqual({ name: 'app', owner: 'acme' });
+	});
+
+	test('demoting the last owner and reusing a name say what went wrong', async () => {
+		failWith(409, { code: 'last_owner', message: 'last owner' });
+		expect((await caught(api.setOrgMember('acme', 'mira', { role: 'reporter' }))).message).toBe(
+			'An organization needs at least one owner. Make someone else an owner first.'
+		);
+		failWith(409, { code: 'name_taken', message: 'taken' });
+		expect((await caught(api.createOrg({ name: 'mira' }))).field).toBe('name');
+		failWith(409, { code: 'team_exists', message: 'exists' });
+		expect((await caught(api.createTeam('acme', { name: 'devs' }))).field).toBe('name');
+	});
+});
+
+describe('webhooks and deploy keys', () => {
+	test('hook, delivery and key calls use their own methods and paths', async () => {
+		reply = () => Response.json({});
+		await api.hooks('mira', 'dotfiles');
+		await api.createHook('mira', 'dotfiles', { url: 'https://ci.test/hook', events: ['push'] });
+		await api.updateHook('mira', 'dotfiles', 3, { active: true });
+		await api.testHook('mira', 'dotfiles', 3);
+		await api.deliveries('mira', 'dotfiles', 3, 2);
+		await api.delivery('mira', 'dotfiles', 3, 40);
+		await api.redeliver('mira', 'dotfiles', 3, 40);
+		await api.addDeployKey('mira', 'dotfiles', { title: 'ci', key: 'ssh-ed25519 AAAA' });
+		await api.removeDeployKey('mira', 'dotfiles', 8);
+		expect(
+			requests.map(({ method, url }) => `${method} ${new URL(url).pathname}${new URL(url).search}`)
+		).toEqual([
+			'GET /api/v1/repos/mira/dotfiles/hooks',
+			'POST /api/v1/repos/mira/dotfiles/hooks',
+			'PATCH /api/v1/repos/mira/dotfiles/hooks/3',
+			'POST /api/v1/repos/mira/dotfiles/hooks/3/test',
+			'GET /api/v1/repos/mira/dotfiles/hooks/3/deliveries?page=2',
+			'GET /api/v1/repos/mira/dotfiles/hooks/3/deliveries/40',
+			'POST /api/v1/repos/mira/dotfiles/hooks/3/deliveries/40/redeliver',
+			'POST /api/v1/repos/mira/dotfiles/keys',
+			'DELETE /api/v1/repos/mira/dotfiles/keys/8'
+		]);
+		expect(requests[3]?.headers.get('x-kibotos-csrf')).toBe('1');
+	});
+
+	test('a turned-off hook refuses a test ping with a readable message', async () => {
+		failWith(409, { code: 'webhook_disabled', message: 'disabled' });
+		expect((await caught(api.testHook('mira', 'dotfiles', 3))).message).toBe(
+			'This webhook is turned off. Turn it on to send deliveries.'
+		);
+	});
+});
+
+describe('search', () => {
+	test('the query trims, caps the text and falls back to repositories for unknown types', () => {
+		const query = searchQuery(
+			new URL(`http://kibotos.test/search?q=${' zebra '.padEnd(300, 'z')}&type=wiki&page=3`)
+		);
+		expect(query.q).toHaveLength(256);
+		expect(query.q.startsWith('zebra')).toBe(true);
+		expect(query.type).toBe('repos');
+		expect(query.page).toBe(3);
+		expect(
+			searchQuery(new URL('http://kibotos.test/search?type=code&repo= mira/dotfiles '))
+		).toEqual({ q: '', type: 'code', repo: 'mira/dotfiles', page: 1 });
+	});
+
+	test('links leave defaults out and keep the repository filter', () => {
+		expect(searchHref()).toBe('/search');
+		expect(searchHref({ q: 'zebra', type: 'repos', page: 1 })).toBe('/search?q=zebra');
+		expect(searchHref({ q: 'a b', type: 'code', repo: 'mira/dotfiles', page: 2 })).toBe(
+			'/search?q=a+b&type=code&repo=mira%2Fdotfiles&page=2'
+		);
+	});
+
+	test('the request sends only the parameters that are set', async () => {
+		reply = () => Response.json({ type: 'issues', counts: {}, hits: [], more: false });
+		await api.search({ q: 'zebra', type: 'issues', page: 1 });
+		expect([...new URL(requests[0]?.url ?? '').searchParams]).toEqual([
+			['q', 'zebra'],
+			['type', 'issues'],
+			['page', '1']
+		]);
+	});
+});
+
+describe('pull request watch', () => {
+	const shown = { state: 'open', head_sha: 'aaa' } as const;
+
+	test('a new head on an open pull request means new commits', () => {
+		expect(pullChange(shown, { state: 'open', head_sha: 'bbb' })).toBe('pushed');
+		expect(pullChange(shown, shown)).toBeUndefined();
+	});
+
+	test('a merge or decline wins over a head change', () => {
+		expect(pullChange(shown, { state: 'merged', head_sha: 'bbb' })).toBe('merged');
+		expect(pullChange(shown, { state: 'declined', head_sha: 'aaa' })).toBe('declined');
+		expect(
+			pullChange({ state: 'merged', head_sha: 'aaa' }, { state: 'merged', head_sha: 'aaa' })
+		).toBeUndefined();
 	});
 });

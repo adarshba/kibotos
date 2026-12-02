@@ -1,3 +1,4 @@
+use kibotos_core::webhook::{HookAction, Thread};
 use kibotos_core::{Event, IssueState};
 use serde::Serialize;
 use sqlx::postgres::PgRow;
@@ -8,7 +9,7 @@ use utoipa::ToSchema;
 
 use crate::labels::{LabelChip, MilestoneRef};
 use crate::repos::{Reader, next_number};
-use crate::{Edit, Error, offset};
+use crate::{Edit, Error, offset, webhooks};
 
 pub const PAGE_SIZE: i64 = 50;
 pub const TIMELINE_PAGE_SIZE: i64 = 100;
@@ -243,6 +244,7 @@ pub async fn create(conn: &mut PgConnection, issue: NewIssue<'_>) -> Result<i64,
     .bind(issue.assignees)
     .execute(&mut *conn)
     .await?;
+    webhooks::issue(conn, id, HookAction::Opened, issue.author_id).await?;
     Ok(number)
 }
 
@@ -394,7 +396,13 @@ pub async fn update(
     .bind(milestone.map(|m| m.id))
     .execute(&mut *conn)
     .await?;
-    record(conn, repo_id, current.id, actor_id, &events).await
+    record(&mut *conn, repo_id, current.id, actor_id, &events).await?;
+    let action = match state {
+        Some(IssueState::Closed) => HookAction::Closed,
+        Some(IssueState::Open) => HookAction::Reopened,
+        None => return Ok(()),
+    };
+    webhooks::issue(conn, current.id, action, actor_id).await
 }
 
 async fn relabel(
@@ -574,7 +582,7 @@ pub async fn add_comment(
     author_id: i64,
     body: &str,
 ) -> Result<Comment, Error> {
-    let comment = sqlx::query_as(concat!(
+    let comment: Comment = sqlx::query_as(concat!(
         "with c as (
             insert into issue_comments (issue_id, author_id, body) values ($1, $2, $3)
             returning *
@@ -588,8 +596,9 @@ pub async fn add_comment(
     .bind(issue_id)
     .bind(author_id)
     .bind(body)
-    .fetch_one(conn)
+    .fetch_one(&mut *conn)
     .await?;
+    webhooks::comment(conn, Thread::Issue, comment.id, author_id).await?;
     Ok(comment)
 }
 

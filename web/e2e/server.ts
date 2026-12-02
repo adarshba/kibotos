@@ -1,9 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { FullConfig } from '@playwright/test';
-import { ADMIN, SSH_BIND } from './fixtures.ts';
+import { ADMIN, RECEIVER, SSH_BIND } from './fixtures.ts';
 
 const run = (command: string, args: string[], env: NodeJS.ProcessEnv = {}, input?: string) => {
 	const done = spawnSync(command, args, {
@@ -15,6 +16,32 @@ const run = (command: string, args: string[], env: NodeJS.ProcessEnv = {}, input
 		throw new Error(`${command} ${args.join(' ')} failed:\n${done.stderr || done.error?.message}`);
 	}
 	return done.stdout;
+};
+
+const receive = async () => {
+	const hits: { path: string; headers: Record<string, string>; body: string }[] = [];
+	const server = createServer((request, response) => {
+		const chunks: Buffer[] = [];
+		request.on('data', (chunk: Buffer) => chunks.push(chunk));
+		request.on('end', () => {
+			if (request.method === 'GET' && request.url === '/_received') {
+				response.setHeader('content-type', 'application/json');
+				response.end(JSON.stringify(hits));
+				return;
+			}
+			hits.push({
+				path: request.url ?? '',
+				headers: Object.fromEntries(
+					Object.entries(request.headers).map(([name, value]) => [name, String(value)])
+				),
+				body: Buffer.concat(chunks).toString('utf8')
+			});
+			response.end('ok');
+		});
+	});
+	const { hostname, port } = new URL(RECEIVER);
+	await new Promise<void>((ready) => server.listen(Number(port), hostname, ready));
+	return server;
 };
 
 const waitUntilReady = async (url: string, server: ReturnType<typeof spawn>) => {
@@ -47,12 +74,14 @@ export default async (config: FullConfig) => {
 		KIBOTOS_DATA_DIR: dataDir,
 		KIBOTOS_BIND: new URL(config.projects[0]?.use.baseURL ?? '').host,
 		KIBOTOS_SSH_BIND: SSH_BIND,
-		KIBOTOS_SIGNUP: 'open'
+		KIBOTOS_SIGNUP: 'open',
+		KIBOTOS_WEBHOOK_ALLOW: `${new URL(RECEIVER).hostname}/32`
 	};
 
 	run('createdb', [`--maintenance-db=${maintenance}`, name]);
 	let server: ReturnType<typeof spawn> | undefined;
 	let runner: ReturnType<typeof spawn> | undefined;
+	const receiver = await receive();
 	const stop = async (child: ReturnType<typeof spawn> | undefined) => {
 		if (!child || child.exitCode !== null) return;
 		const exited = new Promise((wake) => child.once('exit', wake));
@@ -62,6 +91,7 @@ export default async (config: FullConfig) => {
 	const teardown = async () => {
 		await stop(runner);
 		await stop(server);
+		await new Promise((closed) => receiver.close(closed));
 		run('dropdb', [`--maintenance-db=${maintenance}`, '--force', '--if-exists', name]);
 		rmSync(dataDir, { recursive: true, force: true });
 	};

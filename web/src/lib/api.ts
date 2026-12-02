@@ -1,7 +1,15 @@
 import { redirect } from '@sveltejs/kit';
 import { goto, refreshAll } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { ERRORS, ISSUE_SEARCH_LIMIT, JOB_STATES, LOG_PAGE, ROLES } from '#lib/constants.ts';
+import {
+	ERRORS,
+	ISSUE_SEARCH_LIMIT,
+	JOB_STATES,
+	LOG_PAGE,
+	ROLES,
+	SEARCH_LIMIT,
+	SEARCH_TYPES
+} from '#lib/constants.ts';
 import type {
 	Activity,
 	BranchPage,
@@ -13,8 +21,15 @@ import type {
 	Contents,
 	CreatedRunner,
 	CreatedToken,
+	CreatedWebhook,
+	Delivery,
+	DeliveryPage,
+	DeliverySummary,
+	DeployKey,
+	DeployKeyRequest,
 	Diff,
 	ErrorBody,
+	GrantRequest,
 	Issue,
 	IssuePage,
 	IssueQuery,
@@ -28,12 +43,13 @@ import type {
 	LogChunk,
 	LoginRequest,
 	LogPage,
+	MarkdownRequest,
 	Matcher,
 	MatcherPreview,
-	MarkdownRequest,
 	Member,
-	MergeRequest,
+	Membership,
 	MergedPull,
+	MergeRequest,
 	Meta,
 	Method,
 	Milestone,
@@ -41,16 +57,21 @@ import type {
 	MilestoneState,
 	MilestoneUpdateRequest,
 	NoteActions,
+	OpenApiDocument,
+	Org,
+	OrgRequest,
+	OrgUpdateRequest,
+	Owner,
 	PasswordRequest,
 	Pipeline,
 	PipelinePage,
 	PipelineQuery,
-	Profile,
 	ProfileRequest,
 	Pull,
+	PullChange,
 	PullComment,
-	PullCommits,
 	PullCommentRequest,
+	PullCommits,
 	PullPage,
 	PullQuery,
 	PullRequest,
@@ -71,20 +92,32 @@ import type {
 	ReviewerConditionUpdateRequest,
 	ReviewRequest,
 	Role,
+	RoleRequest,
 	Runner,
 	RunnerRequest,
 	RunRequest,
+	SearchQuery,
+	SearchResults,
 	SignupRequest,
 	SshKey,
 	TagPage,
 	Task,
 	TaskRequest,
 	TaskUpdateRequest,
+	Team,
+	TeamDetail,
+	TeamMember,
+	TeamRequest,
+	TeamUpdateRequest,
 	Timeline,
 	TimelineItem,
 	Token,
 	TokenRequest,
-	User
+	TransferRequest,
+	User,
+	Webhook,
+	WebhookRequest,
+	WebhookUpdateRequest
 } from '#lib/types';
 
 export class ApiError extends Error {
@@ -255,6 +288,34 @@ export const pipelineHref = (owner: string, repo: string, id: number, job?: numb
 				job
 			});
 
+export const searchQuery = (url: URL): SearchQuery => {
+	const type = url.searchParams.get('type');
+	return {
+		q: url.searchParams.get('q')?.trim().slice(0, SEARCH_LIMIT) ?? '',
+		type: SEARCH_TYPES.find((option) => option.type === type)?.type ?? 'repos',
+		repo: url.searchParams.get('repo')?.trim() || undefined,
+		page: pageOf(url)
+	};
+};
+
+export const searchHref = (query: Partial<SearchQuery> = {}) => {
+	const params = search({
+		q: query.q || undefined,
+		type: query.type === 'repos' ? undefined : query.type,
+		repo: query.repo,
+		page: query.page === 1 ? undefined : query.page
+	});
+	return params.size ? resolve(`/search?${params}`) : resolve('/search');
+};
+
+export const pullChange = (
+	shown: Pick<Pull, 'state' | 'head_sha'>,
+	latest: Pick<Pull, 'state' | 'head_sha'>
+): PullChange | undefined => {
+	if (latest.state !== 'open') return latest.state === shown.state ? undefined : latest.state;
+	return latest.head_sha === shown.head_sha ? undefined : 'pushed';
+};
+
 const parsed = (text: string): unknown => {
 	try {
 		return JSON.parse(text);
@@ -386,6 +447,13 @@ const issuePath = (owner: string, name: string, number: number) =>
 const pullPath = (owner: string, name: string, number: number) =>
 	`${repoPath(owner, name)}/pulls/${number}`;
 
+const hookPath = (owner: string, name: string, id: number) =>
+	`${repoPath(owner, name)}/hooks/${id}`;
+
+const orgPath = (org: string) => `/orgs/${encodeURIComponent(org)}`;
+
+const teamPath = (org: string, team: string) => `${orgPath(org)}/teams/${encodeURIComponent(team)}`;
+
 const pipelinePath = (owner: string, name: string, id: number) =>
 	`${repoPath(owner, name)}/pipelines/${id}`;
 
@@ -413,8 +481,6 @@ export const api = {
 	myRepos: (page: number, from: Origin) => get<Repo[]>(`/user/repos?page=${page}`, from),
 	repos: (page: number, owner?: string) =>
 		call('GET', `/repos?${search({ owner, page })}`).then(read<Repo[]>),
-	profile: (username: string) =>
-		call('GET', `/users/${encodeURIComponent(username)}`).then(read<Profile>),
 	createRepo: (body: RepoRequest) => send('POST', '/repos', body).then(read<RepoDetail>),
 	repo: (owner: string, name: string) => call('GET', repoPath(owner, name)).then(read<RepoDetail>),
 	updateRepo: (owner: string, name: string, body: RepoUpdateRequest) =>
@@ -524,6 +590,8 @@ export const api = {
 		send('POST', `${repoPath(owner, name)}/markdown`, body).then(read<Rendered>),
 	members: (owner: string, name: string) =>
 		call('GET', `${repoPath(owner, name)}/members`).then(read<Member[]>),
+	collaborators: (owner: string, name: string) =>
+		call('GET', `${repoPath(owner, name)}/collaborators`).then(read<Member[]>),
 	setCollaborator: (owner: string, name: string, username: string, body: CollaboratorRequest) =>
 		send(
 			'PUT',
@@ -585,7 +653,63 @@ export const api = {
 	runners: (from: Origin) => get<Runner[]>('/admin/runners', from),
 	createRunner: (body: RunnerRequest) =>
 		send('POST', '/admin/runners', body).then(read<CreatedRunner>),
-	deleteRunner: (id: number) => send('DELETE', `/admin/runners/${id}`).then(done)
+	deleteRunner: (id: number) => send('DELETE', `/admin/runners/${id}`).then(done),
+	owner: (name: string) => call('GET', `/owners/${encodeURIComponent(name)}`).then(read<Owner>),
+	myOrgs: () => call('GET', '/user/orgs').then(read<Membership[]>),
+	createOrg: (body: OrgRequest) => send('POST', '/orgs', body).then(read<Org>),
+	updateOrg: (org: string, body: OrgUpdateRequest) =>
+		send('PATCH', orgPath(org), body).then(read<Org>),
+	orgMembers: (org: string) => call('GET', `${orgPath(org)}/members`).then(read<Member[]>),
+	setOrgMember: (org: string, username: string, body: RoleRequest) =>
+		send('PUT', `${orgPath(org)}/members/${encodeURIComponent(username)}`, body).then(read<Member>),
+	removeOrgMember: (org: string, username: string) =>
+		send('DELETE', `${orgPath(org)}/members/${encodeURIComponent(username)}`).then(done),
+	teams: (org: string) => call('GET', `${orgPath(org)}/teams`).then(read<Team[]>),
+	createTeam: (org: string, body: TeamRequest) =>
+		send('POST', `${orgPath(org)}/teams`, body).then(read<Team>),
+	team: (org: string, team: string) => call('GET', teamPath(org, team)).then(read<TeamDetail>),
+	updateTeam: (org: string, team: string, body: TeamUpdateRequest) =>
+		send('PATCH', teamPath(org, team), body).then(read<TeamDetail>),
+	deleteTeam: (org: string, team: string) => send('DELETE', teamPath(org, team)).then(done),
+	addTeamMember: (org: string, team: string, username: string) =>
+		send('PUT', `${teamPath(org, team)}/members/${encodeURIComponent(username)}`).then(
+			read<TeamMember>
+		),
+	removeTeamMember: (org: string, team: string, username: string) =>
+		send('DELETE', `${teamPath(org, team)}/members/${encodeURIComponent(username)}`).then(done),
+	grantTeam: (org: string, team: string, repo: string, body: GrantRequest) =>
+		send('PUT', `${teamPath(org, team)}/repos/${encodeURIComponent(repo)}`, body).then(done),
+	revokeTeam: (org: string, team: string, repo: string) =>
+		send('DELETE', `${teamPath(org, team)}/repos/${encodeURIComponent(repo)}`).then(done),
+	transferRepo: (owner: string, name: string, body: TransferRequest) =>
+		send('POST', `${repoPath(owner, name)}/transfer`, body).then(read<RepoDetail>),
+	hooks: (owner: string, name: string) =>
+		call('GET', `${repoPath(owner, name)}/hooks`).then(read<Webhook[]>),
+	createHook: (owner: string, name: string, body: WebhookRequest) =>
+		send('POST', `${repoPath(owner, name)}/hooks`, body).then(read<CreatedWebhook>),
+	updateHook: (owner: string, name: string, id: number, body: WebhookUpdateRequest) =>
+		send('PATCH', hookPath(owner, name, id), body).then(read<Webhook>),
+	deleteHook: (owner: string, name: string, id: number) =>
+		send('DELETE', hookPath(owner, name, id)).then(done),
+	testHook: (owner: string, name: string, id: number) =>
+		send('POST', `${hookPath(owner, name, id)}/test`).then(read<DeliverySummary>),
+	deliveries: (owner: string, name: string, id: number, page: number) =>
+		call('GET', `${hookPath(owner, name, id)}/deliveries?page=${page}`).then(read<DeliveryPage>),
+	delivery: (owner: string, name: string, id: number, delivery: number) =>
+		call('GET', `${hookPath(owner, name, id)}/deliveries/${delivery}`).then(read<Delivery>),
+	redeliver: (owner: string, name: string, id: number, delivery: number) =>
+		send('POST', `${hookPath(owner, name, id)}/deliveries/${delivery}/redeliver`).then(
+			read<DeliverySummary>
+		),
+	deployKeys: (owner: string, name: string) =>
+		call('GET', `${repoPath(owner, name)}/keys`).then(read<DeployKey[]>),
+	addDeployKey: (owner: string, name: string, body: DeployKeyRequest) =>
+		send('POST', `${repoPath(owner, name)}/keys`, body).then(read<DeployKey>),
+	removeDeployKey: (owner: string, name: string, id: number) =>
+		send('DELETE', `${repoPath(owner, name)}/keys/${id}`).then(done),
+	search: ({ q, type, repo, page }: SearchQuery) =>
+		call('GET', `/search?${search({ q, type, repo, page })}`).then(read<SearchResults>),
+	openapi: () => call('GET', '/openapi.json').then(read<OpenApiDocument>)
 };
 
 export const pullNoteActions = (owner: string, name: string, number: number) => {

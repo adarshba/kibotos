@@ -190,3 +190,42 @@ test('git refuses anonymous readers, read-only tokens and unknown keys until the
 	expect(published.status()).toBe(200);
 	box.ok(['clone', '--quiet', remote, 'public']);
 });
+
+test('a read-only deploy key clones over SSH, can’t push and can’t also be a user key', async ({
+	page
+}) => {
+	const owner = await signUp(page.request);
+	const name = unique('deployed');
+	await createRepo(page.request, name);
+	const box = sandbox();
+	const key = box.keygen('id_deploy');
+
+	await page.goto(`/${owner}/${name}/settings/deploy-keys`);
+	await page.getByLabel('Title').fill('build server');
+	await page.getByLabel('Public key').fill(key);
+	await page.getByRole('button', { name: 'Add deploy key' }).click();
+	await expect(page.getByText('Read-only', { exact: true })).toBeVisible();
+
+	const remote = `ssh://git@${SSH_BIND}/${owner}/${name}.git`;
+	box.ok(['clone', '--quiet', remote, 'work'], box.home, 'id_deploy');
+	box.ok(['symbolic-ref', 'HEAD', 'refs/heads/main'], box.dir('work'));
+	box.write('work', 'README.md', '# Deployed\n');
+	box.commitAll('work', 'Try to write');
+	const push = box.git(['push', '--quiet', 'origin', 'main'], box.dir('work'), 'id_deploy');
+	expect(push.status).not.toBe(0);
+	expect(push.stderr).toContain('deploy key is read-only');
+
+	const elsewhere = unique('elsewhere');
+	await createRepo(page.request, elsewhere);
+	const stray = box.git(
+		['clone', '--quiet', `ssh://git@${SSH_BIND}/${owner}/${elsewhere}.git`, 'stray'],
+		box.home,
+		'id_deploy'
+	);
+	expect(stray.status).not.toBe(0);
+
+	await page.goto('/settings/keys');
+	await page.getByLabel('Public key').fill(key);
+	await page.getByRole('button', { name: 'Add key' }).click();
+	await expect(page.getByText('That key is already in use.')).toBeVisible();
+});

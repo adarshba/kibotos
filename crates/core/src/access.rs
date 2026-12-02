@@ -67,6 +67,38 @@ wire_enum!(Role, "role", {
     Owner => "owner",
 });
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum TeamRole {
+    Reporter,
+    Developer,
+    Maintainer,
+}
+
+wire_enum!(TeamRole, "team role", {
+    Reporter => "reporter",
+    Developer => "developer",
+    Maintainer => "maintainer",
+});
+
+impl From<TeamRole> for Role {
+    fn from(role: TeamRole) -> Self {
+        match role {
+            TeamRole::Reporter => Role::Reporter,
+            TeamRole::Developer => Role::Developer,
+            TeamRole::Maintainer => Role::Maintainer,
+        }
+    }
+}
+
+impl TryFrom<Role> for TeamRole {
+    type Error = ParseError;
+
+    fn try_from(role: Role) -> Result<Self, ParseError> {
+        role.as_str().parse()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 pub enum Scope {
     #[serde(rename = "repo:read")]
@@ -189,6 +221,25 @@ mod tests {
             Role::Owner
         );
         check!(Scope::RepoRead, Scope::RepoWrite, Scope::Admin);
+        check!(
+            TeamRole::Reporter,
+            TeamRole::Developer,
+            TeamRole::Maintainer
+        );
+    }
+
+    #[test]
+    fn team_roles_stop_below_owner() {
+        assert!("owner".parse::<TeamRole>().is_err());
+        assert!(TeamRole::try_from(Role::Owner).is_err());
+        for role in [
+            TeamRole::Reporter,
+            TeamRole::Developer,
+            TeamRole::Maintainer,
+        ] {
+            assert_eq!(TeamRole::try_from(Role::from(role)), Ok(role));
+            assert!(Role::from(role) < Role::Owner);
+        }
     }
 
     #[test]

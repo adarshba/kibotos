@@ -1,8 +1,11 @@
 import { createContext } from 'svelte';
 import type {
 	CollaboratorRequest,
+	DeliveryStatus,
 	Failure,
 	FormState,
+	HookEvent,
+	HttpMethod,
 	JobStatus,
 	MatcherKind,
 	PullState,
@@ -10,6 +13,7 @@ import type {
 	RestrictionKind,
 	Role,
 	Scope,
+	SearchType,
 	Strategy,
 	Trigger
 } from '#lib/types';
@@ -35,6 +39,21 @@ export const COLLABORATOR_ROLES = [
 	{ role: 'developer', label: 'Developer', hint: 'Also pushes and triages issues.' },
 	{ role: 'maintainer', label: 'Maintainer', hint: 'Also manages settings and collaborators.' }
 ] as const satisfies readonly { role: CollaboratorRequest['role']; label: string; hint: string }[];
+
+export const ORG_ROLES = [
+	{
+		role: 'reporter',
+		label: 'Reporter',
+		hint: 'Reads every repository in the organization, opens issues and comments.'
+	},
+	{ role: 'developer', label: 'Developer', hint: 'Also pushes to every repository.' },
+	{
+		role: 'maintainer',
+		label: 'Maintainer',
+		hint: 'Also creates repositories and manages their settings.'
+	},
+	{ role: 'owner', label: 'Owner', hint: 'Also manages members, teams and the organization.' }
+] as const satisfies readonly { role: Role; label: string; hint: string }[];
 
 export const ROLES = [
 	'reporter',
@@ -136,6 +155,52 @@ export const TRIGGERS = {
 	manual: 'Manual'
 } as const satisfies Record<Trigger, string>;
 
+export const WEBHOOK_EVENTS = [
+	{ event: 'push', label: 'Pushes', hint: 'Branches and tags pushed, created or deleted.' },
+	{
+		event: 'pull_request',
+		label: 'Pull requests',
+		hint: 'Opened, updated, merged, declined or reopened.'
+	},
+	{ event: 'issue', label: 'Issues', hint: 'Opened, closed or reopened.' },
+	{ event: 'comment', label: 'Comments', hint: 'On issues and pull requests.' },
+	{ event: 'pipeline', label: 'Pipelines', hint: 'A pipeline finished.' }
+] as const satisfies readonly { event: HookEvent; label: string; hint: string }[];
+
+export const DELIVERY_STATES = {
+	pending: { label: 'Pending', tone: 'idle' },
+	delivering: { label: 'Delivering', tone: 'busy' },
+	succeeded: { label: 'Succeeded', tone: 'ok' },
+	failed: { label: 'Failed', tone: 'bad' }
+} as const satisfies Record<
+	DeliveryStatus,
+	{ label: string; tone: 'idle' | 'busy' | 'ok' | 'bad' }
+>;
+
+export const WEBHOOK_SECRET = { min: 16, max: 256 } as const;
+
+export const SEARCH_TYPES = [
+	{ type: 'repos', label: 'Repositories' },
+	{ type: 'issues', label: 'Issues' },
+	{ type: 'pulls', label: 'Pull requests' },
+	{ type: 'code', label: 'Code' }
+] as const satisfies readonly { type: SearchType; label: string }[];
+
+export const SEARCH_LIMIT = 256;
+
+export const HTTP_METHODS = [
+	'get',
+	'post',
+	'put',
+	'patch',
+	'delete',
+	'head',
+	'options',
+	'trace'
+] as const satisfies readonly HttpMethod[];
+
+export const PULL_WATCH_MS = 15_000;
+
 export const LOG_PAGE = 1000;
 
 export const PIPELINE_POLL_MS = 2000;
@@ -186,6 +251,15 @@ export const ERRORS: Readonly<Partial<Record<string, Failure>>> = {
 	finished: { message: 'This pipeline has already finished.' },
 	not_finished: { message: 'A pipeline can be retried once it has finished.' },
 	runner_exists: { message: 'There is already a runner with that name.', field: 'name' },
+	name_taken: {
+		message: 'That name is taken by a user or an organization.',
+		field: 'name'
+	},
+	last_owner: {
+		message: 'An organization needs at least one owner. Make someone else an owner first.'
+	},
+	team_exists: { message: 'This organization already has a team with that name.', field: 'name' },
+	webhook_disabled: { message: 'This webhook is turned off. Turn it on to send deliveries.' },
 	forbidden: { message: 'You don’t have permission to do that.' },
 	csrf_required: { message: 'The request was blocked. Reload the page and try again.' }
 };

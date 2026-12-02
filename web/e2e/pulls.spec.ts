@@ -365,3 +365,23 @@ test('on a phone an inline thread fits the screen and the list reads source into
 	);
 	await page.close();
 });
+
+test('alice’s open pull request page says when bob pushes to its branch', async () => {
+	bobs.branch('moving');
+	bobs.commit('moving.txt', 'one\n', 'Start moving');
+	bobs.push('moving');
+	const number = await openPull(bob, 'moving', 'Moving target');
+
+	const page = await alice.context.newPage();
+	await page.goto(repoPath(`/pulls/${number}`));
+	await expect(page.getByRole('heading', { name: `Moving target #${number}` })).toBeVisible();
+	bobs.commit('moving.txt', 'two\n', 'Keep moving');
+	bobs.push('moving');
+
+	const banner = page.getByRole('status').filter({ hasText: 'New commits were pushed.' });
+	await expect(banner).toBeVisible({ timeout: 25_000 });
+	await banner.getByRole('button', { name: 'Reload' }).click();
+	await expect(banner).toHaveCount(0);
+	await expect(tab(page, /^Commits/)).toContainText('2');
+	await page.close();
+});

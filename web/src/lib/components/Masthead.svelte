@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
+	import { SEARCH_LIMIT } from '#lib/constants.ts';
 	import type { User } from '#lib/types';
 
 	let { user }: { user?: User } = $props();
@@ -9,6 +11,8 @@
 	let open = $state(false);
 	let menu: HTMLDetailsElement | undefined = $state();
 	let summary: HTMLElement | undefined = $state();
+
+	const query = $derived(page.route.id === '/search' ? (page.url.searchParams.get('q') ?? '') : '');
 
 	const initial = $derived((user?.display_name || user?.username || '').charAt(0).toUpperCase());
 
@@ -50,7 +54,32 @@
 			kibotos
 		</a>
 
+		<form
+			role="search"
+			action={resolve('/search')}
+			class="hidden max-w-xs flex-1 md:block"
+			data-sveltekit-keepfocus
+		>
+			<label class="sr-only" for="masthead-search">Search</label>
+			<input
+				id="masthead-search"
+				type="search"
+				name="q"
+				value={query}
+				required
+				maxlength={SEARCH_LIMIT}
+				placeholder="Search"
+				class="w-full rounded-md border border-on-masthead/30 bg-on-masthead/10 px-3 py-1.5 text-sm text-on-masthead placeholder:text-on-masthead/70 focus:bg-on-masthead/20"
+			/>
+		</form>
+
 		<div class="flex items-center gap-4">
+			<a
+				href={resolve('/search')}
+				class="rounded-sm font-semibold underline-offset-4 hover:underline md:hidden"
+			>
+				Search
+			</a>
 			<a
 				href={resolve('/explore')}
 				class="rounded-sm font-semibold underline-offset-4 hover:underline"
@@ -101,6 +130,11 @@
 						</li>
 						<li>
 							<a href={resolve('/new')} class="block px-4 py-2 hover:bg-band">New repository</a>
+						</li>
+						<li>
+							<a href={resolve('/orgs/new')} class="block px-4 py-2 hover:bg-band">
+								New organization
+							</a>
 						</li>
 						<li>
 							<a href={resolve('/settings/profile')} class="block px-4 py-2 hover:bg-band">

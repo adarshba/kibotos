@@ -15,7 +15,6 @@ export type ProfileRequest = Schemas['ProfileRequest'];
 export type PasswordRequest = Schemas['PasswordRequest'];
 export type TokenRequest = Schemas['TokenRequest'];
 export type KeyRequest = Schemas['KeyRequest'];
-export type RepoRequest = Schemas['RepoRequest'];
 export type RepoUpdateRequest = Schemas['RepoUpdateRequest'];
 export type ErrorBody = Schemas['ErrorBody'];
 
@@ -164,6 +163,41 @@ export type Runner = Schemas['Runner'];
 export type RunnerRequest = Schemas['RunnerRequest'];
 export type CreatedRunner = Schemas['CreatedRunner'];
 
+export type OwnerKind = Schemas['OwnerKind'];
+export type Owner = Schemas['Owner'];
+export type Org = Schemas['Org'];
+export type OrgRequest = Schemas['OrgRequest'];
+export type OrgUpdateRequest = Schemas['OrgUpdateRequest'];
+export type Membership = Schemas['UserOrg'];
+export type RoleRequest = Schemas['RoleRequest'];
+export type TeamRole = Schemas['TeamRole'];
+export type Team = Schemas['Team'];
+export type TeamMember = Schemas['TeamMember'];
+export type TeamGrant = Schemas['TeamGrant'];
+export type TeamDetail = Schemas['TeamDetail'];
+export type TeamRequest = Schemas['TeamRequest'];
+export type TeamUpdateRequest = Schemas['TeamUpdateRequest'];
+export type GrantRequest = Schemas['GrantRequest'];
+export type RepoRequest = Schemas['RepoRequest'];
+export type TransferRequest = Schemas['TransferRequest'];
+
+export type HookEvent = Schemas['HookEvent'];
+export type DeliveryStatus = Schemas['DeliveryStatus'];
+export type DeliverySummary = Schemas['DeliverySummary'];
+export type Delivery = Schemas['Delivery'];
+export type DeliveryPage = Schemas['DeliveryPage'];
+export type Webhook = Schemas['Webhook'];
+export type WebhookRequest = Schemas['WebhookRequest'];
+export type WebhookUpdateRequest = Schemas['WebhookUpdateRequest'];
+export type CreatedWebhook = Schemas['CreatedWebhook'];
+export type DeployKey = Schemas['DeployKey'];
+export type DeployKeyRequest = Schemas['DeployKeyRequest'];
+
+export type SearchType = Schemas['SearchType'];
+export type Segment = Schemas['Segment'];
+export type Hit = Schemas['Hit'];
+export type SearchResults = Schemas['SearchResults'];
+
 export type Line = { side: Side; line: number };
 
 export type PullQuery = {
@@ -174,6 +208,8 @@ export type PullQuery = {
 };
 
 export type PipelineQuery = { ref?: string; page: number };
+
+export type SearchQuery = { q: string; type: SearchType; repo?: string; page: number };
 
 export type IssueFilter = 'label' | 'assignee' | 'author' | 'milestone';
 
@@ -207,3 +243,64 @@ export type FieldProps = {
 	'aria-invalid': boolean | undefined;
 	'aria-describedby': string | undefined;
 };
+
+export type HttpMethod = 'get' | 'put' | 'post' | 'delete' | 'options' | 'head' | 'patch' | 'trace';
+
+export type Schema = {
+	$ref?: string;
+	type?: string | string[];
+	format?: string;
+	description?: string;
+	enum?: unknown[];
+	properties?: Record<string, Schema>;
+	required?: string[];
+	additionalProperties?: boolean | Schema;
+	items?: Schema;
+	oneOf?: Schema[];
+	anyOf?: Schema[];
+	allOf?: Schema[];
+};
+
+export type Parameter = {
+	name: string;
+	in: string;
+	description?: string;
+	required?: boolean;
+	schema?: Schema;
+};
+
+export type Content = Record<string, { schema?: Schema }>;
+
+export type Operation = {
+	tags?: string[];
+	summary?: string;
+	description?: string;
+	operationId?: string;
+	deprecated?: boolean;
+	parameters?: Parameter[];
+	requestBody?: { description?: string; required?: boolean; content?: Content };
+	responses?: Record<string, { description?: string; content?: Content }>;
+	security?: Record<string, string[]>[];
+};
+
+export type SecurityScheme = {
+	type: string;
+	scheme?: string;
+	bearerFormat?: string;
+	in?: string;
+	name?: string;
+};
+
+export type OpenApiDocument = {
+	openapi: string;
+	info: { title: string; version: string; description?: string };
+	paths: Record<string, Partial<Record<HttpMethod, Operation>>>;
+	components?: {
+		schemas?: Record<string, Schema>;
+		securitySchemes?: Record<string, SecurityScheme>;
+	};
+};
+
+export type Endpoint = { method: HttpMethod; path: string; operation: Operation };
+
+export type PullChange = 'pushed' | 'merged' | 'declined';

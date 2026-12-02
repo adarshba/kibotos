@@ -18,7 +18,7 @@
 		"format": "prettier --write .",
 		"test": "bun test src",
 		"test:e2e": "playwright test",
-		"gen:api": "cargo run --quiet --locked --bin kibotos -- openapi > openapi.json && openapi-typescript openapi.json --output src/lib/types/api.ts && prettier --write openapi.json src/lib/types/api.ts"
+		"gen:api": "cargo run --quiet --locked --bin kibotos -- openapi > openapi.json && openapi-typescript openapi.json --default-non-nullable false --output src/lib/types/api.ts && prettier --write openapi.json src/lib/types/api.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

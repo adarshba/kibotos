@@ -6,13 +6,14 @@ use axum::{Json, Router};
 use kibotos_git::Store;
 use serde::Serialize;
 use sqlx::PgPool;
-use tokio::sync::Semaphore;
+use tokio::sync::{OnceCell, Semaphore};
 use utoipa::ToSchema;
 
 use crate::auth::{Limiter, Passwords};
 use crate::ci::{Hub, Streams};
 use crate::error::AppError;
 use crate::hook::HookEnv;
+use crate::outbound::Outbound;
 use crate::{api, web};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum, Serialize, ToSchema)]
@@ -36,6 +37,9 @@ pub struct AppState {
     pub history_slots: Arc<Semaphore>,
     pub hub: Hub,
     pub streams: Streams,
+    pub hooks: Outbound,
+    pub images: Outbound,
+    image_key: Arc<OnceCell<Arc<[u8]>>>,
 }
 
 impl AppState {
@@ -64,7 +68,22 @@ impl AppState {
             history_slots: Arc::new(Semaphore::new(cpus.div_ceil(4))),
             hub: Hub::default(),
             streams: Streams::default(),
+            hooks: Outbound::new(Vec::new()),
+            images: Outbound::new(Vec::new()),
+            image_key: Arc::default(),
         }
+    }
+
+    pub async fn image_key(&self) -> Result<Arc<[u8]>, AppError> {
+        let key = self
+            .image_key
+            .get_or_try_init(|| async {
+                kibotos_db::instance_key(&self.db, "image_proxy")
+                    .await
+                    .map(Arc::from)
+            })
+            .await?;
+        Ok(key.clone())
     }
 }
 

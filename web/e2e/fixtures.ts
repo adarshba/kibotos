@@ -18,6 +18,18 @@ export const ORIGIN = 'http://127.0.0.1:38110';
 
 export const SSH_BIND = '127.0.0.1:38122';
 
+export const RECEIVER = 'http://127.0.0.1:38150';
+
+export const received = async (path: string) => {
+	const response = await fetch(`${RECEIVER}/_received`);
+	const hits = (await response.json()) as {
+		path: string;
+		headers: Record<string, string>;
+		body: string;
+	}[];
+	return hits.filter((hit) => hit.path === path);
+};
+
 let sequence = 0;
 
 export const unique = (prefix: string) =>

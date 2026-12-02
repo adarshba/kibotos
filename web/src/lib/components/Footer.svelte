@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { SOURCE_URL } from '#lib/constants.ts';
 	import type { Health } from '#lib/types';
 
@@ -30,6 +31,8 @@
 			<a href={SOURCE_URL} rel="external" class="text-ink underline underline-offset-2">
 				Read the source
 			</a>
+			·
+			<a href={resolve('/help/api')} class="text-ink underline underline-offset-2">API</a>
 		</p>
 		<p class="flex items-center gap-2" role="status">
 			<span

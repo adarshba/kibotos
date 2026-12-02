@@ -61,6 +61,10 @@ pub fn validate_repo(name: &str) -> Result<(), NameError> {
     validate(name)
 }
 
+pub fn validate_team(name: &str) -> Result<(), NameError> {
+    validate(name)
+}
+
 fn validate(name: &str) -> Result<(), NameError> {
     let mut chars = name.chars();
     let first = chars.next().ok_or(NameError::Empty)?;
@@ -188,6 +192,17 @@ mod tests {
             );
             assert_eq!(validate_repo(name), Ok(()), "{name}");
         }
+    }
+
+    #[test]
+    fn team_names_follow_owner_rules_without_the_reserved_list() {
+        for name in ["devs", "admin", "new", "a.b-c_d"] {
+            assert_eq!(validate_team(name), Ok(()), "{name}");
+        }
+        for name in ["", "Devs", "-x", "a..b", "x.git", "a/b"] {
+            assert!(validate_team(name).is_err(), "{name:?}");
+        }
+        assert_eq!(validate_team(&"a".repeat(64)), Err(NameError::TooLong));
     }
 
     #[test]

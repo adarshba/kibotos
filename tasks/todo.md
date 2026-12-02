@@ -26,7 +26,7 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
 - [x] 5. Pull requests: compare, inline review, approvals, tasks, merge checks, merge/squash/ff
 - [x] 6. Branch permissions and default reviewers, enforced in hooks
 - [x] 7. CI: `.kibotos-ci.yml`, queue, runner (docker executor, opt-in process executor), live logs, PR status
-- [ ] 8. Platform: orgs, teams, webhooks, deploy keys, OpenAPI page, search
+- [x] 8. Platform: orgs, teams, webhooks, deploy keys, OpenAPI page, search
 - [ ] 9. Bitbucket DC importer
 - [ ] 10. Delivery: container image, compose, backup docs, full Playwright Firefox e2e, final review
 
@@ -36,8 +36,6 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
 - Masthead "+New" link has no space or icon between "+" and "New".
 - `kibotos serve` against an unmigrated database starts and answers every API call with 500. It should
   refuse to start while migrations are pending (phase 10, with the container entrypoint).
-- Markdown in issues and comments renders remote `<img>` sources as-is, so viewers' IPs reach any image host.
-  Add an `img-src 'self'` CSP or a same-origin image proxy (phase 8, with webhooks and platform settings).
 - PR header still reads "wants to merge" after a merge, and merged or declined PRs keep task delete and edit
   controls. Say "merged into" and make the thread read-only once a PR is closed.
 - Request bodies ignore unknown JSON fields, so a misspelt field (`description` for `body`, flat
@@ -47,5 +45,3 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
   honouring `no_deletes`/`read_only`, the default-branch guard and PR decline (phase 6 left it out as non-trivial).
 - CI checkouts have no `.git`, jobs share no artifacts or caches, images pull without registry auth, and pipelines
   are never pruned. Any runner runs any repo's jobs, and the queue is FIFO across repos (phase 7 accepted these).
-- An open PR page polls only while its pipeline runs, so a later push (new head, new pipeline) shows after a
-  reload. Bitbucket shows an "updated" banner; add one when PR pages learn about pushes (phase 8, with webhooks).

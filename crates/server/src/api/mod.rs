@@ -1,18 +1,23 @@
 mod account;
 mod branch_permissions;
 mod default_reviewers;
+mod deploy_keys;
 mod files;
 mod history;
+mod images;
 mod issues;
 mod keys;
 mod labels;
+mod orgs;
 mod pipelines;
 mod pulls;
 mod repos;
 mod reviews;
 mod runner;
 mod runners;
+mod search;
 mod tokens;
+mod webhooks;
 
 use std::collections::BTreeSet;
 use std::str::FromStr;
@@ -208,6 +213,7 @@ pub fn routes() -> (Router<AppState>, OpenApi) {
         .routes(routes!(repos::list, repos::create))
         .routes(routes!(repos::show, repos::update, repos::delete))
         .routes(routes!(repos::members))
+        .routes(routes!(repos::collaborators))
         .routes(routes!(repos::set_collaborator, repos::remove_collaborator))
         .routes(routes!(account::profile))
         .routes(routes!(issues::list, issues::create))
@@ -270,6 +276,7 @@ pub fn routes() -> (Router<AppState>, OpenApi) {
         .routes(routes!(runner::log))
         .routes(routes!(runner::finish))
         .routes(routes!(runner::source))
+        .merge(platform())
         .layer(middleware::from_fn(auth::csrf));
     let (router, mut spec) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", v1)
@@ -277,6 +284,35 @@ pub fn routes() -> (Router<AppState>, OpenApi) {
         .split_for_parts();
     finish(&mut spec);
     (router, spec)
+}
+
+fn platform() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(repos::transfer))
+        .routes(routes!(orgs::owner))
+        .routes(routes!(orgs::create))
+        .routes(routes!(orgs::update))
+        .routes(routes!(orgs::mine))
+        .routes(routes!(orgs::members))
+        .routes(routes!(orgs::set_member, orgs::remove_member))
+        .routes(routes!(orgs::teams, orgs::create_team))
+        .routes(routes!(
+            orgs::show_team,
+            orgs::update_team,
+            orgs::delete_team
+        ))
+        .routes(routes!(orgs::add_team_member, orgs::remove_team_member))
+        .routes(routes!(orgs::grant, orgs::revoke))
+        .routes(routes!(webhooks::list, webhooks::create))
+        .routes(routes!(webhooks::update, webhooks::delete))
+        .routes(routes!(webhooks::test))
+        .routes(routes!(webhooks::deliveries))
+        .routes(routes!(webhooks::delivery))
+        .routes(routes!(webhooks::redeliver))
+        .routes(routes!(deploy_keys::list, deploy_keys::create))
+        .routes(routes!(deploy_keys::delete))
+        .routes(routes!(search::search))
+        .routes(routes!(images::image))
 }
 
 pub fn openapi() -> OpenApi {
@@ -430,6 +466,18 @@ pub(crate) mod testing {
     impl TestApp {
         pub async fn new(db: PgPool) -> Self {
             Self::build(db, Signup::Open, false).await
+        }
+
+        pub fn with(self, change: impl FnOnce(&mut AppState)) -> Self {
+            let mut state = self.state;
+            change(&mut state);
+            let router = router(state.clone())
+                .layer(MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 4000))));
+            Self {
+                state,
+                router,
+                dir: self.dir,
+            }
         }
 
         pub async fn with_signup(db: PgPool, signup: Signup) -> Self {
@@ -742,11 +790,17 @@ mod tests {
 
     const ROUTES: &[&str] = &[
         "DELETE /api/v1/admin/runners/{id}",
+        "DELETE /api/v1/orgs/{org}/members/{username}",
+        "DELETE /api/v1/orgs/{org}/teams/{team}",
+        "DELETE /api/v1/orgs/{org}/teams/{team}/members/{username}",
+        "DELETE /api/v1/orgs/{org}/teams/{team}/repos/{repo}",
         "DELETE /api/v1/repos/{owner}/{name}",
         "DELETE /api/v1/repos/{owner}/{name}/branch-permissions/{id}",
         "DELETE /api/v1/repos/{owner}/{name}/collaborators/{username}",
         "DELETE /api/v1/repos/{owner}/{name}/default-reviewers/{id}",
+        "DELETE /api/v1/repos/{owner}/{name}/hooks/{id}",
         "DELETE /api/v1/repos/{owner}/{name}/issues/{number}/comments/{id}",
+        "DELETE /api/v1/repos/{owner}/{name}/keys/{id}",
         "DELETE /api/v1/repos/{owner}/{name}/labels/{id}",
         "DELETE /api/v1/repos/{owner}/{name}/milestones/{id}",
         "DELETE /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}",
@@ -755,23 +809,33 @@ mod tests {
         "DELETE /api/v1/user/sessions",
         "DELETE /api/v1/user/tokens/{id}",
         "GET /api/v1/admin/runners",
+        "GET /api/v1/image",
         "GET /api/v1/meta",
+        "GET /api/v1/orgs/{org}/members",
+        "GET /api/v1/orgs/{org}/teams",
+        "GET /api/v1/orgs/{org}/teams/{team}",
+        "GET /api/v1/owners/{name}",
         "GET /api/v1/repos",
         "GET /api/v1/repos/{owner}/{name}",
         "GET /api/v1/repos/{owner}/{name}/branch-permissions",
         "GET /api/v1/repos/{owner}/{name}/branch-permissions/preview",
         "GET /api/v1/repos/{owner}/{name}/branches",
+        "GET /api/v1/repos/{owner}/{name}/collaborators",
         "GET /api/v1/repos/{owner}/{name}/commits",
         "GET /api/v1/repos/{owner}/{name}/commits/{sha}",
         "GET /api/v1/repos/{owner}/{name}/compare",
         "GET /api/v1/repos/{owner}/{name}/contents",
         "GET /api/v1/repos/{owner}/{name}/default-reviewers",
+        "GET /api/v1/repos/{owner}/{name}/hooks",
+        "GET /api/v1/repos/{owner}/{name}/hooks/{id}/deliveries",
+        "GET /api/v1/repos/{owner}/{name}/hooks/{id}/deliveries/{delivery}",
         "GET /api/v1/repos/{owner}/{name}/issues",
         "GET /api/v1/repos/{owner}/{name}/issues/{number}",
         "GET /api/v1/repos/{owner}/{name}/issues/{number}/timeline",
         "GET /api/v1/repos/{owner}/{name}/jobs/{id}",
         "GET /api/v1/repos/{owner}/{name}/jobs/{id}/log",
         "GET /api/v1/repos/{owner}/{name}/jobs/{id}/log/stream",
+        "GET /api/v1/repos/{owner}/{name}/keys",
         "GET /api/v1/repos/{owner}/{name}/labels",
         "GET /api/v1/repos/{owner}/{name}/members",
         "GET /api/v1/repos/{owner}/{name}/milestones",
@@ -786,15 +850,20 @@ mod tests {
         "GET /api/v1/repos/{owner}/{name}/refs",
         "GET /api/v1/repos/{owner}/{name}/tags",
         "GET /api/v1/runner/jobs/{id}/source",
+        "GET /api/v1/search",
         "GET /api/v1/user",
         "GET /api/v1/user/keys",
+        "GET /api/v1/user/orgs",
         "GET /api/v1/user/repos",
         "GET /api/v1/user/tokens",
         "GET /api/v1/users/{username}",
         "GET /{owner}/{repo}/info/refs",
+        "PATCH /api/v1/orgs/{org}",
+        "PATCH /api/v1/orgs/{org}/teams/{team}",
         "PATCH /api/v1/repos/{owner}/{name}",
         "PATCH /api/v1/repos/{owner}/{name}/branch-permissions/{id}",
         "PATCH /api/v1/repos/{owner}/{name}/default-reviewers/{id}",
+        "PATCH /api/v1/repos/{owner}/{name}/hooks/{id}",
         "PATCH /api/v1/repos/{owner}/{name}/issues/{number}",
         "PATCH /api/v1/repos/{owner}/{name}/issues/{number}/comments/{id}",
         "PATCH /api/v1/repos/{owner}/{name}/labels/{id}",
@@ -807,11 +876,17 @@ mod tests {
         "POST /api/v1/auth/login",
         "POST /api/v1/auth/logout",
         "POST /api/v1/auth/signup",
+        "POST /api/v1/orgs",
+        "POST /api/v1/orgs/{org}/teams",
         "POST /api/v1/repos",
         "POST /api/v1/repos/{owner}/{name}/branch-permissions",
         "POST /api/v1/repos/{owner}/{name}/default-reviewers",
+        "POST /api/v1/repos/{owner}/{name}/hooks",
+        "POST /api/v1/repos/{owner}/{name}/hooks/{id}/deliveries/{delivery}/redeliver",
+        "POST /api/v1/repos/{owner}/{name}/hooks/{id}/test",
         "POST /api/v1/repos/{owner}/{name}/issues",
         "POST /api/v1/repos/{owner}/{name}/issues/{number}/comments",
+        "POST /api/v1/repos/{owner}/{name}/keys",
         "POST /api/v1/repos/{owner}/{name}/labels",
         "POST /api/v1/repos/{owner}/{name}/markdown",
         "POST /api/v1/repos/{owner}/{name}/milestones",
@@ -824,6 +899,7 @@ mod tests {
         "POST /api/v1/repos/{owner}/{name}/pulls/{number}/decline",
         "POST /api/v1/repos/{owner}/{name}/pulls/{number}/merge",
         "POST /api/v1/repos/{owner}/{name}/pulls/{number}/reopen",
+        "POST /api/v1/repos/{owner}/{name}/transfer",
         "POST /api/v1/runner/claim",
         "POST /api/v1/runner/jobs/{id}/finish",
         "POST /api/v1/runner/jobs/{id}/heartbeat",
@@ -832,6 +908,9 @@ mod tests {
         "POST /api/v1/user/tokens",
         "POST /{owner}/{repo}/git-receive-pack",
         "POST /{owner}/{repo}/git-upload-pack",
+        "PUT /api/v1/orgs/{org}/members/{username}",
+        "PUT /api/v1/orgs/{org}/teams/{team}/members/{username}",
+        "PUT /api/v1/orgs/{org}/teams/{team}/repos/{repo}",
         "PUT /api/v1/repos/{owner}/{name}/branch-permissions/order",
         "PUT /api/v1/repos/{owner}/{name}/collaborators/{username}",
         "PUT /api/v1/repos/{owner}/{name}/pulls/{number}/review",

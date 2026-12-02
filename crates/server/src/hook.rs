@@ -10,7 +10,7 @@ use kibotos_git::Store;
 use sqlx::{Connection, PgConnection, PgPool};
 use tokio::sync::Semaphore;
 
-use crate::{ci, pull};
+use crate::{ci, pull, webhook};
 
 const RULES_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -44,6 +44,8 @@ pub struct HookArgs {
     repo_id: i64,
     #[arg(long, env = "KIBOTOS_USER_ID")]
     user_id: Option<i64>,
+    #[arg(long, env = "KIBOTOS_DEPLOY_KEY_ID", conflicts_with = "user_id")]
+    deploy_key_id: Option<i64>,
     #[arg(long, env = "KIBOTOS_DATA_DIR")]
     data_dir: Option<PathBuf>,
 }
@@ -230,6 +232,14 @@ async fn post_receive(args: &HookArgs, updates: &[RefUpdate], git_dir: &Path) {
         );
     }
     after_push(args, &db, updates).await;
+    let sender = webhook::sender(&db, args.user_id, args.deploy_key_id).await;
+    let queued = match sender {
+        Ok(sender) => webhook::push(&db, git_dir, args.repo_id, sender, updates).await,
+        Err(err) => Err(err),
+    };
+    if let Err(err) = queued {
+        eprintln!("kibotos: warning: webhooks for this push were not queued: {err}");
+    }
     db.close().await;
 }
 
@@ -252,9 +262,7 @@ async fn after_push(args: &HookArgs, db: &PgPool, updates: &[RefUpdate]) {
             return;
         }
     };
-    if let Some(actor) = args.user_id {
-        pull::on_push(db, &store, &Semaphore::new(1), &repo, actor, updates).await;
-    }
+    pull::on_push(db, &store, &Semaphore::new(1), &repo, args.user_id, updates).await;
     for line in ci::on_push(db, &store, &repo, args.user_id, updates).await {
         eprintln!("kibotos: {line}");
     }
@@ -324,6 +332,7 @@ mod tests {
             database_url: database_url.to_owned(),
             repo_id: 1,
             user_id: Some(1),
+            deploy_key_id: None,
             data_dir: None,
         }
     }

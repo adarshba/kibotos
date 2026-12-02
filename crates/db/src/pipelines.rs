@@ -8,6 +8,7 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 
 use crate::jobs::{self, Job};
+use crate::webhooks;
 use crate::{Error, offset, parse};
 
 pub const PAGE_SIZE: i64 = 50;
@@ -263,6 +264,11 @@ pub async fn cancel(pool: &PgPool, repo_id: i64, id: i64, actor: &str) -> Result
 }
 
 pub async fn settle(conn: &mut PgConnection, id: i64) -> Result<PipelineStatus, Error> {
+    let (was,): (String,) = sqlx::query_as("select status from pipelines where id = $1")
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await?;
+    let was: PipelineStatus = parse("status", &was)?;
     let rows: Vec<(i64, String, String, Vec<String>)> = sqlx::query_as(
         "select id, name, status, needs from jobs where pipeline_id = $1 order by id",
     )
@@ -308,8 +314,11 @@ pub async fn settle(conn: &mut PgConnection, id: i64) -> Result<PipelineStatus, 
     )
     .bind(id)
     .bind(status.as_str())
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    if !was.finished() && status.finished() {
+        webhooks::pipeline(conn, id).await?;
+    }
     Ok(status)
 }
 

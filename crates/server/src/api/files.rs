@@ -7,6 +7,7 @@ use kibotos_db::repos::Repo;
 use kibotos_git::{Content, Entry, Node, Refs, Rev, TreePath};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use tokio_util::io::ReaderStream;
 use utoipa::{IntoParams, ToSchema};
 
@@ -81,7 +82,7 @@ pub(super) fn locate(repo: &Repo, location: &Location) -> Result<(Rev, TreePath)
     Ok((rev, path))
 }
 
-fn present(node: Node, path: &TreePath, repo: &Repo, rev: &Rev) -> Contents {
+fn present(node: Node, path: &TreePath, repo: &Repo, rev: &Rev, images: Arc<[u8]>) -> Contents {
     let path = path.as_str().to_owned();
     match node {
         Node::Tree {
@@ -95,6 +96,7 @@ fn present(node: Node, path: &TreePath, repo: &Repo, rev: &Rev) -> Contents {
                 name: repo.name.clone(),
                 rev: rev.as_str().to_owned(),
                 commit: commit.clone(),
+                images,
             };
             Contents::Tree {
                 readme: readme.map(|(path, text)| Readme {
@@ -185,7 +187,9 @@ pub async fn contents(
         .repos
         .node(&repo.owner, &repo.name, &rev, &path)
         .await?;
-    let contents = tokio::task::spawn_blocking(move || present(node, &path, &repo, &rev)).await?;
+    let images = state.image_key().await?;
+    let contents =
+        tokio::task::spawn_blocking(move || present(node, &path, &repo, &rev, images)).await?;
     Ok(Json(contents))
 }
 

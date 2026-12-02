@@ -16,24 +16,6 @@ macro_rules! repo_columns {
     };
 }
 
-macro_rules! role {
-    ($viewer:literal) => {
-        concat!(
-            "case
-                when r.owner_id = ",
-            $viewer,
-            " then 'owner'
-                when (select is_admin from users where id = ",
-            $viewer,
-            ") then 'owner'
-                else (select role from collaborators where repo_id = r.id and user_id = ",
-            $viewer,
-            ")
-            end as role"
-        )
-    };
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, FromRow, Serialize, ToSchema)]
 pub struct Repo {
     pub id: i64,
@@ -147,9 +129,8 @@ pub async fn find(
     let found = sqlx::query_as(concat!(
         "select ",
         repo_columns!(),
-        ", ",
-        role!("$3"),
-        ", (select count(*) from issues i where i.repo_id = r.id and i.state = 'open') as open_issues,
+        ", repo_role(r.id, $3) as role,
+        (select count(*) from issues i where i.repo_id = r.id and i.state = 'open') as open_issues,
         (select count(*) from pull_requests p where p.repo_id = r.id and p.state = 'open') as open_pulls,
         r.required_approvals, r.require_resolved_tasks, r.require_no_needs_work, r.require_passing_ci
         from repos r join owners o on o.id = r.owner_id
@@ -180,8 +161,7 @@ pub async fn list_for_user(pool: &PgPool, user_id: i64, page: i64) -> Result<Vec
         "select ",
         repo_columns!(),
         " from repos r join owners o on o.id = r.owner_id
-        where r.owner_id = $1
-            or exists (select 1 from collaborators c where c.repo_id = r.id and c.user_id = $1)
+        where repo_grant(r.id, $1) is not null
         order by r.updated_at desc, r.id desc
         limit $2 offset $3"
     ))
@@ -203,9 +183,7 @@ pub async fn list_visible(
         "select * from (
             select ",
         repo_columns!(),
-        ", ",
-        role!("$1"),
-        " from repos r join owners o on o.id = r.owner_id
+        ", repo_role(r.id, $1) as role from repos r join owners o on o.id = r.owner_id
         ) r
         where (r.visibility = 'public' or r.role is not null) and ($4::text is null or r.owner = $4)
         order by r.updated_at desc, r.id desc
@@ -261,6 +239,34 @@ pub async fn record_push(pool: &PgPool, id: i64, head: &str) -> Result<(), Error
     Ok(())
 }
 
+pub async fn transfer(
+    conn: &mut PgConnection,
+    id: i64,
+    new_owner: i64,
+) -> Result<Option<Repo>, Error> {
+    sqlx::query("delete from team_repos where repo_id = $1")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query_as(concat!(
+        "with r as (
+            update repos set owner_id = $2, updated_at = now() where id = $1 returning *
+        )
+        select ",
+        repo_columns!(),
+        " from r join owners o on o.id = r.owner_id"
+    ))
+    .bind(id)
+    .bind(new_owner)
+    .fetch_optional(conn)
+    .await
+    .map_err(|err| {
+        unique_violation(err, |constraint| {
+            (constraint == "repos_owner_id_name_key").then_some(Error::RepoExists)
+        })
+    })
+}
+
 pub async fn lock(conn: &mut PgConnection, id: i64) -> Result<bool, Error> {
     let row: Option<(i64,)> = sqlx::query_as("select id from repos where id = $1 for update")
         .bind(id)
@@ -289,19 +295,37 @@ pub async fn next_number(conn: &mut PgConnection, repo_id: i64) -> Result<i64, E
 
 pub async fn members(pool: &PgPool, repo_id: i64) -> Result<Vec<Member>, Error> {
     let members = sqlx::query_as(
-        "select o.name as username, u.display_name, m.role from (
-            select owner_id as user_id, 'owner' as role, 0 as rank from repos where id = $1
-            union all
-            select user_id, role, 1 from collaborators where repo_id = $1
+        "select * from (
+            select o.name as username, u.display_name, repo_role($1, u.id) as role
+            from users u join owners o on o.id = u.id
+            where u.id in (
+                select owner_id from repos where id = $1
+                union select user_id from collaborators where repo_id = $1
+                union select m.user_id from repos r join org_members m on m.org_id = r.owner_id
+                    where r.id = $1
+                union select tm.user_id from team_repos t join team_members tm on tm.team_id = t.team_id
+                    where t.repo_id = $1
+            )
         ) m
-        join users u on u.id = m.user_id
-        join owners o on o.id = u.id
-        order by m.rank, o.name",
+        order by m.role = 'owner' desc, m.username",
     )
     .bind(repo_id)
     .fetch_all(pool)
     .await?;
     Ok(members)
+}
+
+pub async fn collaborators(pool: &PgPool, repo_id: i64) -> Result<Vec<Member>, Error> {
+    let collaborators = sqlx::query_as(
+        "select o.name as username, u.display_name, c.role
+        from collaborators c join users u on u.id = c.user_id join owners o on o.id = u.id
+        where c.repo_id = $1
+        order by o.name",
+    )
+    .bind(repo_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(collaborators)
 }
 
 pub async fn set_collaborator(
@@ -341,18 +365,15 @@ pub async fn readers(
     repo_id: i64,
     usernames: &[String],
 ) -> Result<Vec<Reader>, Error> {
-    let readers = sqlx::query_as(concat!(
-        "select id, username from (
-            select u.id, o.name as username, r.visibility, ",
-        role!("u.id"),
-        " from repos r
-            cross join users u
-            join owners o on o.id = u.id
-            where r.id = $1 and o.name = any($2)
-        ) r
-        where r.visibility = 'public' or r.role is not null
-        order by username"
-    ))
+    let readers = sqlx::query_as(
+        "select u.id, o.name as username
+        from repos r
+        cross join users u
+        join owners o on o.id = u.id
+        where r.id = $1 and o.name = any($2)
+            and (r.visibility = 'public' or repo_role(r.id, u.id) is not null)
+        order by username",
+    )
     .bind(repo_id)
     .bind(usernames)
     .fetch_all(conn)

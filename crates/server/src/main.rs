@@ -5,19 +5,23 @@ mod ci;
 mod error;
 mod git_http;
 mod hook;
+mod outbound;
 mod pull;
 mod render;
 mod ssh;
 mod web;
+mod webhook;
 
 use std::io::{BufRead, IsTerminal};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, bail};
 use clap::{Args, Parser, Subcommand};
+use ipnet::IpNet;
 use kibotos_git::Store;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
@@ -107,6 +111,23 @@ struct ServeArgs {
     public_url: Option<String>,
     #[arg(long, env = "KIBOTOS_SSH_BIND", default_value = "127.0.0.1:2222")]
     ssh_bind: SocketAddr,
+    /// Networks webhooks may reach despite the private-address policy, comma-separated CIDRs
+    #[arg(
+        long,
+        env = "KIBOTOS_WEBHOOK_ALLOW",
+        value_parser = networks,
+        default_value = "",
+        hide_default_value = true
+    )]
+    webhook_allow: Arc<[IpNet]>,
+}
+
+fn networks(raw: &str) -> Result<Arc<[IpNet]>, ipnet::AddrParseError> {
+    raw.split(',')
+        .map(str::trim)
+        .filter(|net| !net.is_empty())
+        .map(str::parse)
+        .collect()
 }
 
 #[tokio::main]
@@ -151,6 +172,7 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
             args.data_dir.join("ssh").display()
         )
     })?;
+    let signalled = shutdown()?;
     let listener = TcpListener::bind(args.bind)
         .await
         .with_context(|| format!("binding {}", args.bind))?;
@@ -171,7 +193,7 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         data_dir: std::path::absolute(&args.data_dir)
             .context("resolving the data dir for git hooks")?,
     };
-    let state = AppState::new(
+    let mut state = AppState::new(
         db.clone(),
         repos,
         args.signup,
@@ -179,18 +201,21 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         hook,
         ssh_addr.port(),
     );
+    state.hooks = outbound::Outbound::new(args.webhook_allow);
 
     let stop = CancellationToken::new();
     let sessions = TaskTracker::new();
     tokio::spawn({
         let stop = stop.clone();
         async move {
-            shutdown().await;
+            signalled.await;
             stop.cancel();
         }
     });
     state.hub.start(db.clone(), stop.clone());
     tokio::spawn(ci::reap(db.clone(), stop.clone()));
+    let deliveries = webhook::worker(db.clone(), state.hooks.clone(), stop.clone());
+    tokio::spawn(deliveries);
     let ssh = tokio::spawn(ssh::serve(
         ssh_listener,
         key,
@@ -288,31 +313,60 @@ fn read_password() -> anyhow::Result<String> {
     Ok(line.trim_end_matches(['\r', '\n']).to_owned())
 }
 
-async fn shutdown() {
-    let ctrl_c = async {
+#[cfg(unix)]
+fn shutdown() -> anyhow::Result<impl Future<Output = ()>> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut interrupt = signal(SignalKind::interrupt()).context("listening for SIGINT")?;
+    let mut terminate = signal(SignalKind::terminate()).context("listening for SIGTERM")?;
+    Ok(async move {
+        tokio::select! {
+            _ = interrupt.recv() => {}
+            _ = terminate.recv() => {}
+        }
+        tracing::info!("shutting down");
+    })
+}
+
+#[cfg(not(unix))]
+fn shutdown() -> anyhow::Result<impl Future<Output = ()>> {
+    Ok(async {
         if let Err(err) = tokio::signal::ctrl_c().await {
             tracing::error!(%err, "listening for ctrl-c");
             std::future::pending::<()>().await;
         }
-    };
-    #[cfg(unix)]
-    let term = async {
-        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            Ok(mut signal) => {
-                signal.recv().await;
-            }
-            Err(err) => {
-                tracing::error!(%err, "listening for SIGTERM");
-                std::future::pending::<()>().await;
-            }
-        }
-    };
-    #[cfg(not(unix))]
-    let term = std::future::pending::<()>();
+        tracing::info!("shutting down");
+    })
+}
 
-    tokio::select! {
-        () = ctrl_c => {}
-        () = term => {}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn allow(value: &str) -> Result<Arc<[IpNet]>, clap::Error> {
+        let cli = Cli::try_parse_from([
+            "kibotos",
+            "serve",
+            "--database-url",
+            "postgres://localhost/kibotos",
+            "--webhook-allow",
+            value,
+        ])?;
+        let Command::Serve(args) = cli.command else {
+            unreachable!("serve parses as serve");
+        };
+        Ok(args.webhook_allow)
     }
-    tracing::info!("shutting down");
+
+    #[test]
+    fn an_empty_webhook_allow_list_means_no_exceptions() {
+        assert_eq!(allow("").unwrap().len(), 0);
+        assert_eq!(
+            allow("10.0.0.0/8, fd00::/8,").unwrap().as_ref(),
+            [
+                "10.0.0.0/8".parse::<IpNet>().unwrap(),
+                "fd00::/8".parse().unwrap()
+            ]
+        );
+        assert!(allow("10.0.0.0/8,nope").is_err());
+    }
 }
