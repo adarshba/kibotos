@@ -5,18 +5,15 @@ Decisions: `plans/architecture.md`.
 Done = all phases below merged to `main` through PRs, GitHub CI green, and the Playwright Firefox e2e suite
 passing against a release build.
 
-How each phase runs (pstack, `~/.claude/plugins/cache/cursor-plugins/pstack/0.15.50`):
+How each phase runs:
 1. Branch `phase-N-<slug>` from `main`.
-Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never fable (user's rule).
-
-2. Feature playbook: shape first (architect), then `pstack:poteto-agent` delegates, whose kickoff
-   starts with `Read <pstack>/skills/poteto-mode/worker.md before anything else.`. Backend and web run in
-   parallel only on disjoint files.
-3. `pstack:comment-sicko` pass, then interrogate: three opus-high adversaries, each with a different lens, break the
-   branch in worktrees; only findings proven by a rerun survive; a fresh delegate fixes them.
+2. Feature playbook: shape first (architect), then implementation delegates. Backend and web run in parallel only on
+   disjoint files.
+3. Comment-cleanup pass, then interrogate: three adversaries, each with a different lens, break the branch in
+   worktrees; only findings proven by a rerun survive; a fresh delegate fixes them.
 4. Verify in Firefox against the running build.
 5. PR titled `type(scope): subject`, body with Why / What changed / Scope / Tradeoffs / Blast Radius /
-   Verification. Push `--no-verify`, wait for CI green, squash-merge, tick the box here.
+   Verification. Push, wait for CI green, squash-merge, tick the box here.
 
 - [x] 0. Starters (#1): Cargo workspace, crates, first migration, `kibotos serve` with `/healthz`, SvelteKit shell embedded, dev scripts, repo CI
 - [x] 1. Foundation: signup, login, sessions, tokens, repo create/list/delete, Pagure-style shell
