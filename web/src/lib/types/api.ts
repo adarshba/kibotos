@@ -116,6 +116,22 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/repos/{owner}/{name}/collaborators/{username}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put: operations['set_collaborator'];
+		post?: never;
+		delete: operations['remove_collaborator'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/repos/{owner}/{name}/commits': {
 		parameters: {
 			query?: never;
@@ -162,6 +178,182 @@ export interface paths {
 		options?: never;
 		head?: never;
 		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/issues': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_issues'];
+		put?: never;
+		post: operations['create_issue'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/issues/{number}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['show_issue'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch: operations['update_issue'];
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/issues/{number}/comments': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['create_comment'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/issues/{number}/comments/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete: operations['delete_comment'];
+		options?: never;
+		head?: never;
+		patch: operations['update_comment'];
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/issues/{number}/timeline': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['timeline'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/labels': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_labels'];
+		put?: never;
+		post: operations['create_label'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/labels/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete: operations['delete_label'];
+		options?: never;
+		head?: never;
+		patch: operations['update_label'];
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/markdown': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['markdown'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/members': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['members'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/milestones': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_milestones'];
+		put?: never;
+		post: operations['create_milestone'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/milestones/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete: operations['delete_milestone'];
+		options?: never;
+		head?: never;
+		patch: operations['update_milestone'];
 		trace?: never;
 	};
 	'/api/v1/repos/{owner}/{name}/raw': {
@@ -340,6 +532,22 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/users/{username}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['profile'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/{owner}/{repo}/git-receive-pack': {
 		parameters: {
 			query?: never;
@@ -426,6 +634,33 @@ export interface components {
 			branches: components['schemas']['Branch'][];
 			more: boolean;
 		};
+		Can: {
+			comment: boolean;
+			edit: boolean;
+			set_state: boolean;
+			triage: boolean;
+		};
+		CollaboratorRequest: {
+			role: components['schemas']['Role'];
+		};
+		Comment: {
+			author: string | null;
+			body: string;
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			edited_at: string | null;
+			/** Format: int64 */
+			id: number;
+		};
+		CommentItem: components['schemas']['Comment'] & {
+			can_delete: boolean;
+			can_edit: boolean;
+			html: string;
+		};
+		CommentRequest: {
+			body: string;
+		};
 		CommitDetail: components['schemas']['CommitSummary'] & {
 			body: string;
 			diff: components['schemas']['Diff'];
@@ -503,6 +738,63 @@ export interface components {
 			field?: string | null;
 			message: string;
 		};
+		Event:
+			| {
+					/** @enum {string} */
+					kind: 'closed';
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'reopened';
+			  }
+			| {
+					color: string;
+					/** @enum {string} */
+					kind: 'labelled';
+					name: string;
+			  }
+			| {
+					color: string;
+					/** @enum {string} */
+					kind: 'unlabelled';
+					name: string;
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'assigned';
+					user: string;
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'unassigned';
+					user: string;
+			  }
+			| {
+					from: string | null;
+					/** @enum {string} */
+					kind: 'milestoned';
+					to: string | null;
+			  }
+			| {
+					from: string;
+					/** @enum {string} */
+					kind: 'title_changed';
+					to: string;
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'referenced';
+					/** Format: int64 */
+					source: number;
+			  };
+		EventItem: {
+			actor: string | null;
+			/** Format: date-time */
+			created_at: string;
+			event: components['schemas']['Event'];
+			/** Format: int64 */
+			id: number;
+		};
 		FileDiff: {
 			additions: number;
 			deletions: number;
@@ -523,9 +815,96 @@ export interface components {
 			/** Format: int32 */
 			old_start: number;
 		};
+		Issue: components['schemas']['IssueSummary'] & {
+			body: string;
+			can: components['schemas']['Can'];
+			closed_by: string | null;
+			html: string;
+		};
+		IssuePage: {
+			/** Format: int64 */
+			closed: number;
+			issues: components['schemas']['IssueSummary'][];
+			more: boolean;
+			/** Format: int64 */
+			open: number;
+		};
+		IssueRequest: {
+			/** @description Usernames; needs developer or above */
+			assignees?: string[] | null;
+			body?: string | null;
+			/** @description Label ids; needs developer or above */
+			labels?: number[] | null;
+			/**
+			 * Format: int64
+			 * @description Milestone id; needs developer or above
+			 */
+			milestone?: number | null;
+			title: string;
+		};
+		/** @enum {string} */
+		IssueState: 'open' | 'closed';
+		IssueSummary: {
+			assignees: string[];
+			author: string | null;
+			/** Format: date-time */
+			closed_at: string | null;
+			/** Format: int64 */
+			comments: number;
+			/** Format: date-time */
+			created_at: string;
+			labels: components['schemas']['LabelChip'][];
+			milestone: components['schemas']['MilestoneRef'] | null;
+			/** Format: int64 */
+			number: number;
+			state: components['schemas']['IssueState'];
+			title: string;
+			/** Format: date-time */
+			updated_at: string;
+		};
+		IssueUpdateRequest: {
+			/** @description Replaces the assignee set */
+			assignees?: string[] | null;
+			body?: string | null;
+			/** @description Replaces the label set */
+			labels?: number[] | null;
+			/**
+			 * Format: int64
+			 * @description An id sets it, null clears it, absent keeps it
+			 */
+			milestone?: number | null;
+			state?: components['schemas']['IssueState'] | null;
+			title?: string | null;
+		};
 		KeyRequest: {
 			key: string;
 			title?: string | null;
+		};
+		Label: {
+			color: string;
+			description: string;
+			/** Format: int64 */
+			id: number;
+			name: string;
+			/** Format: int64 */
+			open_issues: number;
+		};
+		LabelChip: {
+			color: string;
+			/** Format: int64 */
+			id: number;
+			name: string;
+		};
+		LabelRequest: {
+			/** @description Lowercase hex, like #d73a4a */
+			color: string;
+			description?: string | null;
+			name: string;
+		};
+		LabelUpdateRequest: {
+			color?: string | null;
+			description?: string | null;
+			name?: string | null;
 		};
 		/** @enum {string} */
 		LineKind: 'context' | 'added' | 'removed';
@@ -533,11 +912,56 @@ export interface components {
 			login: string;
 			password: string;
 		};
+		MarkdownRequest: {
+			text: string;
+		};
+		Member: {
+			display_name: string;
+			role: components['schemas']['Role'];
+			username: string;
+		};
 		Meta: {
 			signup: components['schemas']['Signup'];
 			/** Format: int32 */
 			ssh_port: number;
 			version: string;
+		};
+		Milestone: {
+			/** Format: int64 */
+			closed_issues: number;
+			description: string;
+			/** Format: date */
+			due_on: string | null;
+			/** Format: int64 */
+			id: number;
+			/** Format: int64 */
+			open_issues: number;
+			state: components['schemas']['MilestoneState'];
+			title: string;
+		};
+		MilestoneRef: {
+			/** Format: int64 */
+			id: number;
+			title: string;
+		};
+		MilestoneRequest: {
+			description?: string | null;
+			/** Format: date */
+			due_on?: string | null;
+			state?: components['schemas']['MilestoneState'] | null;
+			title: string;
+		};
+		/** @enum {string} */
+		MilestoneState: 'open' | 'closed';
+		MilestoneUpdateRequest: {
+			description?: string | null;
+			/**
+			 * Format: date
+			 * @description A date sets it, null clears it, absent keeps it
+			 */
+			due_on?: string | null;
+			state?: components['schemas']['MilestoneState'] | null;
+			title?: string | null;
 		};
 		PasswordRequest: {
 			current_password: string;
@@ -567,6 +991,12 @@ export interface components {
 			/** Format: date-time */
 			time: string;
 		};
+		Profile: {
+			/** Format: date-time */
+			created_at: string;
+			display_name: string;
+			username: string;
+		};
 		ProfileRequest: {
 			display_name?: string | null;
 			email?: string | null;
@@ -583,6 +1013,9 @@ export interface components {
 			branches: components['schemas']['Ref'][];
 			default_branch: string | null;
 			tags: components['schemas']['Ref'][];
+		};
+		Rendered: {
+			html: string;
 		};
 		Repo: {
 			/** Format: date-time */
@@ -602,6 +1035,8 @@ export interface components {
 		RepoDetail: components['schemas']['Repo'] & {
 			branches: number;
 			empty: boolean;
+			/** Format: int64 */
+			open_issues: number;
 			role: components['schemas']['Role'] | null;
 			tags: number;
 		};
@@ -648,6 +1083,19 @@ export interface components {
 			more: boolean;
 			tags: components['schemas']['Tag'][];
 		};
+		Timeline: {
+			items: components['schemas']['TimelineItem'][];
+			more: boolean;
+		};
+		TimelineItem:
+			| (components['schemas']['CommentItem'] & {
+					/** @enum {string} */
+					kind: 'comment';
+			  })
+			| (components['schemas']['EventItem'] & {
+					/** @enum {string} */
+					kind: 'event';
+			  });
 		Token: {
 			/** Format: date-time */
 			created_at: string;
@@ -921,6 +1369,8 @@ export interface operations {
 		parameters: {
 			query?: {
 				page?: number;
+				/** @description Only repositories of this owner */
+				owner?: string;
 			};
 			header?: never;
 			path?: never;
@@ -955,7 +1405,7 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
-			/** @description invalid page */
+			/** @description invalid page or owner */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -1337,6 +1787,170 @@ export interface operations {
 			};
 		};
 	};
+	set_collaborator: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description User to add or change */
+				username: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CollaboratorRequest'];
+			};
+		};
+		responses: {
+			/** @description The collaborator with the role */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Member'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, the user's role is above yours, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the user */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid: username is the owner, or role is owner */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	remove_collaborator: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description User to remove */
+				username: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The user is no longer a collaborator */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, the user's role is above yours, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the user */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid: username is the owner */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
 	commits: {
 		parameters: {
 			query?: {
@@ -1541,6 +2155,1429 @@ export interface operations {
 				};
 			};
 			/** @description invalid ref or path */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	list_issues: {
+		parameters: {
+			query?: {
+				/** @description open, closed or all; open when absent */
+				state?: string;
+				/** @description Label name, any case */
+				label?: string;
+				/** @description Assignee username */
+				assignee?: string;
+				/** @description Author username */
+				author?: string;
+				/** @description Milestone title, any case */
+				milestone?: string;
+				/** @description Text in the title or body */
+				q?: string;
+				page?: number;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Issues newest first, 50 a page; open and closed count every filter but state, and an unknown name matches nothing */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['IssuePage'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid state, page, q or a name */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_issue: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['IssueRequest'];
+			};
+		};
+		responses: {
+			/** @description Issue opened with the next number; #N in the body adds a referenced event to issue N */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Issue'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: labels, assignees or a milestone below developer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid title, body, labels, assignees or milestone */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	show_issue: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Issue number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The issue, its body rendered, and what you may do to it */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Issue'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the issue */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	update_issue: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Issue number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['IssueUpdateRequest'];
+			};
+		};
+		responses: {
+			/** @description Updated issue; each changed field adds a timeline event, unchanged ones add none */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Issue'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: title, body or state of someone else's issue below developer, labels, assignees or milestone below developer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the issue */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid title, body, labels, assignees or milestone */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_comment: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Issue number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CommentRequest'];
+			};
+		};
+		responses: {
+			/** @description The new comment as a timeline item */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['TimelineItem'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the issue */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid body */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	delete_comment: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Issue number */
+				number: number;
+				/** @description Comment id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Comment deleted */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: someone else's comment below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository, the issue, or a comment of this issue */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	update_comment: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Issue number */
+				number: number;
+				/** @description Comment id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CommentRequest'];
+			};
+		};
+		responses: {
+			/** @description The edited comment; edited_at is set once the body changes */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['TimelineItem'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not your comment, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository, the issue, or a comment of this issue */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid body */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	timeline: {
+		parameters: {
+			query?: {
+				page?: number;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Issue number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Comments and events oldest first, 100 a page */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Timeline'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the issue */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid page */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	list_labels: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Labels by name, with their open issue counts */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Label'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_label: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['LabelRequest'];
+			};
+		};
+		responses: {
+			/** @description Label created */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Label'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below developer or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description label_taken */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid name, color or description */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	delete_label: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Label id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Label deleted and taken off its issues */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below developer or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the label */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	update_label: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Label id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['LabelUpdateRequest'];
+			};
+		};
+		responses: {
+			/** @description Updated label; past timeline events keep the old name */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Label'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below developer or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the label */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description label_taken */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid name, color or description */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	markdown: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['MarkdownRequest'];
+			};
+		};
+		responses: {
+			/** @description The text rendered exactly as a saved comment would be */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Rendered'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid text */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	members: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The owner, then collaborators by name; the assignee picker offers these */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Member'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	list_milestones: {
+		parameters: {
+			query?: {
+				/** @description open, closed or all; open when absent */
+				state?: string;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Milestones by due date, undated last, then title */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Milestone'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid state */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_milestone: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['MilestoneRequest'];
+			};
+		};
+		responses: {
+			/** @description Milestone created, open unless asked */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Milestone'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below developer or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description milestone_taken */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid title or description */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	delete_milestone: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Milestone id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Milestone deleted; its issues keep no milestone */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below developer or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the milestone */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	update_milestone: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Milestone id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['MilestoneUpdateRequest'];
+			};
+		};
+		responses: {
+			/** @description Updated milestone */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Milestone'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below developer or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the milestone */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description milestone_taken */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid title or description */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -2453,6 +4490,65 @@ export interface operations {
 				};
 			};
 			/** @description not_found, also for another user's token */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	profile: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Username */
+				username: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The user's public profile */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Profile'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
 			404: {
 				headers: {
 					[name: string]: unknown;

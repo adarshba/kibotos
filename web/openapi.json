@@ -274,6 +274,15 @@
 							"format": "int64",
 							"minimum": 1
 						}
+					},
+					{
+						"name": "owner",
+						"in": "query",
+						"description": "Only repositories of this owner",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
 					}
 				],
 				"responses": {
@@ -311,7 +320,7 @@
 						}
 					},
 					"422": {
-						"description": "invalid page",
+						"description": "invalid page or owner",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -831,6 +840,237 @@
 				]
 			}
 		},
+		"/api/v1/repos/{owner}/{name}/collaborators/{username}": {
+			"put": {
+				"tags": ["repos"],
+				"operationId": "set_collaborator",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "username",
+						"in": "path",
+						"description": "User to add or change",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CollaboratorRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "The collaborator with the role",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Member"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, the user's role is above yours, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid: username is the owner, or role is owner",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"delete": {
+				"tags": ["repos"],
+				"operationId": "remove_collaborator",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "username",
+						"in": "path",
+						"description": "User to remove",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "The user is no longer a collaborator"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, the user's role is above yours, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid: username is the owner",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
 		"/api/v1/repos/{owner}/{name}/commits": {
 			"get": {
 				"tags": ["history"],
@@ -1168,6 +1408,2107 @@
 				},
 				"security": [
 					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/issues": {
+			"get": {
+				"tags": ["issues"],
+				"operationId": "list_issues",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "state",
+						"in": "query",
+						"description": "open, closed or all; open when absent",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "label",
+						"in": "query",
+						"description": "Label name, any case",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "assignee",
+						"in": "query",
+						"description": "Assignee username",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "author",
+						"in": "query",
+						"description": "Author username",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "milestone",
+						"in": "query",
+						"description": "Milestone title, any case",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "q",
+						"in": "query",
+						"description": "Text in the title or body",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Issues newest first, 50 a page; open and closed count every filter but state, and an unknown name matches nothing",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IssuePage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid state, page, q or a name",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["issues"],
+				"operationId": "create_issue",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/IssueRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Issue opened with the next number; #N in the body adds a referenced event to issue N",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Issue"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: labels, assignees or a milestone below developer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid title, body, labels, assignees or milestone",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/issues/{number}": {
+			"get": {
+				"tags": ["issues"],
+				"operationId": "show_issue",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Issue number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The issue, its body rendered, and what you may do to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Issue"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the issue",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"patch": {
+				"tags": ["issues"],
+				"operationId": "update_issue",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Issue number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/IssueUpdateRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Updated issue; each changed field adds a timeline event, unchanged ones add none",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Issue"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: title, body or state of someone else's issue below developer, labels, assignees or milestone below developer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the issue",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid title, body, labels, assignees or milestone",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/issues/{number}/comments": {
+			"post": {
+				"tags": ["issues"],
+				"operationId": "create_comment",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Issue number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CommentRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "The new comment as a timeline item",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TimelineItem"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the issue",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid body",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/issues/{number}/comments/{id}": {
+			"delete": {
+				"tags": ["issues"],
+				"operationId": "delete_comment",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Issue number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Comment id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Comment deleted"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: someone else's comment below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository, the issue, or a comment of this issue",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"patch": {
+				"tags": ["issues"],
+				"operationId": "update_comment",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Issue number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Comment id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CommentRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "The edited comment; edited_at is set once the body changes",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TimelineItem"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not your comment, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository, the issue, or a comment of this issue",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid body",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/issues/{number}/timeline": {
+			"get": {
+				"tags": ["issues"],
+				"operationId": "timeline",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Issue number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Comments and events oldest first, 100 a page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Timeline"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the issue",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/labels": {
+			"get": {
+				"tags": ["issues"],
+				"operationId": "list_labels",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Labels by name, with their open issue counts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Label"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["issues"],
+				"operationId": "create_label",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/LabelRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Label created",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Label"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below developer or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "label_taken",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid name, color or description",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/labels/{id}": {
+			"delete": {
+				"tags": ["issues"],
+				"operationId": "delete_label",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Label id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Label deleted and taken off its issues"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below developer or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the label",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"patch": {
+				"tags": ["issues"],
+				"operationId": "update_label",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Label id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/LabelUpdateRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Updated label; past timeline events keep the old name",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Label"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below developer or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the label",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "label_taken",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid name, color or description",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/markdown": {
+			"post": {
+				"tags": ["issues"],
+				"operationId": "markdown",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MarkdownRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "The text rendered exactly as a saved comment would be",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Rendered"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid text",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/members": {
+			"get": {
+				"tags": ["repos"],
+				"operationId": "members",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The owner, then collaborators by name; the assignee picker offers these",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Member"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/milestones": {
+			"get": {
+				"tags": ["issues"],
+				"operationId": "list_milestones",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "state",
+						"in": "query",
+						"description": "open, closed or all; open when absent",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Milestones by due date, undated last, then title",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Milestone"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid state",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["issues"],
+				"operationId": "create_milestone",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MilestoneRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Milestone created, open unless asked",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Milestone"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below developer or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "milestone_taken",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid title or description",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/milestones/{id}": {
+			"delete": {
+				"tags": ["issues"],
+				"operationId": "delete_milestone",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Milestone id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Milestone deleted; its issues keep no milestone"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below developer or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the milestone",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"patch": {
+				"tags": ["issues"],
+				"operationId": "update_milestone",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Milestone id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MilestoneUpdateRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Updated milestone",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Milestone"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below developer or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the milestone",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "milestone_taken",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid title or description",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
 					{
 						"session": []
 					},
@@ -2321,6 +4662,84 @@
 				]
 			}
 		},
+		"/api/v1/users/{username}": {
+			"get": {
+				"tags": ["user"],
+				"operationId": "profile",
+				"parameters": [
+					{
+						"name": "username",
+						"in": "path",
+						"description": "Username",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The user's public profile",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Profile"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
 		"/{owner}/{repo}/git-receive-pack": {
 			"post": {
 				"tags": ["git"],
@@ -2744,6 +5163,88 @@
 					}
 				}
 			},
+			"Can": {
+				"type": "object",
+				"required": ["edit", "set_state", "triage", "comment"],
+				"properties": {
+					"comment": {
+						"type": "boolean"
+					},
+					"edit": {
+						"type": "boolean"
+					},
+					"set_state": {
+						"type": "boolean"
+					},
+					"triage": {
+						"type": "boolean"
+					}
+				}
+			},
+			"CollaboratorRequest": {
+				"type": "object",
+				"required": ["role"],
+				"properties": {
+					"role": {
+						"$ref": "#/components/schemas/Role"
+					}
+				}
+			},
+			"Comment": {
+				"type": "object",
+				"required": ["id", "author", "body", "created_at", "edited_at"],
+				"properties": {
+					"author": {
+						"type": ["string", "null"]
+					},
+					"body": {
+						"type": "string"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"edited_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					}
+				}
+			},
+			"CommentItem": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Comment"
+					},
+					{
+						"type": "object",
+						"required": ["html", "can_edit", "can_delete"],
+						"properties": {
+							"can_delete": {
+								"type": "boolean"
+							},
+							"can_edit": {
+								"type": "boolean"
+							},
+							"html": {
+								"type": "string"
+							}
+						}
+					}
+				]
+			},
+			"CommentRequest": {
+				"type": "object",
+				"required": ["body"],
+				"properties": {
+					"body": {
+						"type": "string"
+					}
+				}
+			},
 			"CommitDetail": {
 				"allOf": [
 					{
@@ -2995,6 +5496,154 @@
 					}
 				}
 			},
+			"Event": {
+				"oneOf": [
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["closed"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["reopened"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["name", "color", "kind"],
+						"properties": {
+							"color": {
+								"type": "string"
+							},
+							"kind": {
+								"type": "string",
+								"enum": ["labelled"]
+							},
+							"name": {
+								"type": "string"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["name", "color", "kind"],
+						"properties": {
+							"color": {
+								"type": "string"
+							},
+							"kind": {
+								"type": "string",
+								"enum": ["unlabelled"]
+							},
+							"name": {
+								"type": "string"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["user", "kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["assigned"]
+							},
+							"user": {
+								"type": "string"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["user", "kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["unassigned"]
+							},
+							"user": {
+								"type": "string"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["from", "to", "kind"],
+						"properties": {
+							"from": {
+								"type": ["string", "null"]
+							},
+							"kind": {
+								"type": "string",
+								"enum": ["milestoned"]
+							},
+							"to": {
+								"type": ["string", "null"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["from", "to", "kind"],
+						"properties": {
+							"from": {
+								"type": "string"
+							},
+							"kind": {
+								"type": "string",
+								"enum": ["title_changed"]
+							},
+							"to": {
+								"type": "string"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["source", "kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["referenced"]
+							},
+							"source": {
+								"type": "integer",
+								"format": "int64"
+							}
+						}
+					}
+				]
+			},
+			"EventItem": {
+				"type": "object",
+				"required": ["id", "actor", "created_at", "event"],
+				"properties": {
+					"actor": {
+						"type": ["string", "null"]
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"event": {
+						"$ref": "#/components/schemas/Event"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					}
+				}
+			},
 			"FileDiff": {
 				"type": "object",
 				"required": ["status", "path", "old_path", "additions", "deletions", "patch"],
@@ -3056,6 +5705,200 @@
 					}
 				}
 			},
+			"Issue": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/IssueSummary"
+					},
+					{
+						"type": "object",
+						"required": ["body", "html", "closed_by", "can"],
+						"properties": {
+							"body": {
+								"type": "string"
+							},
+							"can": {
+								"$ref": "#/components/schemas/Can"
+							},
+							"closed_by": {
+								"type": ["string", "null"]
+							},
+							"html": {
+								"type": "string"
+							}
+						}
+					}
+				]
+			},
+			"IssuePage": {
+				"type": "object",
+				"required": ["issues", "more", "open", "closed"],
+				"properties": {
+					"closed": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"issues": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/IssueSummary"
+						}
+					},
+					"more": {
+						"type": "boolean"
+					},
+					"open": {
+						"type": "integer",
+						"format": "int64"
+					}
+				}
+			},
+			"IssueRequest": {
+				"type": "object",
+				"required": ["title"],
+				"properties": {
+					"assignees": {
+						"type": ["array", "null"],
+						"items": {
+							"type": "string"
+						},
+						"description": "Usernames; needs developer or above"
+					},
+					"body": {
+						"type": ["string", "null"]
+					},
+					"labels": {
+						"type": ["array", "null"],
+						"items": {
+							"type": "integer",
+							"format": "int64"
+						},
+						"description": "Label ids; needs developer or above"
+					},
+					"milestone": {
+						"type": ["integer", "null"],
+						"format": "int64",
+						"description": "Milestone id; needs developer or above"
+					},
+					"title": {
+						"type": "string"
+					}
+				}
+			},
+			"IssueState": {
+				"type": "string",
+				"enum": ["open", "closed"]
+			},
+			"IssueSummary": {
+				"type": "object",
+				"required": [
+					"number",
+					"title",
+					"state",
+					"author",
+					"labels",
+					"assignees",
+					"milestone",
+					"comments",
+					"created_at",
+					"updated_at",
+					"closed_at"
+				],
+				"properties": {
+					"assignees": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"author": {
+						"type": ["string", "null"]
+					},
+					"closed_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"comments": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"labels": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/LabelChip"
+						}
+					},
+					"milestone": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/MilestoneRef"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"number": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"state": {
+						"$ref": "#/components/schemas/IssueState"
+					},
+					"title": {
+						"type": "string"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time"
+					}
+				}
+			},
+			"IssueUpdateRequest": {
+				"type": "object",
+				"properties": {
+					"assignees": {
+						"type": ["array", "null"],
+						"items": {
+							"type": "string"
+						},
+						"description": "Replaces the assignee set"
+					},
+					"body": {
+						"type": ["string", "null"]
+					},
+					"labels": {
+						"type": ["array", "null"],
+						"items": {
+							"type": "integer",
+							"format": "int64"
+						},
+						"description": "Replaces the label set"
+					},
+					"milestone": {
+						"type": ["integer", "null"],
+						"format": "int64",
+						"description": "An id sets it, null clears it, absent keeps it"
+					},
+					"state": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/IssueState"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"title": {
+						"type": ["string", "null"]
+					}
+				}
+			},
 			"KeyRequest": {
 				"type": "object",
 				"required": ["key"],
@@ -3064,6 +5907,75 @@
 						"type": "string"
 					},
 					"title": {
+						"type": ["string", "null"]
+					}
+				}
+			},
+			"Label": {
+				"type": "object",
+				"required": ["id", "name", "color", "description", "open_issues"],
+				"properties": {
+					"color": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"name": {
+						"type": "string"
+					},
+					"open_issues": {
+						"type": "integer",
+						"format": "int64"
+					}
+				}
+			},
+			"LabelChip": {
+				"type": "object",
+				"required": ["id", "name", "color"],
+				"properties": {
+					"color": {
+						"type": "string"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"name": {
+						"type": "string"
+					}
+				}
+			},
+			"LabelRequest": {
+				"type": "object",
+				"required": ["name", "color"],
+				"properties": {
+					"color": {
+						"type": "string",
+						"description": "Lowercase hex, like #d73a4a"
+					},
+					"description": {
+						"type": ["string", "null"]
+					},
+					"name": {
+						"type": "string"
+					}
+				}
+			},
+			"LabelUpdateRequest": {
+				"type": "object",
+				"properties": {
+					"color": {
+						"type": ["string", "null"]
+					},
+					"description": {
+						"type": ["string", "null"]
+					},
+					"name": {
 						"type": ["string", "null"]
 					}
 				}
@@ -3084,6 +5996,30 @@
 					}
 				}
 			},
+			"MarkdownRequest": {
+				"type": "object",
+				"required": ["text"],
+				"properties": {
+					"text": {
+						"type": "string"
+					}
+				}
+			},
+			"Member": {
+				"type": "object",
+				"required": ["username", "display_name", "role"],
+				"properties": {
+					"display_name": {
+						"type": "string"
+					},
+					"role": {
+						"$ref": "#/components/schemas/Role"
+					},
+					"username": {
+						"type": "string"
+					}
+				}
+			},
 			"Meta": {
 				"type": "object",
 				"required": ["version", "signup", "ssh_port"],
@@ -3098,6 +6034,114 @@
 					},
 					"version": {
 						"type": "string"
+					}
+				}
+			},
+			"Milestone": {
+				"type": "object",
+				"required": [
+					"id",
+					"title",
+					"description",
+					"state",
+					"due_on",
+					"open_issues",
+					"closed_issues"
+				],
+				"properties": {
+					"closed_issues": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"description": {
+						"type": "string"
+					},
+					"due_on": {
+						"type": ["string", "null"],
+						"format": "date"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"open_issues": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"state": {
+						"$ref": "#/components/schemas/MilestoneState"
+					},
+					"title": {
+						"type": "string"
+					}
+				}
+			},
+			"MilestoneRef": {
+				"type": "object",
+				"required": ["id", "title"],
+				"properties": {
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"title": {
+						"type": "string"
+					}
+				}
+			},
+			"MilestoneRequest": {
+				"type": "object",
+				"required": ["title"],
+				"properties": {
+					"description": {
+						"type": ["string", "null"]
+					},
+					"due_on": {
+						"type": ["string", "null"],
+						"format": "date"
+					},
+					"state": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/MilestoneState"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"title": {
+						"type": "string"
+					}
+				}
+			},
+			"MilestoneState": {
+				"type": "string",
+				"enum": ["open", "closed"]
+			},
+			"MilestoneUpdateRequest": {
+				"type": "object",
+				"properties": {
+					"description": {
+						"type": ["string", "null"]
+					},
+					"due_on": {
+						"type": ["string", "null"],
+						"format": "date",
+						"description": "A date sets it, null clears it, absent keeps it"
+					},
+					"state": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/MilestoneState"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"title": {
+						"type": ["string", "null"]
 					}
 				}
 			},
@@ -3179,6 +6223,22 @@
 					}
 				}
 			},
+			"Profile": {
+				"type": "object",
+				"required": ["username", "display_name", "created_at"],
+				"properties": {
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"display_name": {
+						"type": "string"
+					},
+					"username": {
+						"type": "string"
+					}
+				}
+			},
 			"ProfileRequest": {
 				"type": "object",
 				"properties": {
@@ -3232,6 +6292,15 @@
 						"items": {
 							"$ref": "#/components/schemas/Ref"
 						}
+					}
+				}
+			},
+			"Rendered": {
+				"type": "object",
+				"required": ["html"],
+				"properties": {
+					"html": {
+						"type": "string"
 					}
 				}
 			},
@@ -3289,7 +6358,7 @@
 					},
 					{
 						"type": "object",
-						"required": ["empty", "branches", "tags", "role"],
+						"required": ["empty", "branches", "tags", "role", "open_issues"],
 						"properties": {
 							"branches": {
 								"type": "integer",
@@ -3297,6 +6366,10 @@
 							},
 							"empty": {
 								"type": "boolean"
+							},
+							"open_issues": {
+								"type": "integer",
+								"format": "int64"
 							},
 							"role": {
 								"oneOf": [
@@ -3453,6 +6526,59 @@
 						}
 					}
 				}
+			},
+			"Timeline": {
+				"type": "object",
+				"required": ["items", "more"],
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TimelineItem"
+						}
+					},
+					"more": {
+						"type": "boolean"
+					}
+				}
+			},
+			"TimelineItem": {
+				"oneOf": [
+					{
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/CommentItem"
+							},
+							{
+								"type": "object",
+								"required": ["kind"],
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": ["comment"]
+									}
+								}
+							}
+						]
+					},
+					{
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/EventItem"
+							},
+							{
+								"type": "object",
+								"required": ["kind"],
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": ["event"]
+									}
+								}
+							}
+						]
+					}
+				]
 			},
 			"Token": {
 				"type": "object",

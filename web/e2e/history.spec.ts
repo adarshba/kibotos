@@ -1,4 +1,10 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import {
+	expect,
+	test,
+	type APIRequestContext,
+	type BrowserContext,
+	type Page
+} from '@playwright/test';
 import { CSRF, ORIGIN, createRepo, createToken, sandbox, signUp, unique } from './fixtures.ts';
 
 const PNG = Buffer.from(
@@ -23,10 +29,11 @@ test.describe.configure({ mode: 'serial', timeout: 60_000 });
 
 let owner = '';
 let name = '';
+let context: BrowserContext;
 let request: APIRequestContext;
 
 test.beforeAll(async ({ browser }) => {
-	const context = await browser.newContext();
+	context = await browser.newContext();
 	request = context.request;
 	owner = await signUp(request);
 	name = unique('history');
@@ -85,7 +92,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
-	await request.dispose();
+	await context.close();
 });
 
 const repoPath = (path = '') => `/${owner}/${name}${path}`;

@@ -85,6 +85,17 @@ pub async fn find_by_username(pool: &PgPool, username: &str) -> Result<Option<Us
     Ok(user)
 }
 
+pub async fn existing(pool: &PgPool, usernames: &[String]) -> Result<Vec<String>, Error> {
+    let found: Vec<(String,)> = sqlx::query_as(
+        "select o.name from users u join owners o on o.id = u.id
+        where o.name = any($1) order by o.name",
+    )
+    .bind(usernames)
+    .fetch_all(pool)
+    .await?;
+    Ok(found.into_iter().map(|(name,)| name).collect())
+}
+
 pub async fn credentials(pool: &PgPool, login: &str) -> Result<Option<Credentials>, Error> {
     let found = sqlx::query_as(concat!(
         "select ",
@@ -278,6 +289,19 @@ mod tests {
             alice.created_at
         );
         assert!(json.get("password_hash").is_none());
+    }
+
+    #[sqlx::test]
+    async fn existing_keeps_only_known_usernames(pool: PgPool) {
+        fixture(&pool, "bob").await;
+        fixture(&pool, "alice").await;
+        sqlx::query("insert into owners (kind, name) values ('org', 'acme')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let asked = ["bob", "acme", "nobody", "alice", "Alice"].map(str::to_owned);
+        assert_eq!(existing(&pool, &asked).await.unwrap(), ["alice", "bob"]);
+        assert_eq!(existing(&pool, &[]).await.unwrap(), Vec::<String>::new());
     }
 
     #[sqlx::test]

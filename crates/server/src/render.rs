@@ -1,10 +1,12 @@
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 use std::path::Path;
 use std::sync::LazyLock;
 
+use kibotos_core::validate_owner;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, TextMergeStream};
 use syntect::html::{ClassStyle, ClassedHTMLGenerator, line_tokens_to_classed_spans};
 use syntect::parsing::{ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
@@ -15,6 +17,19 @@ const STYLE: ClassStyle = ClassStyle::SpacedPrefixed {
     prefix: CLASS_PREFIX,
 };
 const ID_PREFIX: &str = "user-content-";
+// html5ever spends time proportional to the open-element depth on each tag, so deep nesting
+// turns one 64 KiB comment into seconds of CPU on every read.
+const MAX_DEPTH: usize = 32;
+const VOID: [&str; 14] = [
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
+    "track", "wbr",
+];
+// ammonia drops unknown URL schemes before attribute_filter runs, so the marker is a fragment.
+const REF_PREFIX: &str = "#kibotos-ref:";
+const OPTIONS: Options = Options::ENABLE_TABLES
+    .union(Options::ENABLE_STRIKETHROUGH)
+    .union(Options::ENABLE_TASKLISTS)
+    .union(Options::ENABLE_FOOTNOTES);
 const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
     .remove(b'.')
@@ -36,6 +51,24 @@ pub struct Links {
     pub name: String,
     pub rev: String,
     pub commit: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Refs {
+    pub numbers: Vec<i64>,
+    pub users: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Resolved {
+    pub numbers: HashMap<i64, String>,
+    pub users: HashSet<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mention<'a> {
+    Number(i64),
+    User(&'a str),
 }
 
 pub fn highlight(path: &str, text: &str) -> Highlighted {
@@ -114,18 +147,51 @@ fn syntax(path: &str, first_line: &str) -> &'static SyntaxReference {
 }
 
 pub fn markdown(text: &str, readme: &str, links: &Links) -> String {
-    let options = Options::ENABLE_TABLES
-        | Options::ENABLE_STRIKETHROUGH
-        | Options::ENABLE_TASKLISTS
-        | Options::ENABLE_FOOTNOTES;
-    let mut events: Vec<Event<'_>> = Parser::new_ext(text, options).collect();
+    let mut events: Vec<Event<'_>> = Parser::new_ext(text, OPTIONS).collect();
     anchor_headings(&mut events);
+    let dir = readme.rsplit_once('/').map_or("", |(dir, _)| dir);
+    clean(events, dir, links, false)
+}
+
+pub fn scan(text: &str) -> Refs {
+    let events: Vec<Event<'_>> = TextMergeStream::new(Parser::new_ext(text, OPTIONS)).collect();
+    let mut numbers = BTreeSet::new();
+    let mut users = BTreeSet::new();
+    for ((event, open), before) in events.iter().zip(linkable(&events)).zip(preceding(&events)) {
+        if let (Event::Text(text), true) = (event, open) {
+            for (_, mention) in mentions(text, before) {
+                match mention {
+                    Mention::Number(number) => numbers.insert(number),
+                    Mention::User(user) => users.insert(user.to_owned()),
+                };
+            }
+        }
+    }
+    Refs {
+        numbers: numbers.into_iter().collect(),
+        users: users.into_iter().collect(),
+    }
+}
+
+pub fn discussion(text: &str, links: &Links, resolved: &Resolved) -> String {
+    let mut events: Vec<Event<'_>> = TextMergeStream::new(Parser::new_ext(text, OPTIONS)).collect();
+    anchor_headings(&mut events);
+    let open = linkable(&events);
+    let before = preceding(&events);
+    let mut linked = Vec::with_capacity(events.len());
+    for ((event, open), before) in events.into_iter().zip(open).zip(before) {
+        match event {
+            Event::Text(text) if open => autolink(&text, before, resolved, &mut linked),
+            event => linked.push(event),
+        }
+    }
+    clean(linked, "", links, true)
+}
+
+fn clean(events: Vec<Event<'_>>, dir: &str, links: &Links, refs: bool) -> String {
     let mut html = String::new();
-    pulldown_cmark::html::push_html(&mut html, events.into_iter());
-    let dir = readme
-        .rsplit_once('/')
-        .map_or("", |(dir, _)| dir)
-        .to_owned();
+    pulldown_cmark::html::push_html(&mut html, shallow(events));
+    let dir = dir.to_owned();
     let links = links.clone();
     ammonia::Builder::default()
         .add_tags(["input"])
@@ -133,8 +199,14 @@ pub fn markdown(text: &str, readme: &str, links: &Links) -> String {
         .add_tag_attribute_values("input", "type", ["checkbox"])
         .add_generic_attributes(["id"])
         .id_prefix(Some(ID_PREFIX))
-        .attribute_filter(
-            move |element, attribute, value| match (element, attribute) {
+        .attribute_filter(move |element, attribute, value| {
+            let reference = (refs && element == "a" && attribute == "href")
+                .then(|| reference(&links, value))
+                .flatten();
+            if let Some(path) = reference {
+                return Some(Cow::Owned(path));
+            }
+            match (element, attribute) {
                 ("img", "src") => Some(resolve(&dir, value).map_or(
                     Cow::Borrowed(value),
                     |(path, _)| {
@@ -163,10 +235,201 @@ pub fn markdown(text: &str, readme: &str, links: &Links) -> String {
                     },
                 )),
                 _ => Some(Cow::Borrowed(value)),
-            },
-        )
+            }
+        })
         .clean(&html)
         .to_string()
+}
+
+fn shallow(events: Vec<Event<'_>>) -> impl Iterator<Item = Event<'_>> {
+    let mut depth = 0usize;
+    let mut raw = 0usize;
+    events.into_iter().filter_map(move |event| match event {
+        Event::Start(_) => {
+            depth += 1;
+            (depth <= MAX_DEPTH).then_some(event)
+        }
+        Event::End(_) => {
+            let keep = depth <= MAX_DEPTH;
+            depth = depth.saturating_sub(1);
+            keep.then_some(event)
+        }
+        Event::Html(ref html) | Event::InlineHtml(ref html) => Some(match nest(html, raw) {
+            Some(after) => {
+                raw = after;
+                event
+            }
+            None => Event::Text(html.clone()),
+        }),
+        event => Some(event),
+    })
+}
+
+fn nest(html: &str, mut depth: usize) -> Option<usize> {
+    for (at, _) in html.match_indices('<') {
+        let rest = &html[at + 1..];
+        if rest.starts_with('/') {
+            depth = depth.saturating_sub(1);
+            continue;
+        }
+        let name = &rest[..rest.len()
+            - rest
+                .trim_start_matches(|c: char| c.is_ascii_alphanumeric())
+                .len()];
+        if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        let closed = rest
+            .find(['<', '>'])
+            .filter(|&end| rest[end..].starts_with('>'))
+            .is_none_or(|end| rest[..end].ends_with('/'));
+        if !closed && !VOID.iter().any(|tag| tag.eq_ignore_ascii_case(name)) {
+            depth += 1;
+            if depth > MAX_DEPTH {
+                return None;
+            }
+        }
+    }
+    Some(depth)
+}
+
+fn reference(links: &Links, href: &str) -> Option<String> {
+    let (kind, target) = href.strip_prefix(REF_PREFIX)?.split_once('/')?;
+    match kind {
+        "issues" | "pulls" if target.parse::<i64>().is_ok_and(|n| n > 0) => {
+            Some(format!("/{}/{}/{kind}/{target}", links.owner, links.name))
+        }
+        "user" if validate_owner(target).is_ok() => Some(format!("/{target}")),
+        _ => None,
+    }
+}
+
+fn linkable(events: &[Event<'_>]) -> Vec<bool> {
+    let mut depth = 0usize;
+    events
+        .iter()
+        .map(|event| {
+            match event {
+                Event::Start(Tag::Link { .. } | Tag::Image { .. } | Tag::CodeBlock(_)) => {
+                    depth += 1;
+                }
+                Event::End(TagEnd::Link | TagEnd::Image | TagEnd::CodeBlock) => {
+                    depth = depth.saturating_sub(1);
+                }
+                _ => {}
+            }
+            depth == 0 && matches!(event, Event::Text(_))
+        })
+        .collect()
+}
+
+fn preceding(events: &[Event<'_>]) -> Vec<Option<char>> {
+    let mut last = None;
+    events
+        .iter()
+        .map(|event| {
+            let before = last;
+            last = match event {
+                Event::Text(text) | Event::Code(text) => text.chars().next_back().or(last),
+                Event::Start(
+                    Tag::Emphasis
+                    | Tag::Strong
+                    | Tag::Strikethrough
+                    | Tag::Link { .. }
+                    | Tag::Image { .. },
+                )
+                | Event::End(
+                    TagEnd::Emphasis
+                    | TagEnd::Strong
+                    | TagEnd::Strikethrough
+                    | TagEnd::Link
+                    | TagEnd::Image,
+                )
+                | Event::InlineHtml(_) => last,
+                _ => None,
+            };
+            before
+        })
+        .collect()
+}
+
+fn autolink(text: &str, before: Option<char>, resolved: &Resolved, out: &mut Vec<Event<'_>>) {
+    let mut done = 0;
+    for (range, mention) in mentions(text, before) {
+        let href = match mention {
+            Mention::Number(number) => resolved
+                .numbers
+                .get(&number)
+                .map(|kind| format!("{REF_PREFIX}{kind}/{number}")),
+            Mention::User(user) => resolved
+                .users
+                .contains(user)
+                .then(|| format!("{REF_PREFIX}user/{user}")),
+        };
+        let Some(href) = href else {
+            continue;
+        };
+        if done < range.start {
+            out.push(Event::Text(CowStr::from(
+                text[done..range.start].to_owned(),
+            )));
+        }
+        out.push(Event::Start(Tag::Link {
+            link_type: LinkType::Inline,
+            dest_url: CowStr::from(href),
+            title: CowStr::from(""),
+            id: CowStr::from(""),
+        }));
+        out.push(Event::Text(CowStr::from(text[range.clone()].to_owned())));
+        out.push(Event::End(TagEnd::Link));
+        done = range.end;
+    }
+    if done < text.len() {
+        out.push(Event::Text(CowStr::from(text[done..].to_owned())));
+    }
+}
+
+fn mentions(text: &str, before: Option<char>) -> Vec<(Range<usize>, Mention<'_>)> {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut found = Vec::new();
+    let mut previous = before;
+    let mut url = false;
+    for (at, c) in text.char_indices() {
+        let starts = previous.is_none_or(|p: char| !word(p));
+        previous = Some(c);
+        if c.is_whitespace() {
+            url = false;
+        } else if c == ':' && text[at + 1..].starts_with("//") {
+            url = true;
+        }
+        if !starts || url || !matches!(c, '#' | '@') {
+            continue;
+        }
+        let rest = &text[at + 1..];
+        let mention = if c == '#' {
+            let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+            let ends = !rest[digits..].starts_with(word);
+            rest[..digits]
+                .parse()
+                .ok()
+                .filter(|_| ends)
+                .map(|number| (digits, Mention::Number(number)))
+        } else {
+            let run = rest.len()
+                - rest
+                    .trim_start_matches(|c: char| {
+                        c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-')
+                    })
+                    .len();
+            let name = rest[..run].trim_end_matches('.');
+            let ends = !rest[run..].starts_with(word);
+            (ends && validate_owner(name).is_ok()).then_some((name.len(), Mention::User(name)))
+        };
+        if let Some((len, mention)) = mention {
+            found.push((at..at + 1 + len, mention));
+        }
+    }
+    found
 }
 
 fn anchor_headings(events: &mut [Event<'_>]) {
@@ -466,5 +729,126 @@ mod tests {
         assert!(html[0].starts_with("let x = &quot;&lt;b&gt;&quot;;"));
         assert_eq!(html[1], "");
         assert_eq!(lines("empty.rs", &[]), Vec::<String>::new());
+    }
+
+    fn resolved() -> Resolved {
+        Resolved {
+            numbers: HashMap::from([(1, "issues".to_owned()), (2, "pulls".to_owned())]),
+            users: HashSet::from(["carol".to_owned()]),
+        }
+    }
+
+    #[test]
+    fn scan_finds_mentions_only_in_plain_text() {
+        let refs = scan(
+            "#1 (#2) see #3, x#4 #5x #0x #6. a@b.c @carol. @Dave @bob_s @-x @x..y\n\n\
+             `#7 @inline` [#8 @linked](https://e.x) <https://e.x/#9> ![#10](i.png)\n\n\
+             ```\n#11 @fenced\n```\n\n    #12 indented\n\n# Heading #13\n\n**#14** @erin",
+        );
+        assert_eq!(refs.numbers, [1, 2, 3, 6, 13, 14]);
+        assert_eq!(refs.users, ["bob_s", "carol", "erin"]);
+        assert_eq!(scan("#99999999999999999999 @a.git @api"), Refs::default());
+    }
+
+    #[test]
+    fn mentions_need_a_boundary_in_the_rendered_text() {
+        let refs = scan(
+            "**word**#1 _x_@carol [a](u)#2 `x`#3 **#4**@erin https://ci.e.x/build/#5 \
+             https://e.x/@frank www#6 (**#7**) *@grace*\n\n#8",
+        );
+        assert_eq!(refs.numbers, [4, 7, 8]);
+        assert_eq!(refs.users, ["grace"]);
+        let html = discussion("**word**#1 https://e.x/#2 **x** #1", &links(), &resolved());
+        assert_eq!(
+            html,
+            "<p><strong>word</strong>#1 https://e.x/#2 <strong>x</strong> \
+             <a href=\"/alice/kibotos/issues/1\" rel=\"noopener noreferrer\">#1</a></p>\n"
+        );
+    }
+
+    #[test]
+    fn deep_nesting_is_cut_before_sanitising() {
+        let quotes = discussion(&format!("{}deep", ">".repeat(1000)), &links(), &resolved());
+        assert_eq!(quotes.matches("<blockquote>").count(), MAX_DEPTH);
+        assert!(quotes.contains("deep"), "{quotes}");
+        let tags = discussion(
+            &format!("{}deep", "<q>".repeat(1000)),
+            &links(),
+            &resolved(),
+        );
+        assert!(tags.matches("<q>").count() <= MAX_DEPTH, "{tags}");
+        assert!(tags.contains("&lt;q&gt;"), "{tags}");
+        let shallow = discussion(
+            "<details><summary>log</summary>\n\n<br><img src=x/>\n\n> > - [x] ok\n\n</details>",
+            &links(),
+            &resolved(),
+        );
+        assert!(!shallow.contains("&lt;"), "{shallow}");
+    }
+
+    #[test]
+    fn discussion_links_only_what_resolves() {
+        let html = discussion(
+            "dup of #1, see !#2 and #99, cc @carol and @nobody, mail a@carol\n\n`#1`",
+            &links(),
+            &resolved(),
+        );
+        for want in [
+            r#"dup of <a href="/alice/kibotos/issues/1" rel="noopener noreferrer">#1</a>,"#,
+            r#"see !<a href="/alice/kibotos/pulls/2" rel="noopener noreferrer">#2</a> and #99"#,
+            r#"cc <a href="/carol" rel="noopener noreferrer">@carol</a> and @nobody, mail a@carol"#,
+            "<code>#1</code>",
+        ] {
+            assert!(html.contains(want), "{want} not in {html}");
+        }
+    }
+
+    #[test]
+    fn discussion_keeps_readme_links_and_sanitising() {
+        let html = discussion(
+            "[doc](docs/a.md) ![x](img.png) [top](#usage) <script>alert(1)</script>\n\n\
+             <a href=\"javascript:alert(1)\">#1</a> **@carol<img src=x onerror=alert(1)>**",
+            &links(),
+            &resolved(),
+        );
+        for want in [
+            r#"href="/alice/kibotos/tree/feature%2Fx/docs/a.md""#,
+            r#"src="/api/v1/repos/alice/kibotos/raw?ref=c0ffee&amp;path=img.png""#,
+            r##"href="#user-content-usage""##,
+            r#"<strong><a href="/carol" rel="noopener noreferrer">@carol</a><img"#,
+        ] {
+            assert!(html.contains(want), "{want} not in {html}");
+        }
+        for banned in ["<script", "javascript:", "onerror"] {
+            assert!(!html.contains(banned), "{banned} in {html}");
+        }
+    }
+
+    #[test]
+    fn typed_ref_fragments_link_only_autolink_shaped_paths() {
+        let html = discussion(
+            "[forged](#kibotos-ref:user/../../api) [ok](#kibotos-ref:issues/3)",
+            &links(),
+            &resolved(),
+        );
+        for want in [
+            r##"href="#user-content-kibotos-ref:user/../../api""##,
+            r#"href="/alice/kibotos/issues/3""#,
+        ] {
+            assert!(html.contains(want), "{want} not in {html}");
+        }
+    }
+
+    #[test]
+    fn readmes_never_autolink() {
+        let html = markdown(
+            "#1 @carol [x](#kibotos-ref:issues/1)",
+            "README.md",
+            &links(),
+        );
+        assert_eq!(
+            html,
+            "<p>#1 @carol <a href=\"#user-content-kibotos-ref:issues/1\" rel=\"noopener noreferrer\">x</a></p>\n"
+        );
     }
 }

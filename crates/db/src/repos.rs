@@ -5,7 +5,7 @@ use sqlx::{FromRow, PgConnection, PgPool, Row};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
-use crate::{Error, parse, unique_violation};
+use crate::{Error, offset, parse, unique_violation};
 
 pub const PAGE_SIZE: i64 = 50;
 
@@ -56,6 +56,7 @@ pub struct Repo {
 pub struct RepoAccess {
     pub repo: Repo,
     pub role: Option<Role>,
+    pub open_issues: i64,
 }
 
 impl FromRow<'_, PgRow> for RepoAccess {
@@ -64,8 +65,23 @@ impl FromRow<'_, PgRow> for RepoAccess {
         Ok(Self {
             repo: Repo::from_row(row)?,
             role: role.map(|role| parse("role", &role)).transpose()?,
+            open_issues: row.try_get("open_issues")?,
         })
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, FromRow, Serialize, ToSchema)]
+pub struct Member {
+    pub username: String,
+    pub display_name: String,
+    #[sqlx(try_from = "String")]
+    pub role: Role,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
+pub struct Reader {
+    pub id: i64,
+    pub username: String,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -117,7 +133,8 @@ pub async fn find(
         repo_columns!(),
         ", ",
         role!("$3"),
-        " from repos r join owners o on o.id = r.owner_id
+        ", (select count(*) from issues i where i.repo_id = r.id and i.state = 'open') as open_issues
+        from repos r join owners o on o.id = r.owner_id
         where o.name = $1 and r.name = $2"
     ))
     .bind(owner)
@@ -140,7 +157,7 @@ pub async fn list_for_user(pool: &PgPool, user_id: i64, page: i64) -> Result<Vec
     ))
     .bind(user_id)
     .bind(PAGE_SIZE)
-    .bind(offset(page))
+    .bind(offset(page, PAGE_SIZE))
     .fetch_all(pool)
     .await?;
     Ok(repos)
@@ -149,6 +166,7 @@ pub async fn list_for_user(pool: &PgPool, user_id: i64, page: i64) -> Result<Vec
 pub async fn list_visible(
     pool: &PgPool,
     viewer: Option<i64>,
+    owner: Option<&str>,
     page: i64,
 ) -> Result<Vec<Repo>, Error> {
     let repos = sqlx::query_as(concat!(
@@ -159,13 +177,14 @@ pub async fn list_visible(
         role!("$1"),
         " from repos r join owners o on o.id = r.owner_id
         ) r
-        where r.visibility = 'public' or r.role is not null
+        where (r.visibility = 'public' or r.role is not null) and ($4::text is null or r.owner = $4)
         order by r.updated_at desc, r.id desc
         limit $2 offset $3"
     ))
     .bind(viewer)
     .bind(PAGE_SIZE)
-    .bind(offset(page))
+    .bind(offset(page, PAGE_SIZE))
+    .bind(owner)
     .fetch_all(pool)
     .await?;
     Ok(repos)
@@ -220,8 +239,87 @@ pub async fn delete(conn: &mut PgConnection, id: i64) -> Result<(), Error> {
     Ok(())
 }
 
-fn offset(page: i64) -> i64 {
-    (page.max(1) - 1).saturating_mul(PAGE_SIZE)
+pub async fn next_number(conn: &mut PgConnection, repo_id: i64) -> Result<i64, Error> {
+    let (number,) = sqlx::query_as(
+        "update repos set next_number = next_number + 1 where id = $1 returning next_number - 1",
+    )
+    .bind(repo_id)
+    .fetch_one(conn)
+    .await?;
+    Ok(number)
+}
+
+pub async fn members(pool: &PgPool, repo_id: i64) -> Result<Vec<Member>, Error> {
+    let members = sqlx::query_as(
+        "select o.name as username, u.display_name, m.role from (
+            select owner_id as user_id, 'owner' as role, 0 as rank from repos where id = $1
+            union all
+            select user_id, role, 1 from collaborators where repo_id = $1
+        ) m
+        join users u on u.id = m.user_id
+        join owners o on o.id = u.id
+        order by m.rank, o.name",
+    )
+    .bind(repo_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(members)
+}
+
+pub async fn set_collaborator(
+    pool: &PgPool,
+    repo_id: i64,
+    user_id: i64,
+    role: Role,
+) -> Result<Member, Error> {
+    let member = sqlx::query_as(
+        "with c as (
+            insert into collaborators (repo_id, user_id, role) values ($1, $2, $3)
+            on conflict (repo_id, user_id) do update set role = excluded.role
+            returning user_id, role
+        )
+        select o.name as username, u.display_name, c.role
+        from c join users u on u.id = c.user_id join owners o on o.id = u.id",
+    )
+    .bind(repo_id)
+    .bind(user_id)
+    .bind(role.as_str())
+    .fetch_one(pool)
+    .await?;
+    Ok(member)
+}
+
+pub async fn remove_collaborator(pool: &PgPool, repo_id: i64, user_id: i64) -> Result<bool, Error> {
+    let done = sqlx::query("delete from collaborators where repo_id = $1 and user_id = $2")
+        .bind(repo_id)
+        .bind(user_id)
+        .execute(pool)
+        .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+pub async fn readers(
+    conn: &mut PgConnection,
+    repo_id: i64,
+    usernames: &[String],
+) -> Result<Vec<Reader>, Error> {
+    let readers = sqlx::query_as(concat!(
+        "select id, username from (
+            select u.id, o.name as username, r.visibility, ",
+        role!("u.id"),
+        " from repos r
+            cross join users u
+            join owners o on o.id = u.id
+            where r.id = $1 and o.name = any($2)
+        ) r
+        where r.visibility = 'public' or r.role is not null
+        order by username"
+    ))
+    .bind(repo_id)
+    .bind(usernames)
+    .fetch_all(conn)
+    .await?;
+    Ok(readers)
 }
 
 #[cfg(test)]
@@ -380,13 +478,13 @@ mod tests {
         let shared = repo(&pool, &alice, "a-shared", Visibility::Private).await;
         collaborate(&pool, &shared, &bob, Role::Reporter).await;
 
-        let anonymous = list_visible(&pool, None, 1).await.unwrap();
+        let anonymous = list_visible(&pool, None, None, 1).await.unwrap();
         assert_eq!(names(&anonymous), ["a-public"]);
-        let as_bob = list_visible(&pool, Some(bob.id), 1).await.unwrap();
+        let as_bob = list_visible(&pool, Some(bob.id), None, 1).await.unwrap();
         assert_eq!(names(&as_bob), ["a-shared", "a-public"]);
-        let as_alice = list_visible(&pool, Some(alice.id), 1).await.unwrap();
+        let as_alice = list_visible(&pool, Some(alice.id), None, 1).await.unwrap();
         assert_eq!(names(&as_alice), ["a-shared", "a-private", "a-public"]);
-        let as_root = list_visible(&pool, Some(root.id), 1).await.unwrap();
+        let as_root = list_visible(&pool, Some(root.id), None, 1).await.unwrap();
         assert_eq!(names(&as_root), names(&as_alice));
     }
 
@@ -396,8 +494,8 @@ mod tests {
         for n in 0..=PAGE_SIZE {
             repo(&pool, &alice, &format!("r{n}"), Visibility::Public).await;
         }
-        let first = list_visible(&pool, None, 1).await.unwrap();
-        let second = list_visible(&pool, None, 2).await.unwrap();
+        let first = list_visible(&pool, None, None, 1).await.unwrap();
+        let second = list_visible(&pool, None, None, 2).await.unwrap();
         assert_eq!(first.len(), 50);
         assert_eq!(names(&second), ["r0"]);
         assert_eq!(first[0].name, "r50");
@@ -479,7 +577,7 @@ mod tests {
 
         record_push(&pool, created.id, "main").await.unwrap();
         assert_eq!(
-            list_visible(&pool, Some(alice.id), 1).await.unwrap(),
+            list_visible(&pool, Some(alice.id), None, 1).await.unwrap(),
             Vec::<Repo>::new()
         );
     }
@@ -528,5 +626,117 @@ mod tests {
         );
         first.commit().await.unwrap();
         assert!(matches!(second.await.unwrap(), Err(Error::RepoExists)));
+    }
+
+    #[sqlx::test]
+    async fn list_visible_narrows_to_one_owner(pool: PgPool) {
+        let alice = fixture(&pool, "alice").await;
+        let bob = fixture(&pool, "bob").await;
+        repo(&pool, &alice, "a-public", Visibility::Public).await;
+        repo(&pool, &alice, "a-private", Visibility::Private).await;
+        repo(&pool, &bob, "b-public", Visibility::Public).await;
+
+        let alices = list_visible(&pool, None, Some("alice"), 1).await.unwrap();
+        assert_eq!(names(&alices), ["a-public"]);
+        let own = list_visible(&pool, Some(alice.id), Some("alice"), 1)
+            .await
+            .unwrap();
+        assert_eq!(names(&own), ["a-private", "a-public"]);
+        let nobody = list_visible(&pool, None, Some("nobody"), 1).await.unwrap();
+        assert_eq!(nobody, Vec::<Repo>::new());
+    }
+
+    #[sqlx::test]
+    async fn find_counts_open_issues(pool: PgPool) {
+        let alice = fixture(&pool, "alice").await;
+        let created = repo(&pool, &alice, "kibotos", Visibility::Public).await;
+        let open_issues = || async {
+            find(&pool, "alice", "kibotos", None)
+                .await
+                .unwrap()
+                .unwrap()
+                .open_issues
+        };
+        assert_eq!(open_issues().await, 0);
+        for (number, state) in [(1, "open"), (2, "open"), (3, "closed")] {
+            sqlx::query(
+                "insert into issues (repo_id, number, title, state, closed_at) \
+                 values ($1, $2, 't', $3, case when $3 = 'closed' then now() end)",
+            )
+            .bind(created.id)
+            .bind(number)
+            .bind(state)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        assert_eq!(open_issues().await, 2);
+    }
+
+    #[sqlx::test]
+    async fn next_number_counts_up_per_repo(pool: PgPool) {
+        let alice = fixture(&pool, "alice").await;
+        let one = repo(&pool, &alice, "one", Visibility::Public).await;
+        let two = repo(&pool, &alice, "two", Visibility::Public).await;
+        let mut conn = pool.acquire().await.unwrap();
+        assert_eq!(next_number(&mut conn, one.id).await.unwrap(), 1);
+        assert_eq!(next_number(&mut conn, one.id).await.unwrap(), 2);
+        assert_eq!(next_number(&mut conn, two.id).await.unwrap(), 1);
+    }
+
+    #[sqlx::test]
+    async fn members_list_the_owner_first_then_collaborators_by_name(pool: PgPool) {
+        let alice = fixture(&pool, "alice").await;
+        let bob = fixture(&pool, "bob").await;
+        let carol = fixture(&pool, "carol").await;
+        let created = repo(&pool, &alice, "kibotos", Visibility::Private).await;
+        collaborate(&pool, &created, &carol, Role::Reporter).await;
+
+        let bob_member = set_collaborator(&pool, created.id, bob.id, Role::Reporter)
+            .await
+            .unwrap();
+        assert_eq!(
+            bob_member,
+            Member {
+                username: "bob".into(),
+                display_name: String::new(),
+                role: Role::Reporter
+            }
+        );
+        let promoted = set_collaborator(&pool, created.id, bob.id, Role::Maintainer)
+            .await
+            .unwrap();
+        assert_eq!(promoted.role, Role::Maintainer);
+        let listed: Vec<(String, Role)> = members(&pool, created.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|member| (member.username, member.role))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                ("alice".to_owned(), Role::Owner),
+                ("bob".to_owned(), Role::Maintainer),
+                ("carol".to_owned(), Role::Reporter),
+            ]
+        );
+        assert_eq!(
+            role_of(&pool, &created, Some(&bob)).await,
+            Some(Role::Maintainer)
+        );
+
+        assert!(
+            remove_collaborator(&pool, created.id, bob.id)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !remove_collaborator(&pool, created.id, bob.id)
+                .await
+                .unwrap()
+        );
+        assert_eq!(role_of(&pool, &created, Some(&bob)).await, None);
+        assert_eq!(members(&pool, created.id).await.unwrap().len(), 2);
     }
 }

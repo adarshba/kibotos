@@ -118,6 +118,8 @@ impl From<kibotos_db::Error> for AppError {
             Error::TokenNameTaken => "token_name_taken",
             Error::KeyTaken => "key_taken",
             Error::RepoExists => "repo_exists",
+            Error::LabelTaken => "label_taken",
+            Error::MilestoneTaken => "milestone_taken",
             Error::Sqlx(_) | Error::Migrate(_) => return AppError::internal(err),
         };
         AppError::Conflict {

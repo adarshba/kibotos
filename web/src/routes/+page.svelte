@@ -18,7 +18,6 @@
 		</div>
 		<RepoList
 			repos={data.repos}
-			path="/"
 			page={data.page}
 			empty="You have no repositories yet. Create one to start pushing code."
 		/>
@@ -27,6 +26,6 @@
 			<h1 class="text-3xl font-bold">Public repositories</h1>
 			<a href={resolve('/login')} class="button">Sign in</a>
 		</div>
-		<RepoList repos={data.repos} path="/" page={data.page} empty="No public repositories yet." />
+		<RepoList repos={data.repos} page={data.page} empty="No public repositories yet." />
 	{/if}
 </div>

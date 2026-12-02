@@ -1,9 +1,13 @@
 mod account;
 mod files;
 mod history;
+mod issues;
 mod keys;
+mod labels;
 mod repos;
 mod tokens;
+
+use std::str::FromStr;
 
 use axum::Router;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
@@ -102,6 +106,17 @@ fn check_required(field: &'static str, value: &str, max: usize) -> Result<(), Ap
     check_len(field, value, max)
 }
 
+fn state_filter<T: FromStr>(value: Option<&str>, open: T) -> Result<Option<T>, AppError> {
+    match value {
+        None => Ok(Some(open)),
+        Some("all") => Ok(None),
+        Some(text) => text
+            .parse()
+            .map(Some)
+            .map_err(|_| AppError::invalid("state", "state must be open, closed or all")),
+    }
+}
+
 fn check_email(value: &str) -> Result<(), AppError> {
     let valid = value.split_once('@').is_some_and(|(local, domain)| {
         !local.is_empty()
@@ -142,6 +157,19 @@ pub fn routes() -> (Router<AppState>, OpenApi) {
         .routes(routes!(repos::mine))
         .routes(routes!(repos::list, repos::create))
         .routes(routes!(repos::show, repos::update, repos::delete))
+        .routes(routes!(repos::members))
+        .routes(routes!(repos::set_collaborator, repos::remove_collaborator))
+        .routes(routes!(account::profile))
+        .routes(routes!(issues::list, issues::create))
+        .routes(routes!(issues::show, issues::update))
+        .routes(routes!(issues::timeline))
+        .routes(routes!(issues::comment))
+        .routes(routes!(issues::edit_comment, issues::delete_comment))
+        .routes(routes!(issues::markdown))
+        .routes(routes!(labels::list, labels::create))
+        .routes(routes!(labels::update, labels::delete))
+        .routes(routes!(labels::milestones, labels::create_milestone))
+        .routes(routes!(labels::update_milestone, labels::delete_milestone))
         .routes(routes!(files::refs))
         .routes(routes!(files::contents))
         .routes(routes!(files::raw))
@@ -604,6 +632,10 @@ mod tests {
             routes,
             [
                 "DELETE /api/v1/repos/{owner}/{name}",
+                "DELETE /api/v1/repos/{owner}/{name}/collaborators/{username}",
+                "DELETE /api/v1/repos/{owner}/{name}/issues/{number}/comments/{id}",
+                "DELETE /api/v1/repos/{owner}/{name}/labels/{id}",
+                "DELETE /api/v1/repos/{owner}/{name}/milestones/{id}",
                 "DELETE /api/v1/user/keys/{id}",
                 "DELETE /api/v1/user/sessions",
                 "DELETE /api/v1/user/tokens/{id}",
@@ -614,6 +646,12 @@ mod tests {
                 "GET /api/v1/repos/{owner}/{name}/commits",
                 "GET /api/v1/repos/{owner}/{name}/commits/{sha}",
                 "GET /api/v1/repos/{owner}/{name}/contents",
+                "GET /api/v1/repos/{owner}/{name}/issues",
+                "GET /api/v1/repos/{owner}/{name}/issues/{number}",
+                "GET /api/v1/repos/{owner}/{name}/issues/{number}/timeline",
+                "GET /api/v1/repos/{owner}/{name}/labels",
+                "GET /api/v1/repos/{owner}/{name}/members",
+                "GET /api/v1/repos/{owner}/{name}/milestones",
                 "GET /api/v1/repos/{owner}/{name}/raw",
                 "GET /api/v1/repos/{owner}/{name}/refs",
                 "GET /api/v1/repos/{owner}/{name}/tags",
@@ -621,17 +659,28 @@ mod tests {
                 "GET /api/v1/user/keys",
                 "GET /api/v1/user/repos",
                 "GET /api/v1/user/tokens",
+                "GET /api/v1/users/{username}",
                 "GET /{owner}/{repo}/info/refs",
                 "PATCH /api/v1/repos/{owner}/{name}",
+                "PATCH /api/v1/repos/{owner}/{name}/issues/{number}",
+                "PATCH /api/v1/repos/{owner}/{name}/issues/{number}/comments/{id}",
+                "PATCH /api/v1/repos/{owner}/{name}/labels/{id}",
+                "PATCH /api/v1/repos/{owner}/{name}/milestones/{id}",
                 "PATCH /api/v1/user",
                 "POST /api/v1/auth/login",
                 "POST /api/v1/auth/logout",
                 "POST /api/v1/auth/signup",
                 "POST /api/v1/repos",
+                "POST /api/v1/repos/{owner}/{name}/issues",
+                "POST /api/v1/repos/{owner}/{name}/issues/{number}/comments",
+                "POST /api/v1/repos/{owner}/{name}/labels",
+                "POST /api/v1/repos/{owner}/{name}/markdown",
+                "POST /api/v1/repos/{owner}/{name}/milestones",
                 "POST /api/v1/user/keys",
                 "POST /api/v1/user/tokens",
                 "POST /{owner}/{repo}/git-receive-pack",
                 "POST /{owner}/{repo}/git-upload-pack",
+                "PUT /api/v1/repos/{owner}/{name}/collaborators/{username}",
                 "PUT /api/v1/user/password",
             ]
         );

@@ -34,6 +34,26 @@ export type BranchPage = Schemas['BranchPage'];
 export type Tag = Schemas['Tag'];
 export type TagPage = Schemas['TagPage'];
 
+export type IssueState = Schemas['IssueState'];
+export type MilestoneState = Schemas['MilestoneState'];
+export type LabelChip = Schemas['LabelChip'];
+export type IssueSummary = Schemas['IssueSummary'];
+export type IssuePage = Schemas['IssuePage'];
+export type IssueEvent = Schemas['Event'];
+export type Label = Schemas['Label'];
+export type Milestone = Schemas['Milestone'];
+export type Member = Schemas['Member'];
+export type Profile = Schemas['Profile'];
+export type IssueRequest = Schemas['IssueRequest'];
+export type IssueUpdateRequest = Schemas['IssueUpdateRequest'];
+export type CommentRequest = Schemas['CommentRequest'];
+export type LabelRequest = Schemas['LabelRequest'];
+export type LabelUpdateRequest = Schemas['LabelUpdateRequest'];
+export type MilestoneRequest = Schemas['MilestoneRequest'];
+export type MilestoneUpdateRequest = Schemas['MilestoneUpdateRequest'];
+export type MarkdownRequest = Schemas['MarkdownRequest'];
+export type CollaboratorRequest = Schemas['CollaboratorRequest'];
+
 declare const trusted: unique symbol;
 
 export type SafeHtml = string & { readonly [trusted]: true };
@@ -59,6 +79,20 @@ export type Patch = TextPatch | Exclude<Schemas['Patch'], { kind: 'text' }>;
 export type FileDiff = Omit<Schemas['FileDiff'], 'patch'> & { patch: Patch };
 export type Diff = Omit<Schemas['Diff'], 'files'> & { files: FileDiff[] };
 export type CommitDetail = Omit<Schemas['CommitDetail'], 'diff'> & { diff: Diff };
+
+export type Issue = Sanitised<Schemas['Issue']>;
+export type Rendered = Sanitised<Schemas['Rendered']>;
+type CommentItem = Sanitised<Extract<Schemas['TimelineItem'], { kind: 'comment' }>>;
+export type TimelineItem = CommentItem | Exclude<Schemas['TimelineItem'], { kind: 'comment' }>;
+export type Timeline = Omit<Schemas['Timeline'], 'items'> & { items: TimelineItem[] };
+
+export type IssueFilter = 'label' | 'assignee' | 'author' | 'milestone';
+
+export type IssueQuery = Partial<Record<IssueFilter, string>> & {
+	state: IssueState | 'all';
+	q?: string;
+	page: number;
+};
 
 export type Health = 'checking' | 'up' | 'down';
 

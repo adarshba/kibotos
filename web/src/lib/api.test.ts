@@ -10,8 +10,8 @@ await mock.module('$app/navigation', () => ({
 	}
 }));
 await mock.module('$app/paths', () => ({
-	resolve: (id: string, params: Record<string, string> = {}) =>
-		id.replace(/\/\[(?:\.\.\.)?(\w+)\]/g, (_, name: string) =>
+	resolve: (id: string, params: Record<string, string | number> = {}) =>
+		id.replace(/\/\[(?:\.\.\.)?(\w+)(?:=\w+)?\]/g, (_, name: string) =>
 			params[name] ? `/${params[name]}` : ''
 		)
 }));
@@ -22,6 +22,9 @@ const {
 	branchRev,
 	commitHref,
 	commitsHref,
+	issueHref,
+	issueQuery,
+	issuesHref,
 	rawHref,
 	refChoices,
 	safeNext,
@@ -197,6 +200,102 @@ describe('history', () => {
 	test('a branch whose name looks like a full ref links by its full name', () => {
 		expect(branchRev('main')).toBe('main');
 		expect(branchRev('refs/tags/v1')).toBe('refs/heads/refs/tags/v1');
+	});
+});
+
+describe('issues', () => {
+	const at = (search: string) => new URL(`http://kibotos.test/mira/dotfiles/issues${search}`);
+
+	test('the list query defaults to open issues on page one', () => {
+		expect(issueQuery(at(''))).toEqual({
+			state: 'open',
+			label: undefined,
+			assignee: undefined,
+			author: undefined,
+			milestone: undefined,
+			q: undefined,
+			page: 1
+		});
+	});
+
+	test('the list query keeps filters, drops blanks and refuses states the server rejects', () => {
+		const query = issueQuery(
+			at(`?state=closed&label=bug&assignee=%20&author=bob&milestone=v1&q=${'x'.repeat(250)}&page=3`)
+		);
+		expect(query).toMatchObject({ state: 'closed', label: 'bug', author: 'bob', milestone: 'v1' });
+		expect(query.assignee).toBeUndefined();
+		expect(query.q).toHaveLength(200);
+		expect(query.page).toBe(3);
+		expect(issueQuery(at('?state=merged')).state).toBe('open');
+	});
+
+	test('list links keep filters and leave defaults out of the URL', () => {
+		expect(issuesHref('mira', 'dotfiles')).toBe('/mira/dotfiles/issues');
+		expect(issuesHref('mira', 'dotfiles', { state: 'open', page: 1 })).toBe(
+			'/mira/dotfiles/issues'
+		);
+		const link = new URL(
+			issuesHref('mira', 'dotfiles', { state: 'all', label: 'good first issue', page: 2 }),
+			'http://kibotos.test'
+		);
+		expect(link.pathname).toBe('/mira/dotfiles/issues');
+		expect([...link.searchParams]).toEqual([
+			['state', 'all'],
+			['label', 'good first issue'],
+			['page', '2']
+		]);
+		expect(issueHref('mira', 'dotfiles', 12)).toBe('/mira/dotfiles/issues/12');
+	});
+
+	test('the list request sends only the filters that are set', async () => {
+		reply = () => Response.json({ issues: [], more: false, open: 0, closed: 0 });
+		await api.issues('mira', 'dotfiles', issueQuery(at('?label=bug&q=crash')));
+		const url = new URL(requests[0]?.url ?? '');
+		expect(url.pathname).toBe('/api/v1/repos/mira/dotfiles/issues');
+		expect([...url.searchParams]).toEqual([
+			['state', 'open'],
+			['label', 'bug'],
+			['q', 'crash'],
+			['page', '1']
+		]);
+	});
+
+	test('issue, comment, label, milestone and collaborator calls use their own paths', async () => {
+		reply = () => Response.json({});
+		await api.issue('mira', 'dotfiles', 4);
+		await api.updateIssue('mira', 'dotfiles', 4, { state: 'closed' });
+		await api.timeline('mira', 'dotfiles', 4, 2);
+		await api.comment('mira', 'dotfiles', 4, { body: 'hi' });
+		await api.editComment('mira', 'dotfiles', 4, 9, { body: 'hi!' });
+		await api.markdown('mira', 'dotfiles', { text: '#4' });
+		await api.milestones('mira', 'dotfiles', 'all');
+		await api.setCollaborator('mira', 'dotfiles', 'bob', { role: 'developer' });
+		await api.profile('bob');
+		await api.repos(2, 'bob');
+		expect(
+			requests.map(({ method, url }) => `${method} ${new URL(url).pathname}${new URL(url).search}`)
+		).toEqual([
+			'GET /api/v1/repos/mira/dotfiles/issues/4',
+			'PATCH /api/v1/repos/mira/dotfiles/issues/4',
+			'GET /api/v1/repos/mira/dotfiles/issues/4/timeline?page=2',
+			'POST /api/v1/repos/mira/dotfiles/issues/4/comments',
+			'PATCH /api/v1/repos/mira/dotfiles/issues/4/comments/9',
+			'POST /api/v1/repos/mira/dotfiles/markdown',
+			'GET /api/v1/repos/mira/dotfiles/milestones?state=all',
+			'PUT /api/v1/repos/mira/dotfiles/collaborators/bob',
+			'GET /api/v1/users/bob',
+			'GET /api/v1/repos?owner=bob&page=2'
+		]);
+		expect(await requests[1]?.json()).toEqual({ state: 'closed' });
+	});
+
+	test('a taken label name is reported on the name field', async () => {
+		failWith(409, { code: 'label_taken', message: 'exists' });
+		const error = await caught(
+			api.createLabel('mira', 'dotfiles', { name: 'bug', color: '#b5452f' })
+		);
+		expect(error.field).toBe('name');
+		expect(error.message).toContain('already has a label');
 	});
 });
 

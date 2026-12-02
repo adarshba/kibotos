@@ -13,7 +13,6 @@
 	<h1 class="mb-6 text-3xl font-bold">Explore</h1>
 	<RepoList
 		repos={data.repos}
-		path="/explore"
 		page={data.page}
 		empty="There are no repositories you can see yet."
 	/>

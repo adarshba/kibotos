@@ -1,21 +1,39 @@
 import { redirect } from '@sveltejs/kit';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { ERRORS, ROLES } from '#lib/constants.ts';
+import { ERRORS, ISSUE_SEARCH_LIMIT, ROLES } from '#lib/constants.ts';
 import type {
 	BranchPage,
+	CollaboratorRequest,
+	CommentRequest,
 	CommitDetail,
 	CommitPage,
 	Contents,
 	CreatedToken,
 	ErrorBody,
+	Issue,
+	IssuePage,
+	IssueQuery,
+	IssueRequest,
+	IssueUpdateRequest,
 	KeyRequest,
+	Label,
+	LabelRequest,
+	LabelUpdateRequest,
 	LoginRequest,
+	MarkdownRequest,
+	Member,
 	Meta,
 	Method,
+	Milestone,
+	MilestoneRequest,
+	MilestoneState,
+	MilestoneUpdateRequest,
 	PasswordRequest,
+	Profile,
 	ProfileRequest,
 	Refs,
+	Rendered,
 	Repo,
 	RepoDetail,
 	RepoRequest,
@@ -24,6 +42,8 @@ import type {
 	SignupRequest,
 	SshKey,
 	TagPage,
+	Timeline,
+	TimelineItem,
 	Token,
 	TokenRequest,
 	User
@@ -93,6 +113,41 @@ export const refChoices = ({ branches, tags }: Refs, current: string) => {
 
 export const pageOf = (url: URL) =>
 	Math.max(1, Math.trunc(Number(url.searchParams.get('page'))) || 1);
+
+const search = (query: Readonly<Record<string, string | number | undefined>>) =>
+	new URLSearchParams(
+		Object.entries(query).flatMap(([key, value]) =>
+			value === undefined ? [] : [[key, String(value)]]
+		)
+	);
+
+export const issueQuery = (url: URL): IssueQuery => {
+	const text = (key: string) => url.searchParams.get(key)?.trim() || undefined;
+	const state = text('state');
+	return {
+		state: state === 'closed' || state === 'all' ? state : 'open',
+		label: text('label'),
+		assignee: text('assignee'),
+		author: text('author'),
+		milestone: text('milestone'),
+		q: text('q')?.slice(0, ISSUE_SEARCH_LIMIT),
+		page: pageOf(url)
+	};
+};
+
+export const issuesHref = (owner: string, repo: string, query: Partial<IssueQuery> = {}) => {
+	const params = search({
+		...query,
+		state: query.state === 'open' ? undefined : query.state,
+		page: query.page === 1 ? undefined : query.page
+	});
+	return params.size
+		? resolve(`/[owner]/[repo]/issues?${params}`, { owner, repo })
+		: resolve('/[owner]/[repo]/issues', { owner, repo });
+};
+
+export const issueHref = (owner: string, repo: string, number: number) =>
+	resolve('/[owner]/[repo]/issues/[number=integer]', { owner, repo, number });
 
 export const atLeast = (role: Role | null, min: Role) =>
 	role !== null && ROLES.indexOf(role) >= ROLES.indexOf(min);
@@ -181,6 +236,9 @@ const done = () => undefined;
 const repoPath = (owner: string, name: string) =>
 	`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
 
+const issuePath = (owner: string, name: string, number: number) =>
+	`${repoPath(owner, name)}/issues/${number}`;
+
 export const rawHref = (owner: string, name: string, commit: string, path: string) =>
 	`/api/v1${repoPath(owner, name)}/raw?${new URLSearchParams({ ref: commit, path })}`;
 
@@ -200,7 +258,10 @@ export const api = {
 	addKey: (body: KeyRequest) => send('POST', '/user/keys', body).then(read<SshKey>),
 	removeKey: (id: number) => send('DELETE', `/user/keys/${id}`).then(done),
 	myRepos: (page: number, from: Origin) => get<Repo[]>(`/user/repos?page=${page}`, from),
-	repos: (page: number) => call('GET', `/repos?page=${page}`).then(read<Repo[]>),
+	repos: (page: number, owner?: string) =>
+		call('GET', `/repos?${search({ owner, page })}`).then(read<Repo[]>),
+	profile: (username: string) =>
+		call('GET', `/users/${encodeURIComponent(username)}`).then(read<Profile>),
 	createRepo: (body: RepoRequest) => send('POST', '/repos', body).then(read<RepoDetail>),
 	repo: (owner: string, name: string) => call('GET', repoPath(owner, name)).then(read<RepoDetail>),
 	updateRepo: (owner: string, name: string, body: RepoUpdateRequest) =>
@@ -225,5 +286,53 @@ export const api = {
 	branches: (owner: string, name: string, page: number) =>
 		call('GET', `${repoPath(owner, name)}/branches?page=${page}`).then(read<BranchPage>),
 	tags: (owner: string, name: string, page: number) =>
-		call('GET', `${repoPath(owner, name)}/tags?page=${page}`).then(read<TagPage>)
+		call('GET', `${repoPath(owner, name)}/tags?page=${page}`).then(read<TagPage>),
+	issues: (owner: string, name: string, query: IssueQuery) =>
+		call('GET', `${repoPath(owner, name)}/issues?${search(query)}`).then(read<IssuePage>),
+	issue: (owner: string, name: string, number: number) =>
+		call('GET', issuePath(owner, name, number)).then(read<Issue>),
+	createIssue: (owner: string, name: string, body: IssueRequest) =>
+		send('POST', `${repoPath(owner, name)}/issues`, body).then(read<Issue>),
+	updateIssue: (owner: string, name: string, number: number, body: IssueUpdateRequest) =>
+		send('PATCH', issuePath(owner, name, number), body).then(read<Issue>),
+	timeline: (owner: string, name: string, number: number, page: number) =>
+		call('GET', `${issuePath(owner, name, number)}/timeline?page=${page}`).then(read<Timeline>),
+	comment: (owner: string, name: string, number: number, body: CommentRequest) =>
+		send('POST', `${issuePath(owner, name, number)}/comments`, body).then(read<TimelineItem>),
+	editComment: (owner: string, name: string, number: number, id: number, body: CommentRequest) =>
+		send('PATCH', `${issuePath(owner, name, number)}/comments/${id}`, body).then(
+			read<TimelineItem>
+		),
+	deleteComment: (owner: string, name: string, number: number, id: number) =>
+		send('DELETE', `${issuePath(owner, name, number)}/comments/${id}`).then(done),
+	labels: (owner: string, name: string) =>
+		call('GET', `${repoPath(owner, name)}/labels`).then(read<Label[]>),
+	createLabel: (owner: string, name: string, body: LabelRequest) =>
+		send('POST', `${repoPath(owner, name)}/labels`, body).then(read<Label>),
+	updateLabel: (owner: string, name: string, id: number, body: LabelUpdateRequest) =>
+		send('PATCH', `${repoPath(owner, name)}/labels/${id}`, body).then(read<Label>),
+	deleteLabel: (owner: string, name: string, id: number) =>
+		send('DELETE', `${repoPath(owner, name)}/labels/${id}`).then(done),
+	milestones: (owner: string, name: string, state: MilestoneState | 'all') =>
+		call('GET', `${repoPath(owner, name)}/milestones?state=${state}`).then(read<Milestone[]>),
+	createMilestone: (owner: string, name: string, body: MilestoneRequest) =>
+		send('POST', `${repoPath(owner, name)}/milestones`, body).then(read<Milestone>),
+	updateMilestone: (owner: string, name: string, id: number, body: MilestoneUpdateRequest) =>
+		send('PATCH', `${repoPath(owner, name)}/milestones/${id}`, body).then(read<Milestone>),
+	deleteMilestone: (owner: string, name: string, id: number) =>
+		send('DELETE', `${repoPath(owner, name)}/milestones/${id}`).then(done),
+	markdown: (owner: string, name: string, body: MarkdownRequest) =>
+		send('POST', `${repoPath(owner, name)}/markdown`, body).then(read<Rendered>),
+	members: (owner: string, name: string) =>
+		call('GET', `${repoPath(owner, name)}/members`).then(read<Member[]>),
+	setCollaborator: (owner: string, name: string, username: string, body: CollaboratorRequest) =>
+		send(
+			'PUT',
+			`${repoPath(owner, name)}/collaborators/${encodeURIComponent(username)}`,
+			body
+		).then(read<Member>),
+	removeCollaborator: (owner: string, name: string, username: string) =>
+		send('DELETE', `${repoPath(owner, name)}/collaborators/${encodeURIComponent(username)}`).then(
+			done
+		)
 };

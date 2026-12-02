@@ -1,15 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import Pager from '#lib/components/Pager.svelte';
 	import { PAGE_SIZE } from '#lib/constants.ts';
 	import { relativeTime } from '#lib/format.ts';
 	import type { Repo } from '#lib/types';
 
-	let {
-		repos,
-		path,
-		page,
-		empty
-	}: { repos: Repo[]; path: '/' | '/explore'; page: number; empty: string } = $props();
+	let { repos, page, empty }: { repos: Repo[]; page: number; empty: string } = $props();
 
 	let query = $state('');
 
@@ -66,18 +62,5 @@
 		</p>
 	{/if}
 
-	{#if page > 1 || repos.length === PAGE_SIZE}
-		<nav aria-label="Pages" class="mt-4 flex justify-between gap-4">
-			{#if page > 1}
-				<a href={resolve(`${path}?page=${page - 1}`)} class="button button-quiet">
-					Previous page
-				</a>
-			{:else}
-				<span></span>
-			{/if}
-			{#if repos.length === PAGE_SIZE}
-				<a href={resolve(`${path}?page=${page + 1}`)} class="button button-quiet"> Next page </a>
-			{/if}
-		</nav>
-	{/if}
+	<Pager current={page} more={repos.length === PAGE_SIZE} />
 {/if}

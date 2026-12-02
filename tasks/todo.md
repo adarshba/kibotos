@@ -22,7 +22,7 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
 - [x] 1. Foundation: signup, login, sessions, tokens, repo create/list/delete, Pagure-style shell
 - [x] 2. Git hosting: smart HTTP clone/push with PATs, SSH, hooks, file tree, blob view, raw, README rendering
 - [x] 3. History: commit log, commit diff, branches, tags
-- [ ] 4. Issues: create, comment, close, labels, milestones, assignees, #refs
+- [x] 4. Issues: create, comment, close, labels, milestones, assignees, #refs
 - [ ] 5. Pull requests: compare, inline review, approvals, tasks, merge checks, merge/squash/ff
 - [ ] 6. Branch permissions and default reviewers, enforced in hooks
 - [ ] 7. CI: `.kibotos-ci.yml`, queue, runner on Podman, live logs, PR status
@@ -36,3 +36,5 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
 - Masthead "+New" link has no space or icon between "+" and "New".
 - `kibotos serve` against an unmigrated database starts and answers every API call with 500. It should
   refuse to start while migrations are pending (phase 10, with the container entrypoint).
+- Markdown in issues and comments renders remote `<img>` sources as-is, so viewers' IPs reach any image host.
+  Add an `img-src 'self'` CSP or a same-origin image proxy (phase 8, with webhooks and platform settings).

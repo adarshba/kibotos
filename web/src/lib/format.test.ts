@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import type { CommitSummary } from '#lib/types';
-import { byDay, byteSize, compactCount, httpLabel, relativeTime, remoteUrl } from './format.ts';
+import {
+	byDay,
+	byteSize,
+	calendarDate,
+	compactCount,
+	httpLabel,
+	labelText,
+	relativeTime,
+	remoteUrl
+} from './format.ts';
 
 describe('compactCount', () => {
 	test('keeps small counts exact', () => {
@@ -105,5 +114,22 @@ describe('byDay', () => {
 			'UTC'
 		);
 		expect(days.map(({ commits }) => commits.map(({ sha }) => sha))).toEqual([['c'], ['b'], ['a']]);
+	});
+});
+
+describe('labelText', () => {
+	test('dark text on light labels and light text on dark ones', () => {
+		expect(labelText('#ffffff')).toBe('#111111');
+		expect(labelText('#fbca04')).toBe('#111111');
+		expect(labelText('#000000')).toBe('#ffffff');
+		expect(labelText('#b60205')).toBe('#ffffff');
+		expect(labelText('#0052cc')).toBe('#ffffff');
+	});
+});
+
+describe('calendarDate', () => {
+	test('shows a due date as that calendar day in every time zone', () => {
+		expect(calendarDate('2026-12-31')).toBe('Dec 31, 2026');
+		expect(calendarDate('2027-01-01')).toBe('Jan 1, 2027');
 	});
 });

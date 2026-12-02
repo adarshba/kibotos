@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, atLeast } from '#lib/api.ts';
+	import { api, ApiError, atLeast } from '#lib/api.ts';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import VisibilityField from '#lib/components/VisibilityField.svelte';
+	import { COLLABORATOR_ROLES } from '#lib/constants.ts';
+	import type { CollaboratorRequest } from '#lib/types';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -21,6 +23,33 @@
 		await api.updateRepo(repo.owner, repo.name, { description: description.trim(), visibility });
 		await refreshAll();
 		saved = true;
+	};
+
+	let invitee = $state('');
+	let role: CollaboratorRequest['role'] = $state('developer');
+	let removing: string | undefined = $state();
+	const roles: Record<string, CollaboratorRequest['role']> = {};
+
+	const collaborate = async (username: string, chosen: CollaboratorRequest['role']) => {
+		await api.setCollaborator(repo.owner, repo.name, username, { role: chosen });
+		await refreshAll();
+	};
+
+	const invite = async () => {
+		const username = invitee.trim();
+		await collaborate(username, role).catch((caught: unknown) => {
+			if (caught instanceof ApiError && caught.status === 404) {
+				throw new ApiError(404, caught.code, `There is no user called ${username}.`, 'username');
+			}
+			throw caught;
+		});
+		invitee = '';
+	};
+
+	const uninvite = async (username: string) => {
+		await api.removeCollaborator(repo.owner, repo.name, username);
+		removing = undefined;
+		await refreshAll();
 	};
 
 	const remove = async () => {
@@ -51,6 +80,132 @@
 					</button>
 					<p role="status" class="text-sm text-ok">{saved ? 'Changes saved.' : ''}</p>
 				</div>
+			{/snippet}
+		</Form>
+	</section>
+
+	<section aria-labelledby="collaborators-heading">
+		<h2 id="collaborators-heading" class="mb-1 text-xl font-semibold">Collaborators</h2>
+		<p class="mb-4 text-muted">
+			People you add here can read this repository even while it is private, and can be assigned to
+			its issues.
+		</p>
+		<ul class="mb-4 divide-y divide-line rounded-md border border-line bg-surface">
+			{#each data.members as member (member.username)}
+				<li class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
+					<p class="min-w-0 flex-1 break-words">
+						<a
+							href={resolve('/[owner]', { owner: member.username })}
+							class="rounded-sm font-semibold text-ink hover:underline"
+						>
+							{member.username}
+						</a>
+						{#if member.display_name}
+							<span class="text-muted">{member.display_name}</span>
+						{/if}
+					</p>
+					{#if member.role === 'owner'}
+						<span class="badge self-start sm:self-center">Owner</span>
+					{:else}
+						<div class="flex flex-wrap items-start gap-2">
+							<Form
+								submit={() => collaborate(member.username, roles[member.username] ?? member.role)}
+								class="flex flex-col gap-1"
+							>
+								{#snippet children(pending)}
+									<label class="sr-only" for="role-{member.username}">
+										Role of {member.username}
+									</label>
+									<select
+										id="role-{member.username}"
+										class="input w-auto py-1 text-sm"
+										value={member.role}
+										disabled={pending}
+										onchange={(event) => {
+											const chosen = COLLABORATOR_ROLES.find(
+												(option) => option.role === event.currentTarget.value
+											);
+											if (!chosen) return;
+											roles[member.username] = chosen.role;
+											event.currentTarget.form?.requestSubmit();
+										}}
+									>
+										{#each COLLABORATOR_ROLES as option (option.role)}
+											<option value={option.role}>{option.label}</option>
+										{/each}
+									</select>
+								{/snippet}
+							</Form>
+							<Form
+								submit={() => uninvite(member.username)}
+								class="flex flex-wrap items-center gap-2"
+							>
+								{#snippet children(pending)}
+									{#if removing === member.username}
+										<button
+											type="submit"
+											class="button button-danger py-1 text-sm"
+											disabled={pending}
+											{@attach (node: HTMLElement) => node.focus()}
+										>
+											Remove {member.username}
+										</button>
+										<button
+											type="button"
+											class="button button-quiet py-1 text-sm"
+											onclick={() => (removing = undefined)}
+										>
+											Cancel
+										</button>
+									{:else}
+										<button
+											type="button"
+											class="button button-quiet py-1 text-sm"
+											onclick={() => (removing = member.username)}
+										>
+											Remove<span class="sr-only"> {member.username}</span>
+										</button>
+									{/if}
+								{/snippet}
+							</Form>
+						</div>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+		<Form submit={invite} class="panel flex flex-col gap-4">
+			{#snippet children(pending)}
+				<h3 class="font-sans font-semibold">Add a collaborator</h3>
+				<div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
+					<Field name="username" label="Username">
+						{#snippet children(field)}
+							<input
+								{...field}
+								bind:value={invitee}
+								required
+								autocomplete="off"
+								autocapitalize="none"
+								spellcheck="false"
+								class="input"
+							/>
+						{/snippet}
+					</Field>
+					<Field name="role" label="Role">
+						{#snippet children(field)}
+							<select {...field} bind:value={role} class="input">
+								{#each COLLABORATOR_ROLES as option (option.role)}
+									<option value={option.role}>{option.label}</option>
+								{/each}
+							</select>
+						{/snippet}
+					</Field>
+				</div>
+				<p class="text-sm text-muted">
+					{COLLABORATOR_ROLES.find((option) => option.role === role)?.hint}
+				</p>
+				<button type="submit" class="button self-start" disabled={pending || !invitee.trim()}>
+					{pending ? 'Adding…' : 'Add collaborator'}
+				</button>
 			{/snippet}
 		</Form>
 	</section>

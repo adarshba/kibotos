@@ -31,6 +31,13 @@
 				page.route.id === '/[owner]/[repo]/commit/[sha]'
 		},
 		{
+			href: resolve('/[owner]/[repo]/issues', params),
+			label: 'Issues',
+			count: repo.open_issues,
+			shown: true,
+			current: page.route.id?.startsWith('/[owner]/[repo]/issues') ?? false
+		},
+		{
 			href: resolve('/[owner]/[repo]/branches', params),
 			label: 'Branches',
 			count: repo.branches,

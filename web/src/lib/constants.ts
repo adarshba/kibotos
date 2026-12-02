@@ -1,9 +1,27 @@
 import { createContext } from 'svelte';
-import type { Failure, FormState, Role, Scope } from '#lib/types';
+import type { CollaboratorRequest, Failure, FormState, Role, Scope } from '#lib/types';
 
 export const SOURCE_URL = 'https://github.com/adarshba/kibotos';
 
 export const PAGE_SIZE = 50;
+
+export const ISSUE_SEARCH_LIMIT = 200;
+
+export const LABEL_COLORS = [
+	'#b5452f',
+	'#2b746e',
+	'#c4841d',
+	'#1f5fa8',
+	'#8a3b74',
+	'#5b3fa6',
+	'#56677a'
+] as const;
+
+export const COLLABORATOR_ROLES = [
+	{ role: 'reporter', label: 'Reporter', hint: 'Reads the code, opens issues and comments.' },
+	{ role: 'developer', label: 'Developer', hint: 'Also pushes and triages issues.' },
+	{ role: 'maintainer', label: 'Maintainer', hint: 'Also manages settings and collaborators.' }
+] as const satisfies readonly { role: CollaboratorRequest['role']; label: string; hint: string }[];
 
 export const ROLES = [
 	'reporter',
@@ -39,6 +57,11 @@ export const ERRORS: Readonly<Partial<Record<string, Failure>>> = {
 	weak_key: {
 		message: 'That key type is too weak. Use ed25519, ECDSA or RSA with 2048 bits or more.',
 		field: 'key'
+	},
+	label_taken: { message: 'This repository already has a label with that name.', field: 'name' },
+	milestone_taken: {
+		message: 'This repository already has a milestone with that title.',
+		field: 'title'
 	},
 	repo_exists: { message: 'You already have a repository with that name.', field: 'name' },
 	forbidden: { message: 'You don’t have permission to do that.' },

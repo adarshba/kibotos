@@ -1,3 +1,5 @@
+pub mod issues;
+pub mod labels;
 pub mod repos;
 pub mod sessions;
 pub mod ssh_keys;
@@ -7,6 +9,7 @@ pub mod users;
 use std::str::FromStr;
 use std::time::Duration;
 
+use serde::{Deserialize, Deserializer};
 use sqlx::PgPool;
 use sqlx::migrate::MigrateError;
 use sqlx::postgres::PgPoolOptions;
@@ -24,10 +27,28 @@ pub enum Error {
     KeyTaken,
     #[error("repository exists")]
     RepoExists,
+    #[error("a label with this name exists")]
+    LabelTaken,
+    #[error("a milestone with this title exists")]
+    MilestoneTaken,
     #[error(transparent)]
     Sqlx(#[from] sqlx::Error),
     #[error(transparent)]
     Migrate(#[from] MigrateError),
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Edit<T> {
+    #[default]
+    Keep,
+    Clear,
+    Set(T),
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Edit<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Option::<T>::deserialize(deserializer).map(|value| value.map_or(Edit::Clear, Edit::Set))
+    }
 }
 
 pub async fn connect(url: &str) -> Result<PgPool, Error> {
@@ -54,6 +75,10 @@ fn unique_violation(err: sqlx::Error, taken: impl FnOnce(&str) -> Option<Error>)
         .and_then(|db| db.constraint())
         .and_then(taken)
         .unwrap_or(Error::Sqlx(err))
+}
+
+fn offset(page: i64, size: i64) -> i64 {
+    (page.max(1) - 1).saturating_mul(size)
 }
 
 fn parse<T>(column: &str, text: &str) -> Result<T, sqlx::Error>
@@ -115,6 +140,10 @@ mod tests {
                 "issue_labels_repo_id_issue_id_fkey",
             ),
             (
+                "insert into issue_events (repo_id, issue_id, event) values (2, 1, '{\"kind\": \"closed\"}')",
+                "issue_events_repo_id_issue_id_fkey",
+            ),
+            (
                 "insert into pipelines (repo_id, pr_id, ref, commit_sha, trigger) values (2, 1, 'refs/heads/main', repeat('a', 40), 'push')",
                 "pipelines_repo_id_pr_id_fkey",
             ),
@@ -138,6 +167,7 @@ mod tests {
         for sql in [
             "update issues set milestone_id = 1 where id = 1",
             "insert into issue_labels (repo_id, issue_id, label_id) values (1, 1, 1)",
+            "insert into issue_events (repo_id, issue_id, event) values (1, 1, '{\"kind\": \"closed\"}')",
             "insert into pipelines (repo_id, pr_id, ref, commit_sha, trigger) values (1, 1, 'refs/heads/main', repeat('a', 40), 'push')",
             "insert into pr_comments (id, pr_id, parent_id, body) overriding system value values (3, 1, 1, 'reply')",
             "insert into pr_tasks (pr_id, comment_id, body) values (1, 1, 'task')",

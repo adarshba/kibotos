@@ -1,9 +1,10 @@
 use axum::extract::State;
 use axum::http::StatusCode;
 use kibotos_core::{Action, Role, Visibility, validate_repo};
-use kibotos_db::repos::{self, NewRepo, Repo, RepoPatch};
+use kibotos_db::repos::{self, Member, NewRepo, Repo, RepoPatch};
+use kibotos_db::users;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
 use super::{Json, Page, Path, Query, check_len};
 use crate::app::AppState;
@@ -21,6 +22,19 @@ pub struct RepoDetail {
     tags: usize,
     #[schema(required = true)]
     role: Option<Role>,
+    open_issues: i64,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct RepoFilter {
+    /// Only repositories of this owner
+    owner: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CollaboratorRequest {
+    role: Role,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -40,7 +54,12 @@ pub struct RepoUpdateRequest {
     visibility: Option<Visibility>,
 }
 
-async fn detail(state: &AppState, repo: Repo, role: Option<Role>) -> Result<RepoDetail, AppError> {
+async fn detail(
+    state: &AppState,
+    repo: Repo,
+    role: Option<Role>,
+    open_issues: i64,
+) -> Result<RepoDetail, AppError> {
     let counts = match state.repos.stats(&repo.owner, &repo.name).await {
         Ok(counts) => counts,
         Err(kibotos_git::Error::Missing(_)) => {
@@ -58,6 +77,7 @@ async fn detail(state: &AppState, repo: Repo, role: Option<Role>) -> Result<Repo
         branches: counts.branches,
         tags: counts.tags,
         role,
+        open_issues,
     })
 }
 
@@ -92,24 +112,29 @@ pub async fn mine(
     operation_id = "list_repos",
     tag = "repos",
     security((), ("session" = []), ("token" = [])),
-    params(Page),
+    params(Page, RepoFilter),
     responses(
         (status = 200, description = "Public repositories plus private ones you have a role on, 50 per page", body = Vec<Repo>),
         (status = 403, description = "forbidden: the token lacks repo:read or repo:write", body = ErrorBody),
-        (status = 422, description = "invalid page", body = ErrorBody),
+        (status = 422, description = "invalid page or owner", body = ErrorBody),
     )
 )]
 pub async fn list(
     State(state): State<AppState>,
     auth: Option<Auth>,
     Query(page): Query<Page>,
+    Query(filter): Query<RepoFilter>,
 ) -> Result<Json<Vec<Repo>>, AppError> {
     if let Some(auth) = &auth {
         auth.require(Action::Read)?;
     }
     let page = page.number()?;
+    if let Some(owner) = &filter.owner {
+        check_len("owner", owner, 63)?;
+    }
     let viewer = auth.map(|auth| auth.user.id);
-    Ok(Json(repos::list_visible(&state.db, viewer, page).await?))
+    let repos = repos::list_visible(&state.db, viewer, filter.owner.as_deref(), page).await?;
+    Ok(Json(repos))
 }
 
 #[utoipa::path(
@@ -155,7 +180,7 @@ pub async fn create(
         .inspect_err(|err| tracing::error!(%err, repo = repo.id, owner = %repo.owner, name = %repo.name, "creating repository on disk failed"))?;
     tx.commit().await?;
     tracing::info!(repo = repo.id, owner = %repo.owner, name = %repo.name, "repository created");
-    let detail = detail(&state, repo, Some(Role::Owner)).await?;
+    let detail = detail(&state, repo, Some(Role::Owner), 0).await?;
     Ok((StatusCode::CREATED, Json(detail)))
 }
 
@@ -180,7 +205,9 @@ pub async fn show(
     Path((owner, name)): Path<(String, String)>,
 ) -> Result<Json<RepoDetail>, AppError> {
     let access = auth::repo(&state, auth.as_ref(), &owner, &name, Action::Read).await?;
-    Ok(Json(detail(&state, access.repo, access.role).await?))
+    Ok(Json(
+        detail(&state, access.repo, access.role, access.open_issues).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -221,7 +248,9 @@ pub async fn update(
     )
     .await?
     .ok_or(AppError::NotFound)?;
-    Ok(Json(detail(&state, repo, access.role).await?))
+    Ok(Json(
+        detail(&state, repo, access.role, access.open_issues).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -261,6 +290,137 @@ pub async fn delete(
     repos::delete(&mut tx, repo.id).await?;
     tx.commit().await?;
     tracing::info!(repo = repo.id, owner = %repo.owner, name = %repo.name, "repository deleted");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/repos/{owner}/{name}/members",
+    tag = "repos",
+    security((), ("session" = []), ("token" = [])),
+    params(
+        ("owner" = String, Path, description = "Owner name"),
+        ("name" = String, Path, description = "Repository name"),
+    ),
+    responses(
+        (status = 200, description = "The owner, then collaborators by name; the assignee picker offers these", body = Vec<Member>),
+        (status = 403, description = "forbidden: the token lacks repo:read or repo:write", body = ErrorBody),
+        (status = 404, description = "not_found", body = ErrorBody),
+    )
+)]
+pub async fn members(
+    State(state): State<AppState>,
+    auth: Option<Auth>,
+    Path((owner, name)): Path<(String, String)>,
+) -> Result<Json<Vec<Member>>, AppError> {
+    let access = auth::repo(&state, auth.as_ref(), &owner, &name, Action::Read).await?;
+    Ok(Json(repos::members(&state.db, access.repo.id).await?))
+}
+
+async fn collaborator(
+    state: &AppState,
+    auth: &Auth,
+    owner: &str,
+    name: &str,
+    username: &str,
+) -> Result<(i64, i64), AppError> {
+    let access = auth::repo(state, Some(auth), owner, name, Action::Manage).await?;
+    if username.contains('\0') {
+        return Err(AppError::NotFound);
+    }
+    let user = users::find_by_username(&state.db, username)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    if username == access.repo.owner {
+        return Err(AppError::invalid(
+            "username",
+            "the owner's role cannot be changed",
+        ));
+    }
+    let theirs = repos::find(&state.db, owner, name, Some(user.id))
+        .await?
+        .and_then(|target| target.role);
+    if theirs > access.role {
+        return Err(AppError::Forbidden);
+    }
+    Ok((access.repo.id, user.id))
+}
+
+#[utoipa::path(
+    put,
+    path = "/repos/{owner}/{name}/collaborators/{username}",
+    tag = "repos",
+    security(("session" = []), ("token" = [])),
+    params(
+        ("owner" = String, Path, description = "Owner name"),
+        ("name" = String, Path, description = "Repository name"),
+        ("username" = String, Path, description = "User to add or change"),
+    ),
+    request_body = CollaboratorRequest,
+    responses(
+        (status = 200, description = "The collaborator with the role", body = Member),
+        (status = 401, description = "unauthenticated", body = ErrorBody),
+        (status = 403, description = "forbidden: below maintainer, the user's role is above yours, or the token lacks repo:write; or csrf_required", body = ErrorBody),
+        (status = 404, description = "not_found: the repository or the user", body = ErrorBody),
+        (status = 422, description = "invalid: username is the owner, or role is owner", body = ErrorBody),
+    )
+)]
+pub async fn set_collaborator(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((owner, name, username)): Path<(String, String, String)>,
+    Json(request): Json<CollaboratorRequest>,
+) -> Result<Json<Member>, AppError> {
+    let (repo_id, user_id) = collaborator(&state, &auth, &owner, &name, &username).await?;
+    if request.role == Role::Owner {
+        return Err(AppError::invalid(
+            "role",
+            "role must be reporter, developer or maintainer",
+        ));
+    }
+    let member = repos::set_collaborator(&state.db, repo_id, user_id, request.role).await?;
+    tracing::info!(
+        repo = repo_id,
+        user = user_id,
+        role = request.role.as_str(),
+        by = auth.user.id,
+        "collaborator set"
+    );
+    Ok(Json(member))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/repos/{owner}/{name}/collaborators/{username}",
+    tag = "repos",
+    security(("session" = []), ("token" = [])),
+    params(
+        ("owner" = String, Path, description = "Owner name"),
+        ("name" = String, Path, description = "Repository name"),
+        ("username" = String, Path, description = "User to remove"),
+    ),
+    responses(
+        (status = 204, description = "The user is no longer a collaborator"),
+        (status = 401, description = "unauthenticated", body = ErrorBody),
+        (status = 403, description = "forbidden: below maintainer, the user's role is above yours, or the token lacks repo:write; or csrf_required", body = ErrorBody),
+        (status = 404, description = "not_found: the repository or the user", body = ErrorBody),
+        (status = 422, description = "invalid: username is the owner", body = ErrorBody),
+    )
+)]
+pub async fn remove_collaborator(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((owner, name, username)): Path<(String, String, String)>,
+) -> Result<StatusCode, AppError> {
+    let (repo_id, user_id) = collaborator(&state, &auth, &owner, &name, &username).await?;
+    if repos::remove_collaborator(&state.db, repo_id, user_id).await? {
+        tracing::info!(
+            repo = repo_id,
+            user = user_id,
+            by = auth.user.id,
+            "collaborator removed"
+        );
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -799,6 +959,167 @@ mod tests {
         assert_eq!(
             (reply.status, reply.field()),
             (StatusCode::UNPROCESSABLE_ENTITY, "page")
+        );
+    }
+
+    #[sqlx::test]
+    async fn listing_narrows_to_one_owner(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        let bob = app.signup("bob").await;
+        app.repo(&alice, "a-public", "public").await;
+        app.repo(&alice, "a-private", "private").await;
+        app.repo(&bob, "b-public", "public").await;
+
+        let anonymous = app.get("/repos?owner=alice").send().await;
+        assert_eq!(names(&anonymous.json), ["a-public"]);
+        let own = app.get("/repos?owner=alice").cookie(&alice).send().await;
+        assert_eq!(names(&own.json), ["a-private", "a-public"]);
+        assert_eq!(app.get("/repos?owner=nobody").send().await.json, json!([]));
+        let reply = app.get("/repos?owner=a%00b").send().await;
+        assert_eq!(
+            (reply.status, reply.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "owner")
+        );
+    }
+
+    #[sqlx::test]
+    async fn maintainers_manage_collaborators(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        let bob = app.signup("bob").await;
+        let max = app.signup("max").await;
+        let dave = app.signup("dave").await;
+        let repo = app.repo(&alice, "kibotos", "private").await;
+        let put = |cookie: &str, user: &str, role: &str| {
+            app.put(&format!("/repos/alice/kibotos/collaborators/{user}"))
+                .cookie(cookie)
+                .json(json!({ "role": role }))
+        };
+
+        let added = put(&alice, "bob", "reporter").send().await;
+        assert_eq!(added.status, StatusCode::OK, "{added:?}");
+        assert_eq!(
+            added.json,
+            json!({ "username": "bob", "display_name": "", "role": "reporter" })
+        );
+        let shown = app.get("/repos/alice/kibotos").cookie(&bob).send().await;
+        assert_eq!(shown.json["role"], "reporter");
+        put(&alice, "max", "maintainer").send().await;
+        let promoted = put(&max, "bob", "developer").send().await;
+        assert_eq!(promoted.json["role"], "developer");
+
+        let members = app
+            .get("/repos/alice/kibotos/members")
+            .cookie(&bob)
+            .send()
+            .await;
+        assert_eq!(members.status, StatusCode::OK);
+        assert_eq!(
+            members.json,
+            json!([
+                { "username": "alice", "display_name": "", "role": "owner" },
+                { "username": "bob", "display_name": "", "role": "developer" },
+                { "username": "max", "display_name": "", "role": "maintainer" },
+            ])
+        );
+
+        for (cookie, user, role, status, field) in [
+            (
+                &alice,
+                "alice",
+                "developer",
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "username",
+            ),
+            (
+                &alice,
+                "bob",
+                "owner",
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "role",
+            ),
+            (&alice, "nobody", "developer", StatusCode::NOT_FOUND, ""),
+            (&bob, "dave", "reporter", StatusCode::FORBIDDEN, ""),
+            (&dave, "dave", "reporter", StatusCode::NOT_FOUND, ""),
+        ] {
+            let reply = put(cookie, user, role).send().await;
+            assert_eq!(
+                (reply.status, reply.field()),
+                (status, field),
+                "{user} {role}"
+            );
+        }
+        let reply = app
+            .put("/repos/alice/kibotos/collaborators/bob")
+            .json(json!({ "role": "reporter" }))
+            .send()
+            .await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        let reply = app
+            .put("/repos/alice/kibotos/collaborators/bob")
+            .cookie(&alice)
+            .json(json!({ "role": "admin" }))
+            .send()
+            .await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+
+        collaborate(&app, &repo, "dave", "owner").await;
+        let reply = put(&max, "dave", "reporter").send().await;
+        assert_eq!(
+            reply.status,
+            StatusCode::FORBIDDEN,
+            "no one acts above their role"
+        );
+        assert_eq!(
+            app.delete("/repos/alice/kibotos/collaborators/dave")
+                .cookie(&max)
+                .send()
+                .await
+                .status,
+            StatusCode::FORBIDDEN
+        );
+
+        let path = "/repos/alice/kibotos/collaborators/bob";
+        assert_eq!(
+            app.delete(path).send().await.status,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            app.delete(path).cookie(&bob).send().await.status,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            app.delete(path).cookie(&max).send().await.status,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            app.delete(path).cookie(&max).send().await.status,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            app.get("/repos/alice/kibotos")
+                .cookie(&bob)
+                .send()
+                .await
+                .status,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            app.delete("/repos/alice/kibotos/collaborators/alice")
+                .cookie(&alice)
+                .send()
+                .await
+                .field(),
+            "username"
+        );
+        assert_eq!(
+            app.delete("/repos/alice/kibotos/collaborators/a%00b")
+                .cookie(&alice)
+                .send()
+                .await
+                .status,
+            StatusCode::NOT_FOUND
         );
     }
 }

@@ -1,5 +1,3 @@
-use std::str::FromStr;
-
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use utoipa::ToSchema;
@@ -7,8 +5,8 @@ use utoipa::ToSchema;
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[error("unknown {kind} '{value}'")]
 pub struct ParseError {
-    kind: &'static str,
-    value: String,
+    pub(crate) kind: &'static str,
+    pub(crate) value: String,
 }
 
 macro_rules! wire_enum {
@@ -22,26 +20,27 @@ macro_rules! wire_enum {
             }
         }
 
-        impl FromStr for $ty {
-            type Err = ParseError;
+        impl ::std::str::FromStr for $ty {
+            type Err = $crate::ParseError;
 
-            fn from_str(value: &str) -> Result<Self, ParseError> {
+            fn from_str(value: &str) -> Result<Self, $crate::ParseError> {
                 match value {
                     $($text => Ok(Self::$variant),)+
-                    _ => Err(ParseError { kind: $kind, value: value.to_owned() }),
+                    _ => Err($crate::ParseError { kind: $kind, value: value.to_owned() }),
                 }
             }
         }
 
         impl TryFrom<String> for $ty {
-            type Error = ParseError;
+            type Error = $crate::ParseError;
 
-            fn try_from(value: String) -> Result<Self, ParseError> {
+            fn try_from(value: String) -> Result<Self, $crate::ParseError> {
                 value.parse()
             }
         }
     };
 }
+pub(crate) use wire_enum;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]

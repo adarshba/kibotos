@@ -3,14 +3,15 @@ use std::net::SocketAddr;
 use axum::extract::{ConnectInfo, State};
 use axum::http::StatusCode;
 use axum_extra::extract::CookieJar;
-use kibotos_core::validate_owner;
+use kibotos_core::{Action, validate_owner};
 use kibotos_db::sessions;
-use kibotos_db::users::{self, NewUser, Profile, User};
+use kibotos_db::users::{self, NewUser, User};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use time::OffsetDateTime;
 use utoipa::ToSchema;
 
-use super::{Json, check_email, check_len, check_password};
+use super::{Json, Path, check_email, check_len, check_password};
 use crate::app::{AppState, Signup};
 use crate::auth::{self, Auth, Passwords, Session, Via};
 use crate::error::{AppError, ErrorBody};
@@ -20,6 +21,14 @@ pub struct Meta {
     version: &'static str,
     signup: Signup,
     ssh_port: u16,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Profile {
+    username: String,
+    display_name: String,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -225,7 +234,7 @@ pub async fn update_me(
     let user = users::update(
         &state.db,
         session.user.id,
-        Profile {
+        users::Profile {
             display_name: request.display_name.as_deref(),
             email: request.email.as_deref(),
         },
@@ -291,6 +300,39 @@ pub async fn end_sessions(
 ) -> Result<(StatusCode, CookieJar), AppError> {
     sessions::delete_all(&state.db, session.user.id).await?;
     Ok((StatusCode::NO_CONTENT, auth::end_session(jar)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/users/{username}",
+    tag = "user",
+    security((), ("session" = []), ("token" = [])),
+    params(("username" = String, Path, description = "Username")),
+    responses(
+        (status = 200, description = "The user's public profile", body = Profile),
+        (status = 403, description = "forbidden: the token lacks repo:read or repo:write", body = ErrorBody),
+        (status = 404, description = "not_found", body = ErrorBody),
+    )
+)]
+pub async fn profile(
+    State(state): State<AppState>,
+    auth: Option<Auth>,
+    Path(username): Path<String>,
+) -> Result<Json<Profile>, AppError> {
+    if let Some(auth) = &auth {
+        auth.require(Action::Read)?;
+    }
+    if username.contains('\0') {
+        return Err(AppError::NotFound);
+    }
+    let user = users::find_by_username(&state.db, &username)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok(Json(Profile {
+        username: user.username,
+        display_name: user.display_name,
+        created_at: user.created_at,
+    }))
 }
 
 #[cfg(test)]
@@ -854,5 +896,40 @@ mod tests {
             StatusCode::OK,
             "tokens are revoked one by one, not by sign-out"
         );
+    }
+
+    #[sqlx::test]
+    async fn profiles_are_public_without_email(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let reply = app
+            .post("/auth/signup")
+            .json(json!({
+                "username": "carol",
+                "email": "carol@example.com",
+                "password": PASSWORD,
+                "display_name": "Carol C.",
+            }))
+            .send()
+            .await;
+        let created_at = reply.json["created_at"].clone();
+        let profile = app.get("/users/carol").send().await;
+        assert_eq!(profile.status, StatusCode::OK);
+        assert_eq!(
+            profile.json,
+            json!({ "username": "carol", "display_name": "Carol C.", "created_at": created_at })
+        );
+        for missing in ["/users/nobody", "/users/a%00b"] {
+            let reply = app.get(missing).send().await;
+            assert_eq!(
+                (reply.status, reply.code()),
+                (StatusCode::NOT_FOUND, "not_found"),
+                "{missing}"
+            );
+        }
+        let cookie = reply.cookie().unwrap();
+        app.make_admin("carol").await;
+        let admin_only = app.token(&cookie, &["admin"]).await;
+        let reply = app.get("/users/carol").bearer(&admin_only).send().await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
     }
 }

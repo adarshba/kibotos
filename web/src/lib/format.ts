@@ -64,3 +64,23 @@ export const byDay = (commits: CommitSummary[], timeZone?: string) => {
 	}
 	return days;
 };
+
+const channel = (hex: string) => {
+	const value = Number.parseInt(hex, 16) / 255;
+	return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+};
+
+export const labelText = (color: string) => {
+	const [r, g, b] = [1, 3, 5].map((start) => channel(color.slice(start, start + 2)));
+	const luminance = 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+	return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) ? '#111111' : '#ffffff';
+};
+
+const calendar = new Intl.DateTimeFormat('en', {
+	timeZone: 'UTC',
+	day: 'numeric',
+	month: 'short',
+	year: 'numeric'
+});
+
+export const calendarDate = (date: string) => calendar.format(new Date(`${date}T00:00:00Z`));
