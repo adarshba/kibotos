@@ -1,0 +1,109 @@
+kibotos
+=======
+
+A git forge that does not hate you.
+
+kibotos is a self-hosted place to keep git repositories, review code,
+track bugs and run CI. One Rust binary, one database, real git on disk.
+If you wanted a platform with a marketplace, a chatbot and seventeen
+dashboards, you know where to find one.
+
+The name is Greek: κιβωτός, a chest. You put things in it you don't
+want to lose. Your code, for instance.
+
+Source: https://github.com/adarshba/kibotos
+Demo:   https://github.com/adarshba/kibotos/blob/main/docs/demo.gif
+        a real run: push a branch, open a pull request, review inline,
+        watch CI stream its log, merge
+
+
+What you get
+------------
+
+  hosting        clone and push over smart HTTP and SSH, file tree,
+                 commits, diffs, branches, tags, README on the front page
+  pull requests  three-dot compare, inline review, approvals, tasks,
+                 default reviewers, merge, squash or fast-forward
+  branch rules   enforced in the git hooks, so raw git pushes obey them
+  issues         labels, milestones, assignees, #123 and @user links
+  CI             a .kibotos-ci.yml, jobs in containers, logs streamed live
+  orgs, teams    tokens, SSH keys, deploy keys, signed webhooks
+  search         repositories, issues, pull requests and code
+  API            REST with an OpenAPI that matches the code
+  importer       Bitbucket Data Center projects, with PRs and comments
+
+
+Quick Start
+-----------
+
+With Docker Compose, from a checkout:
+
+  umask 077
+  printf 'POSTGRES_PASSWORD=%s\nKIBOTOS_PUBLIC_URL=%s\n' \
+    "$(openssl rand -hex 24)" https://git.example.com > .env
+  docker compose up --detach --wait
+  docker compose exec kibotos kibotos admin create-user \
+    --username ada --email ada@example.com --admin
+
+With the binary (Postgres 18, git, rustup and Bun 1.4; no prebuilt
+binary is published yet):
+
+  make build
+  export KIBOTOS_DATABASE_URL=postgres://user:password@127.0.0.1:5432/kibotos
+  ./target/release/kibotos migrate
+  ./target/release/kibotos serve --bind 127.0.0.1:3000 --data-dir ./data
+
+docs/deploy.md has TLS, the CI runner, upgrades and every setting.
+docs/backup.md has backup and restore.
+
+
+Importing from Bitbucket Data Center
+------------------------------------
+
+  ./target/release/kibotos import bitbucket \
+    --url https://bitbucket.example.com \
+    --token-file ./bitbucket.token --project KEY
+
+Needs Bitbucket 7.0 or newer over HTTPS, and a token file readable only
+by you. Repos come over with every branch and tag, and PRs with
+comments, tasks and reviews. Merge checks and branch rules need a token
+with repo admin, else they are skipped and reported. Re-runs pick up
+where they stopped. The importer is tested against a mock built from
+Atlassian's API specs, not yet a live server.
+
+
+Status
+------
+
+Every planned phase is merged and CI is green. Early, but tested:
+cargo tests, web checks, a Compose smoke test and a Playwright suite on
+a release build. No registry image and no prebuilt binary yet. The
+runner uses the Docker socket, which is root on its host.
+tasks/todo.md lists what is deferred. plans/architecture.md holds the
+decisions.
+
+
+Rules
+-----
+
+ - No shell strings built from user input. Ever. Arguments go in arrays.
+ - Repo and user names pass an allow-list. ".." and slashes get
+   rejected, not "sanitised".
+ - Every git and API route checks permissions.
+ - Tokens are stored hashed. Webhooks are signed. Docker-executor CI
+   containers are not privileged and do not mount the host.
+ - No code, templates, CSS or logos copied from other forges.
+
+
+Contributing
+------------
+
+Send small patches. One change per commit, a commit message that says
+why, and tests that prove it. CONTRIBUTING.md has the rest. Security
+issues go through a private advisory; SECURITY.md says how.
+
+
+License
+-------
+
+Apache-2.0.
