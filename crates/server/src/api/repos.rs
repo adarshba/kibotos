@@ -1,7 +1,7 @@
 use axum::extract::State;
 use axum::http::StatusCode;
-use kibotos_core::{Action, Role, Visibility, validate_repo};
-use kibotos_db::repos::{self, Member, NewRepo, Repo, RepoPatch};
+use kibotos_core::{Action, Role, Rules, Visibility, validate_repo};
+use kibotos_db::repos::{self, Member, NewRepo, Repo, RepoAccess, RepoPatch};
 use kibotos_db::users;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -12,6 +12,7 @@ use crate::auth::{self, Auth};
 use crate::error::{AppError, ErrorBody};
 
 const MAX_DESCRIPTION: usize = 500;
+const MAX_APPROVALS: u8 = 5;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct RepoDetail {
@@ -23,6 +24,8 @@ pub struct RepoDetail {
     #[schema(required = true)]
     role: Option<Role>,
     open_issues: i64,
+    open_pulls: i64,
+    merge_checks: Rules,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -52,14 +55,13 @@ pub struct RepoUpdateRequest {
     description: Option<String>,
     #[serde(default)]
     visibility: Option<Visibility>,
+    /// Replaces the merge checks
+    #[serde(default)]
+    merge_checks: Option<Rules>,
 }
 
-async fn detail(
-    state: &AppState,
-    repo: Repo,
-    role: Option<Role>,
-    open_issues: i64,
-) -> Result<RepoDetail, AppError> {
+async fn detail(state: &AppState, access: RepoAccess) -> Result<RepoDetail, AppError> {
+    let repo = access.repo;
     let counts = match state.repos.stats(&repo.owner, &repo.name).await {
         Ok(counts) => counts,
         Err(kibotos_git::Error::Missing(_)) => {
@@ -76,8 +78,10 @@ async fn detail(
         empty: counts.empty,
         branches: counts.branches,
         tags: counts.tags,
-        role,
-        open_issues,
+        role: access.role,
+        open_issues: access.open_issues,
+        open_pulls: access.open_pulls,
+        merge_checks: access.rules,
     })
 }
 
@@ -180,7 +184,17 @@ pub async fn create(
         .inspect_err(|err| tracing::error!(%err, repo = repo.id, owner = %repo.owner, name = %repo.name, "creating repository on disk failed"))?;
     tx.commit().await?;
     tracing::info!(repo = repo.id, owner = %repo.owner, name = %repo.name, "repository created");
-    let detail = detail(&state, repo, Some(Role::Owner), 0).await?;
+    let detail = detail(
+        &state,
+        RepoAccess {
+            repo,
+            role: Some(Role::Owner),
+            open_issues: 0,
+            open_pulls: 0,
+            rules: Rules::default(),
+        },
+    )
+    .await?;
     Ok((StatusCode::CREATED, Json(detail)))
 }
 
@@ -194,7 +208,7 @@ pub async fn create(
         ("name" = String, Path, description = "Repository name"),
     ),
     responses(
-        (status = 200, description = "The repository, whether it has any refs, its branch and tag counts, and your role", body = RepoDetail),
+        (status = 200, description = "The repository, whether it has any refs, its branch and tag counts, your role, open issue and pull request counts, and its merge checks", body = RepoDetail),
         (status = 403, description = "forbidden: the token lacks repo:read or repo:write", body = ErrorBody),
         (status = 404, description = "not_found, also for a private repository you cannot read or one being deleted", body = ErrorBody),
     )
@@ -205,9 +219,7 @@ pub async fn show(
     Path((owner, name)): Path<(String, String)>,
 ) -> Result<Json<RepoDetail>, AppError> {
     let access = auth::repo(&state, auth.as_ref(), &owner, &name, Action::Read).await?;
-    Ok(Json(
-        detail(&state, access.repo, access.role, access.open_issues).await?,
-    ))
+    Ok(Json(detail(&state, access).await?))
 }
 
 #[utoipa::path(
@@ -225,7 +237,7 @@ pub async fn show(
         (status = 401, description = "unauthenticated", body = ErrorBody),
         (status = 403, description = "forbidden: below maintainer or the token lacks repo:write; or csrf_required", body = ErrorBody),
         (status = 404, description = "not_found", body = ErrorBody),
-        (status = 422, description = "invalid description", body = ErrorBody),
+        (status = 422, description = "invalid description or merge_checks (required_approvals 0 to 5)", body = ErrorBody),
     )
 )]
 pub async fn update(
@@ -238,19 +250,29 @@ pub async fn update(
     if let Some(description) = &request.description {
         check_len("description", description, MAX_DESCRIPTION)?;
     }
-    let repo = repos::update(
+    if let Some(rules) = &request.merge_checks
+        && rules.required_approvals > MAX_APPROVALS
+    {
+        return Err(AppError::invalid(
+            "merge_checks",
+            format!("required_approvals must be 0 to {MAX_APPROVALS}"),
+        ));
+    }
+    repos::update(
         &state.db,
         access.repo.id,
         RepoPatch {
             description: request.description.as_deref(),
             visibility: request.visibility,
+            rules: request.merge_checks,
         },
     )
     .await?
     .ok_or(AppError::NotFound)?;
-    Ok(Json(
-        detail(&state, repo, access.role, access.open_issues).await?,
-    ))
+    let access = repos::find(&state.db, &owner, &name, Some(auth.user.id))
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok(Json(detail(&state, access).await?))
 }
 
 #[utoipa::path(
@@ -791,6 +813,66 @@ mod tests {
             .send()
             .await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    }
+
+    #[sqlx::test]
+    async fn maintainers_set_merge_checks(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        let bob = app.signup("bob").await;
+        let created = app.repo(&alice, "kibotos", "public").await;
+        assert_eq!(
+            created["merge_checks"],
+            json!({ "required_approvals": 0, "resolved_tasks": false, "no_needs_work": false })
+        );
+        assert_eq!(created["open_pulls"], 0);
+        let checks =
+            json!({ "required_approvals": 2, "resolved_tasks": true, "no_needs_work": true });
+        let reply = app
+            .patch("/repos/alice/kibotos")
+            .cookie(&alice)
+            .json(json!({ "merge_checks": checks }))
+            .send()
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{reply:?}");
+        assert_eq!(reply.json["merge_checks"], checks);
+        let kept = app
+            .patch("/repos/alice/kibotos")
+            .cookie(&alice)
+            .json(json!({ "description": "forge" }))
+            .send()
+            .await;
+        assert_eq!(
+            kept.json["merge_checks"], checks,
+            "absent merge_checks are kept"
+        );
+
+        let too_many =
+            json!({ "required_approvals": 6, "resolved_tasks": false, "no_needs_work": false });
+        let reply = app
+            .patch("/repos/alice/kibotos")
+            .cookie(&alice)
+            .json(json!({ "merge_checks": too_many }))
+            .send()
+            .await;
+        assert_eq!(
+            (reply.status, reply.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "merge_checks")
+        );
+        let partial = app
+            .patch("/repos/alice/kibotos")
+            .cookie(&alice)
+            .json(json!({ "merge_checks": { "required_approvals": 1 } }))
+            .send()
+            .await;
+        assert_eq!(partial.status, StatusCode::BAD_REQUEST);
+        let reply = app
+            .patch("/repos/alice/kibotos")
+            .cookie(&bob)
+            .json(json!({ "merge_checks": checks }))
+            .send()
+            .await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN);
     }
 
     #[sqlx::test]

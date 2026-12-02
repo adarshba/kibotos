@@ -4,6 +4,7 @@ mod auth;
 mod error;
 mod git_http;
 mod hook;
+mod pull;
 mod render;
 mod ssh;
 mod web;
@@ -148,6 +149,8 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     let hook = HookEnv {
         bin: std::env::current_exe().context("locating the kibotos binary for git hooks")?,
         database_url: args.db.database_url.clone(),
+        data_dir: std::path::absolute(&args.data_dir)
+            .context("resolving the data dir for git hooks")?,
     };
     let state = AppState::new(
         db.clone(),

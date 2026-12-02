@@ -35,6 +35,17 @@
 		await refreshAll();
 	};
 
+	const actions = {
+		edit: async (id: number, body: string) => {
+			await api.editComment(owner, name, issue.number, id, { body });
+			await refreshAll();
+		},
+		remove: async (id: number) => {
+			await api.deleteComment(owner, name, issue.number, id);
+			await refreshAll();
+		}
+	};
+
 	const flip = async () => {
 		await api.updateIssue(owner, name, issue.number, {
 			state: issue.state === 'open' ? 'closed' : 'open'
@@ -172,7 +183,7 @@
 			{/if}
 		</article>
 
-		<Timeline {owner} repo={name} number={issue.number} items={data.items} />
+		<Timeline {owner} repo={name} items={data.items} {actions} />
 
 		{#if issue.can.comment}
 			<Form submit={post} class="panel flex flex-col gap-3">

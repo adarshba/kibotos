@@ -88,11 +88,11 @@ pub struct DiffLine {
     html: String,
 }
 
-fn number(page: &Page) -> Result<usize, AppError> {
+pub(super) fn number(page: &Page) -> Result<usize, AppError> {
     Ok(usize::try_from(page.number()?).unwrap_or(usize::MAX))
 }
 
-fn present(diff: kibotos_git::Diff) -> Diff {
+pub(super) fn present(diff: kibotos_git::Diff) -> Diff {
     let files: Vec<FileDiff> = diff
         .files
         .into_iter()
@@ -137,7 +137,7 @@ fn present(diff: kibotos_git::Diff) -> Diff {
 
 // The work runs in its own task holding the slot: spawn_blocking cannot be
 // cancelled, so a client that hangs up must not free the slot while git2 runs.
-async fn detached<T: Send + 'static>(
+pub(super) async fn detached<T: Send + 'static>(
     state: &AppState,
     work: impl Future<Output = Result<T, AppError>> + Send + 'static,
 ) -> Result<T, AppError> {

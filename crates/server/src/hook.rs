@@ -3,11 +3,17 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, ValueEnum};
+use kibotos_git::Store;
+use sqlx::PgPool;
+use tokio::sync::Semaphore;
+
+use crate::pull;
 
 #[derive(Debug, Clone, Default)]
 pub struct HookEnv {
     pub bin: PathBuf,
     pub database_url: String,
+    pub data_dir: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +37,10 @@ pub struct HookArgs {
     database_url: String,
     #[arg(long, env = "KIBOTOS_REPO_ID")]
     repo_id: i64,
+    #[arg(long, env = "KIBOTOS_USER_ID")]
+    user_id: Option<i64>,
+    #[arg(long, env = "KIBOTOS_DATA_DIR")]
+    data_dir: Option<PathBuf>,
 }
 
 impl RefUpdate {
@@ -123,19 +133,44 @@ async fn post_receive(args: &HookArgs, updates: &[RefUpdate], git_dir: &Path) {
             return;
         }
     };
-    let recorded = match kibotos_db::connect(&args.database_url).await {
-        Ok(db) => {
-            let recorded = kibotos_db::repos::record_push(&db, args.repo_id, &head).await;
-            db.close().await;
-            recorded
-        }
-        Err(err) => Err(err),
+    let Ok(db) = kibotos_db::connect(&args.database_url).await else {
+        eprintln!(
+            "kibotos: warning: your refs are updated, but the push was not recorded; the next push will record it"
+        );
+        return;
     };
-    if recorded.is_err() {
+    if kibotos_db::repos::record_push(&db, args.repo_id, &head)
+        .await
+        .is_err()
+    {
         eprintln!(
             "kibotos: warning: your refs are updated, but the push was not recorded; the next push will record it"
         );
     }
+    update_pulls(args, &db, updates).await;
+    db.close().await;
+}
+
+async fn update_pulls(args: &HookArgs, db: &PgPool, updates: &[RefUpdate]) {
+    let (Some(actor), Some(data_dir)) = (args.user_id, &args.data_dir) else {
+        return;
+    };
+    let repo = match kibotos_db::repos::by_id(db, args.repo_id).await {
+        Ok(Some(repo)) => repo,
+        Ok(None) => return,
+        Err(err) => {
+            eprintln!("kibotos: warning: pull requests were not updated: {err}");
+            return;
+        }
+    };
+    let store = match Store::open(data_dir).await {
+        Ok(store) => store,
+        Err(err) => {
+            eprintln!("kibotos: warning: pull requests were not updated: {err}");
+            return;
+        }
+    };
+    pull::on_push(db, &store, &Semaphore::new(1), &repo, actor, updates).await;
 }
 
 #[cfg(test)]

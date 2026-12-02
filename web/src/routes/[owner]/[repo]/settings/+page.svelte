@@ -5,7 +5,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import VisibilityField from '#lib/components/VisibilityField.svelte';
-	import { COLLABORATOR_ROLES } from '#lib/constants.ts';
+	import { COLLABORATOR_ROLES, MAX_REQUIRED_APPROVALS } from '#lib/constants.ts';
 	import type { CollaboratorRequest } from '#lib/types';
 	import type { PageProps } from './$types';
 
@@ -23,6 +23,16 @@
 		await api.updateRepo(repo.owner, repo.name, { description: description.trim(), visibility });
 		await refreshAll();
 		saved = true;
+	};
+
+	let checks = $derived({ ...data.repo.merge_checks });
+	let checksSaved = $state(false);
+
+	const saveChecks = async () => {
+		checksSaved = false;
+		await api.updateRepo(repo.owner, repo.name, { merge_checks: checks });
+		await refreshAll();
+		checksSaved = true;
 	};
 
 	let invitee = $state('');
@@ -79,6 +89,48 @@
 						{pending ? 'Saving…' : 'Save changes'}
 					</button>
 					<p role="status" class="text-sm text-ok">{saved ? 'Changes saved.' : ''}</p>
+				</div>
+			{/snippet}
+		</Form>
+	</section>
+
+	<section aria-labelledby="checks-heading">
+		<h2 id="checks-heading" class="mb-1 text-xl font-semibold">Merge checks</h2>
+		<p class="mb-4 text-muted">
+			A pull request merges only once these pass. Conflicts and drafts always block a merge.
+		</p>
+		<Form submit={saveChecks} class="panel flex flex-col gap-4">
+			{#snippet children(pending)}
+				<Field
+					name="merge_checks"
+					label="Required approvals"
+					hint="From 0 to {MAX_REQUIRED_APPROVALS}. The author can’t approve their own pull request."
+				>
+					{#snippet children(field)}
+						<input
+							{...field}
+							type="number"
+							min="0"
+							max={MAX_REQUIRED_APPROVALS}
+							required
+							bind:value={checks.required_approvals}
+							class="input w-24"
+						/>
+					{/snippet}
+				</Field>
+				<label class="flex items-center gap-2">
+					<input type="checkbox" bind:checked={checks.resolved_tasks} />
+					Every task is resolved
+				</label>
+				<label class="flex items-center gap-2">
+					<input type="checkbox" bind:checked={checks.no_needs_work} />
+					No reviewer marked needs work
+				</label>
+				<div class="flex flex-wrap items-center gap-4">
+					<button type="submit" class="button" disabled={pending}>
+						{pending ? 'Saving…' : 'Save merge checks'}
+					</button>
+					<p role="status" class="text-sm text-ok">{checksSaved ? 'Merge checks saved.' : ''}</p>
 				</div>
 			{/snippet}
 		</Form>

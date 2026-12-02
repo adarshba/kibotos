@@ -1,5 +1,5 @@
-import { error } from '@sveltejs/kit';
-import { api, ApiError, atLeast } from '#lib/api.ts';
+import { error, redirect } from '@sveltejs/kit';
+import { api, ApiError, atLeast, notFound, pullHref } from '#lib/api.ts';
 import type { TimelineItem } from '#lib/types';
 import type { PageLoad } from './$types';
 
@@ -19,8 +19,10 @@ export const load: PageLoad = async ({ parent, params }) => {
 		triage ? api.labels(owner, name) : [],
 		triage ? api.members(owner, name) : [],
 		triage ? api.milestones(owner, name, 'open') : []
-	]).catch((caught: unknown) => {
+	]).catch(async (caught: unknown) => {
 		if (caught instanceof ApiError && caught.status === 404) {
+			const pull = await api.pull(owner, name, number).catch(notFound);
+			if (pull) redirect(307, pullHref(owner, name, number));
 			error(404, `There is no issue #${number} in ${owner}/${name}.`);
 		}
 		throw caught;

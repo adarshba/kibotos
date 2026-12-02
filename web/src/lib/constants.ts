@@ -1,5 +1,14 @@
 import { createContext } from 'svelte';
-import type { CollaboratorRequest, Failure, FormState, Role, Scope } from '#lib/types';
+import type {
+	CollaboratorRequest,
+	Failure,
+	FormState,
+	PullState,
+	ReviewState,
+	Role,
+	Scope,
+	Strategy
+} from '#lib/types';
 
 export const SOURCE_URL = 'https://github.com/adarshba/kibotos';
 
@@ -43,6 +52,30 @@ export const TOKEN_LIFETIMES = [
 	{ days: 0, label: 'Never' }
 ] as const;
 
+export const PULL_STATES = [
+	{ state: 'open', label: 'Open' },
+	{ state: 'merged', label: 'Merged' },
+	{ state: 'declined', label: 'Declined' }
+] as const satisfies readonly { state: PullState; label: string }[];
+
+export const REVIEW_STATES = {
+	pending: 'Not reviewed yet',
+	approved: 'Approved',
+	needs_work: 'Needs work'
+} as const satisfies Record<ReviewState, string>;
+
+export const STRATEGIES = [
+	{ strategy: 'merge', label: 'Merge commit', hint: 'Keeps every commit and adds a merge commit.' },
+	{ strategy: 'squash', label: 'Squash', hint: 'Combines every commit into one.' },
+	{
+		strategy: 'fast_forward',
+		label: 'Fast-forward',
+		hint: 'Moves the target to the source without a new commit.'
+	}
+] as const satisfies readonly { strategy: Strategy; label: string; hint: string }[];
+
+export const MAX_REQUIRED_APPROVALS = 5;
+
 export const ERRORS: Readonly<Partial<Record<string, Failure>>> = {
 	bad_credentials: { message: 'That username or password is wrong.' },
 	signup_closed: { message: 'Sign-up is closed. Ask an administrator to create your account.' },
@@ -64,6 +97,27 @@ export const ERRORS: Readonly<Partial<Record<string, Failure>>> = {
 		field: 'title'
 	},
 	repo_exists: { message: 'You already have a repository with that name.', field: 'name' },
+	pull_exists: {
+		message: 'An open pull request already merges this source into that target.'
+	},
+	unknown_ref: { message: 'One of those branches doesn’t exist any more.' },
+	not_open: { message: 'This pull request isn’t open any more.' },
+	not_declined: { message: 'Only a declined pull request can be reopened.' },
+	head_moved: {
+		message: 'New commits arrived while you were reviewing. Check them, then merge again.'
+	},
+	checks_failed: { message: 'A merge check no longer passes. Review the checks and try again.' },
+	conflicted: {
+		message: 'The source conflicts with the target. Resolve the conflicts and push again.'
+	},
+	not_fast_forward: {
+		message:
+			'Fast-forward isn’t possible: the target has commits the source lacks. Merge or squash instead.'
+	},
+	target_moved: { message: 'The target branch moved during the merge. Try again.' },
+	comment_in_use: {
+		message: 'This comment has replies or tasks, so it can’t be deleted.'
+	},
 	forbidden: { message: 'You don’t have permission to do that.' },
 	csrf_required: { message: 'The request was blocked. Reload the page and try again.' }
 };

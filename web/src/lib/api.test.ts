@@ -7,7 +7,8 @@ await mock.module('$app/navigation', () => ({
 	goto: (url: string) => {
 		navigations.push(url);
 		return Promise.resolve();
-	}
+	},
+	refreshAll: () => Promise.resolve()
 }));
 await mock.module('$app/paths', () => ({
 	resolve: (id: string, params: Record<string, string | number> = {}) =>
@@ -22,9 +23,14 @@ const {
 	branchRev,
 	commitHref,
 	commitsHref,
+	compareHref,
 	issueHref,
 	issueQuery,
 	issuesHref,
+	notFound,
+	pullHref,
+	pullQuery,
+	pullsHref,
 	rawHref,
 	refChoices,
 	safeNext,
@@ -296,6 +302,115 @@ describe('issues', () => {
 		);
 		expect(error.field).toBe('name');
 		expect(error.message).toContain('already has a label');
+	});
+});
+
+describe('pull requests', () => {
+	const at = (search: string) => new URL(`http://kibotos.test/mira/dotfiles/pulls${search}`);
+
+	test('the list query defaults to open pull requests and refuses unknown states', () => {
+		expect(pullQuery(at(''))).toEqual({
+			state: 'open',
+			author: undefined,
+			reviewer: undefined,
+			page: 1
+		});
+		expect(pullQuery(at('?state=declined&reviewer=bob&author=%20&page=2'))).toEqual({
+			state: 'declined',
+			author: undefined,
+			reviewer: 'bob',
+			page: 2
+		});
+		expect(pullQuery(at('?state=closed')).state).toBe('open');
+	});
+
+	test('links leave defaults out and keep each tab and branch pair', () => {
+		expect(pullsHref('mira', 'dotfiles', { state: 'open', page: 1 })).toBe('/mira/dotfiles/pulls');
+		expect(pullsHref('mira', 'dotfiles', { state: 'merged', author: 'bob', page: 1 })).toBe(
+			'/mira/dotfiles/pulls?state=merged&author=bob'
+		);
+		expect(pullHref('mira', 'dotfiles', 7)).toBe('/mira/dotfiles/pulls/7');
+		expect(pullHref('mira', 'dotfiles', 7, 'diff')).toBe('/mira/dotfiles/pulls/7/diff');
+		expect(pullHref('mira', 'dotfiles', 7, 'commits')).toBe('/mira/dotfiles/pulls/7/commits');
+		expect(compareHref('mira', 'dotfiles')).toBe('/mira/dotfiles/pulls/new');
+		expect(compareHref('mira', 'dotfiles', { source: 'feature/x', target: 'main' })).toBe(
+			'/mira/dotfiles/pulls/new?source=feature%2Fx&target=main'
+		);
+	});
+
+	test('each pull request call uses its own method and path', async () => {
+		reply = () => Response.json({});
+		await api.compare('mira', 'dotfiles', 'feature/x', 'main');
+		await api.pulls('mira', 'dotfiles', pullQuery(at('?reviewer=bob')));
+		await api.createPull('mira', 'dotfiles', { title: 'T', source: 'f', target: 'main' });
+		await api.pull('mira', 'dotfiles', 7);
+		await api.updatePull('mira', 'dotfiles', 7, { reviewers: ['bob'] });
+		await api.pullDiff('mira', 'dotfiles', 7);
+		await api.pullCommits('mira', 'dotfiles', 7, 2);
+		await api.activity('mira', 'dotfiles', 7);
+		await api.pullComment('mira', 'dotfiles', 7, {
+			body: 'here',
+			anchor: { path: 'a.rs', side: 'new', line: 3 }
+		});
+		await api.editPullComment('mira', 'dotfiles', 7, 9, { body: 'there' });
+		await api.addTask('mira', 'dotfiles', 7, 9, { body: 'fix it' });
+		await api.updateTask('mira', 'dotfiles', 7, 4, { state: 'resolved' });
+		await api.review('mira', 'dotfiles', 7, { state: 'approved' });
+		await api.merge('mira', 'dotfiles', 7, { strategy: 'squash', head: 'abc' });
+		await api.decline('mira', 'dotfiles', 7);
+		await api.reopen('mira', 'dotfiles', 7);
+		reply = () => new Response(null, { status: 204 });
+		await api.deletePullComment('mira', 'dotfiles', 7, 9);
+		await api.deleteTask('mira', 'dotfiles', 7, 4);
+		expect(
+			requests.map(({ method, url }) => `${method} ${new URL(url).pathname}${new URL(url).search}`)
+		).toEqual([
+			'GET /api/v1/repos/mira/dotfiles/compare?source=feature%2Fx&target=main',
+			'GET /api/v1/repos/mira/dotfiles/pulls?state=open&reviewer=bob&page=1',
+			'POST /api/v1/repos/mira/dotfiles/pulls',
+			'GET /api/v1/repos/mira/dotfiles/pulls/7',
+			'PATCH /api/v1/repos/mira/dotfiles/pulls/7',
+			'GET /api/v1/repos/mira/dotfiles/pulls/7/diff',
+			'GET /api/v1/repos/mira/dotfiles/pulls/7/commits?page=2',
+			'GET /api/v1/repos/mira/dotfiles/pulls/7/activity',
+			'POST /api/v1/repos/mira/dotfiles/pulls/7/comments',
+			'PATCH /api/v1/repos/mira/dotfiles/pulls/7/comments/9',
+			'POST /api/v1/repos/mira/dotfiles/pulls/7/comments/9/tasks',
+			'PATCH /api/v1/repos/mira/dotfiles/pulls/7/tasks/4',
+			'PUT /api/v1/repos/mira/dotfiles/pulls/7/review',
+			'POST /api/v1/repos/mira/dotfiles/pulls/7/merge',
+			'POST /api/v1/repos/mira/dotfiles/pulls/7/decline',
+			'POST /api/v1/repos/mira/dotfiles/pulls/7/reopen',
+			'DELETE /api/v1/repos/mira/dotfiles/pulls/7/comments/9',
+			'DELETE /api/v1/repos/mira/dotfiles/pulls/7/tasks/4'
+		]);
+		expect(await requests[8]?.json()).toEqual({
+			body: 'here',
+			anchor: { path: 'a.rs', side: 'new', line: 3 }
+		});
+	});
+
+	test('a merge that lost a race says what moved', async () => {
+		for (const [code, words] of [
+			['head_moved', 'New commits arrived'],
+			['target_moved', 'target branch moved'],
+			['not_fast_forward', 'Merge or squash instead'],
+			['checks_failed', 'merge check no longer passes']
+		] as const) {
+			failWith(409, { code, message: code });
+			const error = await caught(
+				api.merge('mira', 'dotfiles', 7, { strategy: 'merge', head: 'a' })
+			);
+			expect(error.code).toBe(code);
+			expect(error.message).toContain(words);
+		}
+	});
+
+	test('a missing number resolves to nothing while other failures still throw', async () => {
+		failWith(404, { code: 'not_found', message: 'gone' });
+		expect(await api.pull('mira', 'dotfiles', 3).catch(notFound)).toBeUndefined();
+		failWith(403, { code: 'forbidden', message: 'no' });
+		expect((await caught(api.pull('mira', 'dotfiles', 3).catch(notFound))).status).toBe(403);
 	});
 });
 

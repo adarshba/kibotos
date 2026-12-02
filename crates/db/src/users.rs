@@ -85,6 +85,18 @@ pub async fn find_by_username(pool: &PgPool, username: &str) -> Result<Option<Us
     Ok(user)
 }
 
+pub async fn by_id(pool: &PgPool, id: i64) -> Result<Option<User>, Error> {
+    let user = sqlx::query_as(concat!(
+        "select ",
+        user_columns!(),
+        " from users u join owners o on o.id = u.id where u.id = $1"
+    ))
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(user)
+}
+
 pub async fn existing(pool: &PgPool, usernames: &[String]) -> Result<Vec<String>, Error> {
     let found: Vec<(String,)> = sqlx::query_as(
         "select o.name from users u join owners o on o.id = u.id

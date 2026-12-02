@@ -110,6 +110,17 @@ impl Sha {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    pub(crate) fn of(oid: Oid) -> Self {
+        Self(oid.to_string())
+    }
+
+    pub(crate) fn oid(&self) -> Result<Oid, Error> {
+        if !matches!(self.0.len(), 40 | 64) {
+            return Err(Error::UnknownCommit(self.0.clone()));
+        }
+        Ok(Oid::from_str(&self.0)?)
+    }
 }
 
 impl Store {
@@ -391,7 +402,7 @@ fn divergence(repo: &Repository, head: Oid, base: Oid) -> Result<Divergence, Err
     Ok(Divergence { ahead, behind })
 }
 
-fn summarize(commit: &git2::Commit<'_>) -> CommitSummary {
+pub(crate) fn summarize(commit: &git2::Commit<'_>) -> CommitSummary {
     let sha = commit.id().to_string();
     CommitSummary {
         short: sha[..SHORT].to_owned(),

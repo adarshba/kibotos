@@ -1,15 +1,18 @@
 import { redirect } from '@sveltejs/kit';
-import { goto } from '$app/navigation';
+import { goto, refreshAll } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { ERRORS, ISSUE_SEARCH_LIMIT, ROLES } from '#lib/constants.ts';
 import type {
+	Activity,
 	BranchPage,
 	CollaboratorRequest,
 	CommentRequest,
 	CommitDetail,
 	CommitPage,
+	Compare,
 	Contents,
 	CreatedToken,
+	Diff,
 	ErrorBody,
 	Issue,
 	IssuePage,
@@ -23,25 +26,41 @@ import type {
 	LoginRequest,
 	MarkdownRequest,
 	Member,
+	MergeRequest,
+	MergedPull,
 	Meta,
 	Method,
 	Milestone,
 	MilestoneRequest,
 	MilestoneState,
 	MilestoneUpdateRequest,
+	NoteActions,
 	PasswordRequest,
 	Profile,
 	ProfileRequest,
+	Pull,
+	PullComment,
+	PullCommits,
+	PullCommentRequest,
+	PullPage,
+	PullQuery,
+	PullRequest,
+	PullUpdateRequest,
 	Refs,
 	Rendered,
 	Repo,
 	RepoDetail,
 	RepoRequest,
 	RepoUpdateRequest,
+	Reviewer,
+	ReviewRequest,
 	Role,
 	SignupRequest,
 	SshKey,
 	TagPage,
+	Task,
+	TaskRequest,
+	TaskUpdateRequest,
 	Timeline,
 	TimelineItem,
 	Token,
@@ -149,6 +168,52 @@ export const issuesHref = (owner: string, repo: string, query: Partial<IssueQuer
 export const issueHref = (owner: string, repo: string, number: number) =>
 	resolve('/[owner]/[repo]/issues/[number=integer]', { owner, repo, number });
 
+export const pullQuery = (url: URL): PullQuery => {
+	const text = (key: string) => url.searchParams.get(key)?.trim() || undefined;
+	const state = text('state');
+	return {
+		state: state === 'merged' || state === 'declined' || state === 'all' ? state : 'open',
+		author: text('author'),
+		reviewer: text('reviewer'),
+		page: pageOf(url)
+	};
+};
+
+export const pullsHref = (owner: string, repo: string, query: Partial<PullQuery> = {}) => {
+	const params = search({
+		...query,
+		state: query.state === 'open' ? undefined : query.state,
+		page: query.page === 1 ? undefined : query.page
+	});
+	return params.size
+		? resolve(`/[owner]/[repo]/pulls?${params}`, { owner, repo })
+		: resolve('/[owner]/[repo]/pulls', { owner, repo });
+};
+
+const pullTabs = {
+	overview: '/[owner]/[repo]/pulls/[number=integer]',
+	diff: '/[owner]/[repo]/pulls/[number=integer]/diff',
+	commits: '/[owner]/[repo]/pulls/[number=integer]/commits'
+} as const;
+
+export const pullHref = (
+	owner: string,
+	repo: string,
+	number: number,
+	tab: keyof typeof pullTabs = 'overview'
+) => resolve(pullTabs[tab], { owner, repo, number });
+
+export const compareHref = (
+	owner: string,
+	repo: string,
+	branches: { source?: string; target?: string } = {}
+) => {
+	const params = search(branches);
+	return params.size
+		? resolve(`/[owner]/[repo]/pulls/new?${params}`, { owner, repo })
+		: resolve('/[owner]/[repo]/pulls/new', { owner, repo });
+};
+
 export const atLeast = (role: Role | null, min: Role) =>
 	role !== null && ROLES.indexOf(role) >= ROLES.indexOf(min);
 
@@ -217,6 +282,11 @@ const read = async <T>(response: Response) => {
 	return body as T;
 };
 
+export const notFound = (caught: unknown) => {
+	if (caught instanceof ApiError && caught.status === 404) return undefined;
+	throw caught;
+};
+
 const signedOut = (caught: unknown) => caught instanceof ApiError && caught.status === 401;
 
 const get = <T>(path: string, from: Origin) =>
@@ -238,6 +308,9 @@ const repoPath = (owner: string, name: string) =>
 
 const issuePath = (owner: string, name: string, number: number) =>
 	`${repoPath(owner, name)}/issues/${number}`;
+
+const pullPath = (owner: string, name: string, number: number) =>
+	`${repoPath(owner, name)}/pulls/${number}`;
 
 export const rawHref = (owner: string, name: string, commit: string, path: string) =>
 	`/api/v1${repoPath(owner, name)}/raw?${new URLSearchParams({ ref: commit, path })}`;
@@ -321,6 +394,52 @@ export const api = {
 		send('PATCH', `${repoPath(owner, name)}/milestones/${id}`, body).then(read<Milestone>),
 	deleteMilestone: (owner: string, name: string, id: number) =>
 		send('DELETE', `${repoPath(owner, name)}/milestones/${id}`).then(done),
+	compare: (owner: string, name: string, source: string, target: string) =>
+		call('GET', `${repoPath(owner, name)}/compare?${search({ source, target })}`).then(
+			read<Compare>
+		),
+	pulls: (owner: string, name: string, query: PullQuery) =>
+		call('GET', `${repoPath(owner, name)}/pulls?${search(query)}`).then(read<PullPage>),
+	pull: (owner: string, name: string, number: number) =>
+		call('GET', pullPath(owner, name, number)).then(read<Pull>),
+	createPull: (owner: string, name: string, body: PullRequest) =>
+		send('POST', `${repoPath(owner, name)}/pulls`, body).then(read<Pull>),
+	updatePull: (owner: string, name: string, number: number, body: PullUpdateRequest) =>
+		send('PATCH', pullPath(owner, name, number), body).then(read<Pull>),
+	pullDiff: (owner: string, name: string, number: number) =>
+		call('GET', `${pullPath(owner, name, number)}/diff`).then(read<Diff>),
+	pullCommits: (owner: string, name: string, number: number, page: number) =>
+		call('GET', `${pullPath(owner, name, number)}/commits?page=${page}`).then(read<PullCommits>),
+	activity: (owner: string, name: string, number: number) =>
+		call('GET', `${pullPath(owner, name, number)}/activity`).then(read<Activity>),
+	pullComment: (owner: string, name: string, number: number, body: PullCommentRequest) =>
+		send('POST', `${pullPath(owner, name, number)}/comments`, body).then(read<PullComment>),
+	editPullComment: (
+		owner: string,
+		name: string,
+		number: number,
+		id: number,
+		body: CommentRequest
+	) =>
+		send('PATCH', `${pullPath(owner, name, number)}/comments/${id}`, body).then(read<PullComment>),
+	deletePullComment: (owner: string, name: string, number: number, id: number) =>
+		send('DELETE', `${pullPath(owner, name, number)}/comments/${id}`).then(done),
+	addTask: (owner: string, name: string, number: number, comment: number, body: TaskRequest) =>
+		send('POST', `${pullPath(owner, name, number)}/comments/${comment}/tasks`, body).then(
+			read<Task>
+		),
+	updateTask: (owner: string, name: string, number: number, id: number, body: TaskUpdateRequest) =>
+		send('PATCH', `${pullPath(owner, name, number)}/tasks/${id}`, body).then(read<Task>),
+	deleteTask: (owner: string, name: string, number: number, id: number) =>
+		send('DELETE', `${pullPath(owner, name, number)}/tasks/${id}`).then(done),
+	review: (owner: string, name: string, number: number, body: ReviewRequest) =>
+		send('PUT', `${pullPath(owner, name, number)}/review`, body).then(read<Reviewer>),
+	merge: (owner: string, name: string, number: number, body: MergeRequest) =>
+		send('POST', `${pullPath(owner, name, number)}/merge`, body).then(read<MergedPull>),
+	decline: (owner: string, name: string, number: number) =>
+		send('POST', `${pullPath(owner, name, number)}/decline`).then(read<Pull>),
+	reopen: (owner: string, name: string, number: number) =>
+		send('POST', `${pullPath(owner, name, number)}/reopen`).then(read<Pull>),
 	markdown: (owner: string, name: string, body: MarkdownRequest) =>
 		send('POST', `${repoPath(owner, name)}/markdown`, body).then(read<Rendered>),
 	members: (owner: string, name: string) =>
@@ -335,4 +454,19 @@ export const api = {
 		send('DELETE', `${repoPath(owner, name)}/collaborators/${encodeURIComponent(username)}`).then(
 			done
 		)
+};
+
+export const pullNoteActions = (owner: string, name: string, number: number) => {
+	const then = async (change: Promise<unknown>) => {
+		await change;
+		await refreshAll();
+	};
+	return {
+		edit: (id, body) => then(api.editPullComment(owner, name, number, id, { body })),
+		remove: (id) => then(api.deletePullComment(owner, name, number, id)),
+		reply: (parent, body) => then(api.pullComment(owner, name, number, { body, parent })),
+		addTask: (comment, body) => then(api.addTask(owner, name, number, comment, { body })),
+		setTask: (task, change) => then(api.updateTask(owner, name, number, task, change)),
+		removeTask: (task) => then(api.deleteTask(owner, name, number, task))
+	} satisfies NoteActions;
 };

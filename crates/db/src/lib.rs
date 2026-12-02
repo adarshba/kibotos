@@ -1,6 +1,8 @@
 pub mod issues;
 pub mod labels;
+pub mod pulls;
 pub mod repos;
+pub mod reviews;
 pub mod sessions;
 pub mod ssh_keys;
 pub mod tokens;
@@ -31,6 +33,8 @@ pub enum Error {
     LabelTaken,
     #[error("a milestone with this title exists")]
     MilestoneTaken,
+    #[error("an open pull request from this source to this target exists")]
+    PullExists,
     #[error(transparent)]
     Sqlx(#[from] sqlx::Error),
     #[error(transparent)]
@@ -154,6 +158,10 @@ mod tests {
             (
                 "insert into pr_tasks (pr_id, comment_id, body) values (2, 1, 'task')",
                 "pr_tasks_pr_id_comment_id_fkey",
+            ),
+            (
+                "insert into pr_events (repo_id, pr_id, event) values (2, 1, '{\"kind\": \"declined\"}')",
+                "pr_events_repo_id_pr_id_fkey",
             ),
         ];
         for (sql, name) in cases {

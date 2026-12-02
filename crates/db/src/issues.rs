@@ -513,11 +513,18 @@ pub async fn reference(
     numbers: &[i64],
 ) -> Result<(), Error> {
     sqlx::query(
-        "insert into issue_events (repo_id, issue_id, actor_id, event)
-        select i.repo_id, i.id, $2, $3
-        from issues i
-        where i.repo_id = $1 and i.number = any($4) and i.number <> $5
-        on conflict (issue_id, source) where kind = 'referenced' do nothing",
+        "with issue_refs as (
+            insert into issue_events (repo_id, issue_id, actor_id, event)
+            select i.repo_id, i.id, $2, $3
+            from issues i
+            where i.repo_id = $1 and i.number = any($4) and i.number <> $5
+            on conflict (issue_id, source) where kind = 'referenced' do nothing
+        )
+        insert into pr_events (repo_id, pr_id, actor_id, event)
+        select p.repo_id, p.id, $2, $3
+        from pull_requests p
+        where p.repo_id = $1 and p.number = any($4) and p.number <> $5
+        on conflict (pr_id, source) where kind = 'referenced' do nothing",
     )
     .bind(repo_id)
     .bind(actor_id)

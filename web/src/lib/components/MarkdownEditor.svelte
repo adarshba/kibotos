@@ -107,6 +107,6 @@
 	</div>
 </div>
 <p class="text-xs text-muted">
-	Markdown is supported. <code class="font-mono">#3</code> links issue 3 and
+	Markdown is supported. <code class="font-mono">#3</code> links issue or pull request 3 and
 	<code class="font-mono">@name</code> links a person.
 </p>

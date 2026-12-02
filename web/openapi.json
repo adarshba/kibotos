@@ -471,7 +471,7 @@
 				],
 				"responses": {
 					"200": {
-						"description": "The repository, whether it has any refs, its branch and tag counts, and your role",
+						"description": "The repository, whether it has any refs, its branch and tag counts, your role, open issue and pull request counts, and its merge checks",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -703,7 +703,7 @@
 						}
 					},
 					"422": {
-						"description": "invalid description",
+						"description": "invalid description or merge_checks (required_approvals 0 to 5)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1272,6 +1272,121 @@
 					},
 					"422": {
 						"description": "invalid sha",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/compare": {
+			"get": {
+				"tags": ["pulls"],
+				"operationId": "compare",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "source",
+						"in": "query",
+						"description": "Source branch name",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "target",
+						"in": "query",
+						"description": "Target branch name",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "What merging source into target would bring: the merge base, ahead and behind counts, the newest 100 commits, the diff from the merge base to the source (the whole tree when unrelated), and the open pull request for the pair",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Compare"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "unknown_ref: no branch by one of the names; not_found: the repository",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid source or target: missing, not a branch name, or the same branch",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -3518,6 +3633,2068 @@
 				]
 			}
 		},
+		"/api/v1/repos/{owner}/{name}/pulls": {
+			"get": {
+				"tags": ["pulls"],
+				"operationId": "list_pulls",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "state",
+						"in": "query",
+						"description": "open, merged, declined or all; open when absent",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "author",
+						"in": "query",
+						"description": "Author username",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "reviewer",
+						"in": "query",
+						"description": "Reviewer username",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Pull requests newest first, 50 a page; open, merged and declined count every filter but state, and an unknown name matches nothing",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PullPage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid state, page or a name",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["pulls"],
+				"operationId": "create_pull",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PullRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Pull request opened with the next number, shared with issues; refs/pull/N/head points at the source; #N in the body adds a referenced event",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pull"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "pull_exists: an open pull request from this source to this target",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid title, body, source (missing, or no commits ahead of target), target, or reviewers (the author, cannot read, over 20)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pulls/{number}": {
+			"get": {
+				"tags": ["pulls"],
+				"operationId": "show_pull",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The pull request, caught up with its branches, its merge checks and what you may do to it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pull"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"patch": {
+				"tags": ["pulls"],
+				"operationId": "update_pull",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PullUpdateRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Updated pull request; each changed field adds an event, unchanged ones add none",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pull"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: someone else's pull request below developer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "not_open; pull_exists: the new target already has an open pull request from this source",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid title, body, target or reviewers; reviewers also when it drops a reviewer who marked needs work and you are below admin",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pulls/{number}/activity": {
+			"get": {
+				"tags": ["pulls"],
+				"operationId": "activity",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Top-level comments with their replies and tasks, and events, oldest first; inline comments carry their anchor placed on the current diff",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Activity"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pulls/{number}/comments": {
+			"post": {
+				"tags": ["pulls"],
+				"operationId": "create_pull_comment",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PullCommentRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "The new comment; #N in it adds a referenced event",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PullComment"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid body; anchor: the line is not in the current diff, or given with a parent; parent: not a top-level comment of this pull request; comments: the pull request has 1,000",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}": {
+			"delete": {
+				"tags": ["pulls"],
+				"operationId": "delete_pull_comment",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Comment id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Comment deleted"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: someone else's comment below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository, the pull request, or a comment of it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "comment_in_use: the comment has replies or tasks",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"patch": {
+				"tags": ["pulls"],
+				"operationId": "update_pull_comment",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Comment id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CommentRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "The edited comment with its replies and tasks; edited_at is set once the body changes",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PullComment"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not your comment, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository, the pull request, or a comment of it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid body",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}/tasks": {
+			"post": {
+				"tags": ["pulls"],
+				"operationId": "create_task",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Comment id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TaskRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "An open task on the comment",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Task"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository, the pull request, or a comment of it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid body (1 to 1,000 characters)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pulls/{number}/commits": {
+			"get": {
+				"tags": ["pulls"],
+				"operationId": "list_pull_commits",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Commits from the merge base to the head, children first and otherwise newest first, 50 a page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PullCommits"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pulls/{number}/decline": {
+			"post": {
+				"tags": ["pulls"],
+				"operationId": "decline",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Declined, with a declined event",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pull"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: someone else's pull request below developer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "not_open",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pulls/{number}/diff": {
+			"get": {
+				"tags": ["pulls"],
+				"operationId": "diff",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The diff from the merge base to the head, with the commit diff's caps; the whole tree when the histories are unrelated. Merged and declined pull requests keep their last diff",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Diff"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: the token lacks repo:read or repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pulls/{number}/merge": {
+			"post": {
+				"tags": ["pulls"],
+				"operationId": "merge",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PullMergeRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Merged. merge: a commit with both parents by the merger; squash: one commit authored by the pull request's author; fast_forward: the target moves to the head. A head already in the target is recorded without a new commit. A refused source deletion leaves the merge done and says why in note",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MergedPull"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below developer or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "not_open; head_moved: the head is not the one you sent; checks_failed: a merge check fails; conflicted; not_fast_forward; target_moved: the target branch moved, nothing was merged",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid message",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pulls/{number}/reopen": {
+			"post": {
+				"tags": ["pulls"],
+				"operationId": "reopen",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Reopened with a reopened event, its head caught up with the source branch",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Pull"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: someone else's pull request below developer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "not_declined; pull_exists: another open pull request uses the same source and target",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid source or target: the branch is gone",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pulls/{number}/review": {
+			"put": {
+				"tags": ["pulls"],
+				"operationId": "review",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReviewRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Your review of the current head; you become a reviewer if you were not one. A change of state adds an approved, needs_work or unapproved event",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Reviewer"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: you are the author, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "not_open",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/pulls/{number}/tasks/{id}": {
+			"delete": {
+				"tags": ["pulls"],
+				"operationId": "delete_task",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Task id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Task deleted"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: someone else's task below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository, the pull request, or a task of it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"patch": {
+				"tags": ["pulls"],
+				"operationId": "update_task",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "number",
+						"in": "path",
+						"description": "Pull request number",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Task id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TaskUpdateRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "The task; resolving records who and when, reopening clears both",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Task"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: body of someone else's task, state of a task that is neither yours nor on your pull request below developer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository, the pull request, or a task of it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid body",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
 		"/api/v1/repos/{owner}/{name}/raw": {
 			"get": {
 				"tags": ["files"],
@@ -5050,6 +7227,107 @@
 	},
 	"components": {
 		"schemas": {
+			"Activity": {
+				"type": "object",
+				"required": ["items"],
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ActivityItem"
+						}
+					}
+				}
+			},
+			"ActivityItem": {
+				"oneOf": [
+					{
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/PullComment"
+							},
+							{
+								"type": "object",
+								"required": ["kind"],
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": ["comment"]
+									}
+								}
+							}
+						]
+					},
+					{
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/EventItem"
+							},
+							{
+								"type": "object",
+								"required": ["kind"],
+								"properties": {
+									"kind": {
+										"type": "string",
+										"enum": ["event"]
+									}
+								}
+							}
+						]
+					}
+				]
+			},
+			"Anchor": {
+				"type": "object",
+				"required": ["path", "side", "line", "commit_sha", "position", "excerpt"],
+				"properties": {
+					"commit_sha": {
+						"type": "string",
+						"description": "The commit the line number refers to: the head for new, the merge base for old"
+					},
+					"excerpt": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"description": "Highlighted HTML of the line and up to two lines above it"
+					},
+					"line": {
+						"type": "integer",
+						"format": "int32",
+						"minimum": 0
+					},
+					"path": {
+						"type": "string"
+					},
+					"position": {
+						"type": ["integer", "null"],
+						"format": "int32",
+						"description": "The line in the current diff, or null when the line changed since (outdated)",
+						"minimum": 0
+					},
+					"side": {
+						"$ref": "#/components/schemas/Side"
+					}
+				}
+			},
+			"AnchorRequest": {
+				"type": "object",
+				"required": ["path", "side", "line"],
+				"properties": {
+					"line": {
+						"type": "integer",
+						"format": "int32",
+						"minimum": 1
+					},
+					"path": {
+						"type": "string"
+					},
+					"side": {
+						"$ref": "#/components/schemas/Side"
+					}
+				}
+			},
 			"Annotation": {
 				"type": "object",
 				"required": ["message", "tagger"],
@@ -5181,6 +7459,10 @@
 					}
 				}
 			},
+			"CheckKind": {
+				"type": "string",
+				"enum": ["approvals", "tasks", "needs_work", "conflicts", "draft"]
+			},
 			"CollaboratorRequest": {
 				"type": "object",
 				"required": ["role"],
@@ -5306,6 +7588,53 @@
 						"type": "string"
 					},
 					"subject": {
+						"type": "string"
+					}
+				}
+			},
+			"Compare": {
+				"type": "object",
+				"required": [
+					"source",
+					"target",
+					"merge_base",
+					"ahead",
+					"behind",
+					"commits",
+					"diff",
+					"pull"
+				],
+				"properties": {
+					"ahead": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"behind": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"commits": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CommitSummary"
+						},
+						"description": "The newest 100 commits on the source that the target lacks"
+					},
+					"diff": {
+						"$ref": "#/components/schemas/Diff"
+					},
+					"merge_base": {
+						"type": ["string", "null"]
+					},
+					"pull": {
+						"type": ["integer", "null"],
+						"format": "int64",
+						"description": "Number of the open pull request from source to target, if any"
+					},
+					"source": {
+						"type": "string"
+					},
+					"target": {
 						"type": "string"
 					}
 				}
@@ -5619,6 +7948,128 @@
 							"source": {
 								"type": "integer",
 								"format": "int64"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["from", "to", "added", "forced", "kind"],
+						"properties": {
+							"added": {
+								"type": "integer",
+								"format": "int32",
+								"minimum": 0
+							},
+							"forced": {
+								"type": "boolean"
+							},
+							"from": {
+								"type": "string"
+							},
+							"kind": {
+								"type": "string",
+								"enum": ["updated"]
+							},
+							"to": {
+								"type": "string"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["user", "kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["reviewer_added"]
+							},
+							"user": {
+								"type": "string"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["user", "kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["reviewer_removed"]
+							},
+							"user": {
+								"type": "string"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["approved"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["unapproved"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["needs_work"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["strategy", "sha", "kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["merged"]
+							},
+							"sha": {
+								"type": "string"
+							},
+							"strategy": {
+								"$ref": "#/components/schemas/Strategy"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["declined"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["from", "to", "kind"],
+						"properties": {
+							"from": {
+								"type": "string"
+							},
+							"kind": {
+								"type": "string",
+								"enum": ["retargeted"]
+							},
+							"to": {
+								"type": "string"
 							}
 						}
 					}
@@ -6020,6 +8471,89 @@
 					}
 				}
 			},
+			"MergeCheck": {
+				"type": "object",
+				"required": ["kind", "passed", "have", "need"],
+				"properties": {
+					"have": {
+						"type": ["integer", "null"],
+						"format": "int32",
+						"description": "Approvals given, open tasks or needs-work reviews; null for conflicts and draft",
+						"minimum": 0
+					},
+					"kind": {
+						"$ref": "#/components/schemas/CheckKind"
+					},
+					"need": {
+						"type": ["integer", "null"],
+						"format": "int32",
+						"description": "Approvals needed, or 0 for tasks and needs work; null for conflicts and draft",
+						"minimum": 0
+					},
+					"passed": {
+						"type": "boolean"
+					}
+				}
+			},
+			"MergeChecks": {
+				"type": "object",
+				"required": ["required_approvals", "resolved_tasks", "no_needs_work"],
+				"properties": {
+					"no_needs_work": {
+						"type": "boolean"
+					},
+					"required_approvals": {
+						"type": "integer",
+						"format": "int32",
+						"maximum": 5,
+						"minimum": 0
+					},
+					"resolved_tasks": {
+						"type": "boolean"
+					}
+				}
+			},
+			"MergeState": {
+				"type": "object",
+				"required": ["status", "fast_forward", "conflicts"],
+				"properties": {
+					"conflicts": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"description": "At most 50 paths"
+					},
+					"fast_forward": {
+						"type": "boolean",
+						"description": "The target is an ancestor of the head"
+					},
+					"status": {
+						"$ref": "#/components/schemas/MergeStatus"
+					}
+				}
+			},
+			"MergeStatus": {
+				"type": "string",
+				"enum": ["clean", "conflicted", "unrelated"]
+			},
+			"MergedPull": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Pull"
+					},
+					{
+						"type": "object",
+						"required": ["note"],
+						"properties": {
+							"note": {
+								"type": ["string", "null"],
+								"description": "Why the source branch was kept, when its deletion was asked for and refused"
+							}
+						}
+					}
+				]
+			},
 			"Meta": {
 				"type": "object",
 				"required": ["version", "signup", "ssh_port"],
@@ -6250,6 +8784,390 @@
 					}
 				}
 			},
+			"Pull": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/PullSummary"
+					},
+					{
+						"type": "object",
+						"required": [
+							"body",
+							"html",
+							"head_sha",
+							"merge_base",
+							"ahead",
+							"strategy",
+							"merge_sha",
+							"merged_by",
+							"merged_at",
+							"closed_at",
+							"mergeability",
+							"checks",
+							"can"
+						],
+						"properties": {
+							"ahead": {
+								"type": "integer",
+								"format": "int32",
+								"description": "Commits on the head that the target lacked at the last snapshot"
+							},
+							"body": {
+								"type": "string"
+							},
+							"can": {
+								"$ref": "#/components/schemas/PullCan"
+							},
+							"checks": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/MergeCheck"
+								},
+								"description": "Empty unless the pull request is open"
+							},
+							"closed_at": {
+								"type": ["string", "null"],
+								"format": "date-time"
+							},
+							"head_sha": {
+								"type": "string"
+							},
+							"html": {
+								"type": "string"
+							},
+							"merge_base": {
+								"type": ["string", "null"]
+							},
+							"merge_sha": {
+								"type": ["string", "null"]
+							},
+							"mergeability": {
+								"oneOf": [
+									{
+										"$ref": "#/components/schemas/MergeState",
+										"description": "Null only for a pull request closed before it was compared with its current target"
+									},
+									{
+										"type": "null"
+									}
+								]
+							},
+							"merged_at": {
+								"type": ["string", "null"],
+								"format": "date-time"
+							},
+							"merged_by": {
+								"type": ["string", "null"]
+							},
+							"strategy": {
+								"oneOf": [
+									{
+										"$ref": "#/components/schemas/Strategy"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						}
+					}
+				]
+			},
+			"PullCan": {
+				"type": "object",
+				"required": ["edit", "review", "merge", "set_state", "comment"],
+				"properties": {
+					"comment": {
+						"type": "boolean"
+					},
+					"edit": {
+						"type": "boolean"
+					},
+					"merge": {
+						"type": "boolean"
+					},
+					"review": {
+						"type": "boolean"
+					},
+					"set_state": {
+						"type": "boolean"
+					}
+				}
+			},
+			"PullComment": {
+				"type": "object",
+				"required": [
+					"id",
+					"author",
+					"body",
+					"html",
+					"anchor",
+					"created_at",
+					"edited_at",
+					"can_edit",
+					"can_delete",
+					"tasks",
+					"replies"
+				],
+				"properties": {
+					"anchor": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/Anchor"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"author": {
+						"type": ["string", "null"]
+					},
+					"body": {
+						"type": "string"
+					},
+					"can_delete": {
+						"type": "boolean"
+					},
+					"can_edit": {
+						"type": "boolean"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"edited_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"html": {
+						"type": "string"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"replies": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PullComment"
+						},
+						"description": "One level deep; replies carry no anchor and no replies"
+					},
+					"tasks": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Task"
+						}
+					}
+				}
+			},
+			"PullCommentRequest": {
+				"type": "object",
+				"required": ["body"],
+				"properties": {
+					"anchor": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/AnchorRequest",
+								"description": "A line of the current diff; top-level comments only"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"body": {
+						"type": "string"
+					},
+					"parent": {
+						"type": ["integer", "null"],
+						"format": "int64",
+						"description": "Id of a top-level comment of this pull request to reply to"
+					}
+				}
+			},
+			"PullCommits": {
+				"type": "object",
+				"required": ["commits", "more"],
+				"properties": {
+					"commits": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CommitSummary"
+						}
+					},
+					"more": {
+						"type": "boolean"
+					}
+				}
+			},
+			"PullMergeRequest": {
+				"type": "object",
+				"required": ["strategy", "head"],
+				"properties": {
+					"delete_source": {
+						"type": "boolean",
+						"description": "Delete the source branch after the merge, and retarget open pull requests into it to the target"
+					},
+					"head": {
+						"type": "string",
+						"description": "The head you reviewed; a different stored head is `head_moved`"
+					},
+					"message": {
+						"type": ["string", "null"],
+						"description": "Commit message for merge and squash; ignored by `fast_forward`"
+					},
+					"strategy": {
+						"$ref": "#/components/schemas/Strategy"
+					}
+				}
+			},
+			"PullPage": {
+				"type": "object",
+				"required": ["pulls", "more", "open", "merged", "declined"],
+				"properties": {
+					"declined": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"merged": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"more": {
+						"type": "boolean"
+					},
+					"open": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"pulls": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PullSummary"
+						}
+					}
+				}
+			},
+			"PullRequest": {
+				"type": "object",
+				"required": ["title", "source", "target"],
+				"properties": {
+					"body": {
+						"type": ["string", "null"]
+					},
+					"draft": {
+						"type": ["boolean", "null"]
+					},
+					"reviewers": {
+						"type": ["array", "null"],
+						"items": {
+							"type": "string"
+						},
+						"description": "Usernames, at most 20; never the author"
+					},
+					"source": {
+						"type": "string"
+					},
+					"target": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					}
+				}
+			},
+			"PullState": {
+				"type": "string",
+				"enum": ["open", "merged", "declined"]
+			},
+			"PullSummary": {
+				"type": "object",
+				"required": [
+					"number",
+					"title",
+					"state",
+					"draft",
+					"author",
+					"source",
+					"target",
+					"reviewers",
+					"tasks",
+					"comments",
+					"created_at",
+					"updated_at"
+				],
+				"properties": {
+					"author": {
+						"type": ["string", "null"]
+					},
+					"comments": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"draft": {
+						"type": "boolean"
+					},
+					"number": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"reviewers": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Reviewer"
+						}
+					},
+					"source": {
+						"type": "string"
+					},
+					"state": {
+						"$ref": "#/components/schemas/PullState"
+					},
+					"target": {
+						"type": "string"
+					},
+					"tasks": {
+						"$ref": "#/components/schemas/TaskCounts"
+					},
+					"title": {
+						"type": "string"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time"
+					}
+				}
+			},
+			"PullUpdateRequest": {
+				"type": "object",
+				"properties": {
+					"body": {
+						"type": ["string", "null"]
+					},
+					"draft": {
+						"type": ["boolean", "null"]
+					},
+					"reviewers": {
+						"type": ["array", "null"],
+						"items": {
+							"type": "string"
+						},
+						"description": "Replaces the reviewer set"
+					},
+					"target": {
+						"type": ["string", "null"]
+					},
+					"title": {
+						"type": ["string", "null"]
+					}
+				}
+			},
 			"Readme": {
 				"type": "object",
 				"required": ["path", "html"],
@@ -6358,7 +9276,15 @@
 					},
 					{
 						"type": "object",
-						"required": ["empty", "branches", "tags", "role", "open_issues"],
+						"required": [
+							"empty",
+							"branches",
+							"tags",
+							"role",
+							"open_issues",
+							"open_pulls",
+							"merge_checks"
+						],
 						"properties": {
 							"branches": {
 								"type": "integer",
@@ -6367,7 +9293,14 @@
 							"empty": {
 								"type": "boolean"
 							},
+							"merge_checks": {
+								"$ref": "#/components/schemas/MergeChecks"
+							},
 							"open_issues": {
+								"type": "integer",
+								"format": "int64"
+							},
+							"open_pulls": {
 								"type": "integer",
 								"format": "int64"
 							},
@@ -6417,6 +9350,17 @@
 					"description": {
 						"type": ["string", "null"]
 					},
+					"merge_checks": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/MergeChecks",
+								"description": "Replaces the merge checks"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
 					"visibility": {
 						"oneOf": [
 							{
@@ -6429,6 +9373,38 @@
 					}
 				}
 			},
+			"ReviewRequest": {
+				"type": "object",
+				"required": ["state"],
+				"properties": {
+					"state": {
+						"$ref": "#/components/schemas/ReviewState"
+					}
+				}
+			},
+			"ReviewState": {
+				"type": "string",
+				"enum": ["pending", "approved", "needs_work"]
+			},
+			"Reviewer": {
+				"type": "object",
+				"required": ["username", "state", "commit_sha", "updated_at"],
+				"properties": {
+					"commit_sha": {
+						"type": ["string", "null"]
+					},
+					"state": {
+						"$ref": "#/components/schemas/ReviewState"
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"username": {
+						"type": "string"
+					}
+				}
+			},
 			"Role": {
 				"type": "string",
 				"enum": ["reporter", "developer", "maintainer", "owner"]
@@ -6436,6 +9412,10 @@
 			"Scope": {
 				"type": "string",
 				"enum": ["repo:read", "repo:write", "admin"]
+			},
+			"Side": {
+				"type": "string",
+				"enum": ["old", "new"]
 			},
 			"Signup": {
 				"type": "string",
@@ -6490,6 +9470,10 @@
 				"type": "string",
 				"enum": ["added", "modified", "deleted", "renamed"]
 			},
+			"Strategy": {
+				"type": "string",
+				"enum": ["merge", "squash", "fast_forward"]
+			},
 			"Tag": {
 				"type": "object",
 				"required": ["name", "commit", "annotation"],
@@ -6524,6 +9508,99 @@
 						"items": {
 							"$ref": "#/components/schemas/Tag"
 						}
+					}
+				}
+			},
+			"Task": {
+				"type": "object",
+				"required": [
+					"id",
+					"comment_id",
+					"author",
+					"body",
+					"state",
+					"resolved_by",
+					"resolved_at",
+					"can_resolve",
+					"can_delete"
+				],
+				"properties": {
+					"author": {
+						"type": ["string", "null"]
+					},
+					"body": {
+						"type": "string"
+					},
+					"can_delete": {
+						"type": "boolean"
+					},
+					"can_resolve": {
+						"type": "boolean"
+					},
+					"comment_id": {
+						"type": ["integer", "null"],
+						"format": "int64"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"resolved_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"resolved_by": {
+						"type": ["string", "null"]
+					},
+					"state": {
+						"$ref": "#/components/schemas/TaskState"
+					}
+				}
+			},
+			"TaskCounts": {
+				"type": "object",
+				"required": ["open", "resolved"],
+				"properties": {
+					"open": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"resolved": {
+						"type": "integer",
+						"format": "int64"
+					}
+				}
+			},
+			"TaskRequest": {
+				"type": "object",
+				"required": ["body"],
+				"properties": {
+					"body": {
+						"type": "string"
+					}
+				}
+			},
+			"TaskState": {
+				"type": "string",
+				"enum": ["open", "resolved"]
+			},
+			"TaskUpdateRequest": {
+				"type": "object",
+				"properties": {
+					"body": {
+						"type": ["string", "null"],
+						"description": "The task's author only"
+					},
+					"state": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/TaskState",
+								"description": "The task's author, the pull request's author, or developer and above"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				}
 			},

@@ -164,6 +164,22 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/repos/{owner}/{name}/compare': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['compare'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/repos/{owner}/{name}/contents': {
 		parameters: {
 			query?: never;
@@ -354,6 +370,214 @@ export interface paths {
 		options?: never;
 		head?: never;
 		patch: operations['update_milestone'];
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_pulls'];
+		put?: never;
+		post: operations['create_pull'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls/{number}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['show_pull'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch: operations['update_pull'];
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls/{number}/activity': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['activity'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls/{number}/comments': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['create_pull_comment'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete: operations['delete_pull_comment'];
+		options?: never;
+		head?: never;
+		patch: operations['update_pull_comment'];
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}/tasks': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['create_task'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls/{number}/commits': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_pull_commits'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls/{number}/decline': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['decline'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls/{number}/diff': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['diff'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls/{number}/merge': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['merge'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls/{number}/reopen': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['reopen'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls/{number}/review': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put: operations['review'];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/pulls/{number}/tasks/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete: operations['delete_task'];
+		options?: never;
+		head?: never;
+		patch: operations['update_task'];
 		trace?: never;
 	};
 	'/api/v1/repos/{owner}/{name}/raw': {
@@ -600,6 +824,39 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		Activity: {
+			items: components['schemas']['ActivityItem'][];
+		};
+		ActivityItem:
+			| (components['schemas']['PullComment'] & {
+					/** @enum {string} */
+					kind: 'comment';
+			  })
+			| (components['schemas']['EventItem'] & {
+					/** @enum {string} */
+					kind: 'event';
+			  });
+		Anchor: {
+			/** @description The commit the line number refers to: the head for new, the merge base for old */
+			commit_sha: string;
+			/** @description Highlighted HTML of the line and up to two lines above it */
+			excerpt: string[];
+			/** Format: int32 */
+			line: number;
+			path: string;
+			/**
+			 * Format: int32
+			 * @description The line in the current diff, or null when the line changed since (outdated)
+			 */
+			position: number | null;
+			side: components['schemas']['Side'];
+		};
+		AnchorRequest: {
+			/** Format: int32 */
+			line: number;
+			path: string;
+			side: components['schemas']['Side'];
+		};
 		Annotation: {
 			message: string;
 			tagger: components['schemas']['Person'] | null;
@@ -640,6 +897,8 @@ export interface components {
 			set_state: boolean;
 			triage: boolean;
 		};
+		/** @enum {string} */
+		CheckKind: 'approvals' | 'tasks' | 'needs_work' | 'conflicts' | 'draft';
 		CollaboratorRequest: {
 			role: components['schemas']['Role'];
 		};
@@ -678,6 +937,21 @@ export interface components {
 			sha: string;
 			short: string;
 			subject: string;
+		};
+		Compare: {
+			ahead: number;
+			behind: number;
+			/** @description The newest 100 commits on the source that the target lacks */
+			commits: components['schemas']['CommitSummary'][];
+			diff: components['schemas']['Diff'];
+			merge_base: string | null;
+			/**
+			 * Format: int64
+			 * @description Number of the open pull request from source to target, if any
+			 */
+			pull: number | null;
+			source: string;
+			target: string;
 		};
 		Contents:
 			| {
@@ -786,6 +1060,53 @@ export interface components {
 					kind: 'referenced';
 					/** Format: int64 */
 					source: number;
+			  }
+			| {
+					/** Format: int32 */
+					added: number;
+					forced: boolean;
+					from: string;
+					/** @enum {string} */
+					kind: 'updated';
+					to: string;
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'reviewer_added';
+					user: string;
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'reviewer_removed';
+					user: string;
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'approved';
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'unapproved';
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'needs_work';
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'merged';
+					sha: string;
+					strategy: components['schemas']['Strategy'];
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'declined';
+			  }
+			| {
+					from: string;
+					/** @enum {string} */
+					kind: 'retargeted';
+					to: string;
 			  };
 		EventItem: {
 			actor: string | null;
@@ -920,6 +1241,39 @@ export interface components {
 			role: components['schemas']['Role'];
 			username: string;
 		};
+		MergeCheck: {
+			/**
+			 * Format: int32
+			 * @description Approvals given, open tasks or needs-work reviews; null for conflicts and draft
+			 */
+			have: number | null;
+			kind: components['schemas']['CheckKind'];
+			/**
+			 * Format: int32
+			 * @description Approvals needed, or 0 for tasks and needs work; null for conflicts and draft
+			 */
+			need: number | null;
+			passed: boolean;
+		};
+		MergeChecks: {
+			no_needs_work: boolean;
+			/** Format: int32 */
+			required_approvals: number;
+			resolved_tasks: boolean;
+		};
+		MergeState: {
+			/** @description At most 50 paths */
+			conflicts: string[];
+			/** @description The target is an ancestor of the head */
+			fast_forward: boolean;
+			status: components['schemas']['MergeStatus'];
+		};
+		/** @enum {string} */
+		MergeStatus: 'clean' | 'conflicted' | 'unrelated';
+		MergedPull: components['schemas']['Pull'] & {
+			/** @description Why the source branch was kept, when its deletion was asked for and refused */
+			note: string | null;
+		};
 		Meta: {
 			signup: components['schemas']['Signup'];
 			/** Format: int32 */
@@ -1001,6 +1355,121 @@ export interface components {
 			display_name?: string | null;
 			email?: string | null;
 		};
+		Pull: components['schemas']['PullSummary'] & {
+			/**
+			 * Format: int32
+			 * @description Commits on the head that the target lacked at the last snapshot
+			 */
+			ahead: number;
+			body: string;
+			can: components['schemas']['PullCan'];
+			/** @description Empty unless the pull request is open */
+			checks: components['schemas']['MergeCheck'][];
+			/** Format: date-time */
+			closed_at: string | null;
+			head_sha: string;
+			html: string;
+			merge_base: string | null;
+			merge_sha: string | null;
+			mergeability: components['schemas']['MergeState'] | null;
+			/** Format: date-time */
+			merged_at: string | null;
+			merged_by: string | null;
+			strategy: components['schemas']['Strategy'] | null;
+		};
+		PullCan: {
+			comment: boolean;
+			edit: boolean;
+			merge: boolean;
+			review: boolean;
+			set_state: boolean;
+		};
+		PullComment: {
+			anchor: components['schemas']['Anchor'] | null;
+			author: string | null;
+			body: string;
+			can_delete: boolean;
+			can_edit: boolean;
+			/** Format: date-time */
+			created_at: string;
+			/** Format: date-time */
+			edited_at: string | null;
+			html: string;
+			/** Format: int64 */
+			id: number;
+			/** @description One level deep; replies carry no anchor and no replies */
+			replies: components['schemas']['PullComment'][];
+			tasks: components['schemas']['Task'][];
+		};
+		PullCommentRequest: {
+			anchor?: components['schemas']['AnchorRequest'] | null;
+			body: string;
+			/**
+			 * Format: int64
+			 * @description Id of a top-level comment of this pull request to reply to
+			 */
+			parent?: number | null;
+		};
+		PullCommits: {
+			commits: components['schemas']['CommitSummary'][];
+			more: boolean;
+		};
+		PullMergeRequest: {
+			/** @description Delete the source branch after the merge, and retarget open pull requests into it to the target */
+			delete_source?: boolean;
+			/** @description The head you reviewed; a different stored head is `head_moved` */
+			head: string;
+			/** @description Commit message for merge and squash; ignored by `fast_forward` */
+			message?: string | null;
+			strategy: components['schemas']['Strategy'];
+		};
+		PullPage: {
+			/** Format: int64 */
+			declined: number;
+			/** Format: int64 */
+			merged: number;
+			more: boolean;
+			/** Format: int64 */
+			open: number;
+			pulls: components['schemas']['PullSummary'][];
+		};
+		PullRequest: {
+			body?: string | null;
+			draft?: boolean | null;
+			/** @description Usernames, at most 20; never the author */
+			reviewers?: string[] | null;
+			source: string;
+			target: string;
+			title: string;
+		};
+		/** @enum {string} */
+		PullState: 'open' | 'merged' | 'declined';
+		PullSummary: {
+			author: string | null;
+			/** Format: int64 */
+			comments: number;
+			/** Format: date-time */
+			created_at: string;
+			draft: boolean;
+			/** Format: int64 */
+			number: number;
+			reviewers: components['schemas']['Reviewer'][];
+			source: string;
+			state: components['schemas']['PullState'];
+			target: string;
+			tasks: components['schemas']['TaskCounts'];
+			title: string;
+			/** Format: date-time */
+			updated_at: string;
+		};
+		PullUpdateRequest: {
+			body?: string | null;
+			draft?: boolean | null;
+			/** @description Replaces the reviewer set */
+			reviewers?: string[] | null;
+			target?: string | null;
+			title?: string | null;
+		};
 		Readme: {
 			html: string;
 			path: string;
@@ -1035,8 +1504,11 @@ export interface components {
 		RepoDetail: components['schemas']['Repo'] & {
 			branches: number;
 			empty: boolean;
+			merge_checks: components['schemas']['MergeChecks'];
 			/** Format: int64 */
 			open_issues: number;
+			/** Format: int64 */
+			open_pulls: number;
 			role: components['schemas']['Role'] | null;
 			tags: number;
 		};
@@ -1047,12 +1519,27 @@ export interface components {
 		};
 		RepoUpdateRequest: {
 			description?: string | null;
+			merge_checks?: components['schemas']['MergeChecks'] | null;
 			visibility?: components['schemas']['Visibility'] | null;
+		};
+		ReviewRequest: {
+			state: components['schemas']['ReviewState'];
+		};
+		/** @enum {string} */
+		ReviewState: 'pending' | 'approved' | 'needs_work';
+		Reviewer: {
+			commit_sha: string | null;
+			state: components['schemas']['ReviewState'];
+			/** Format: date-time */
+			updated_at: string;
+			username: string;
 		};
 		/** @enum {string} */
 		Role: 'reporter' | 'developer' | 'maintainer' | 'owner';
 		/** @enum {string} */
 		Scope: 'repo:read' | 'repo:write' | 'admin';
+		/** @enum {string} */
+		Side: 'old' | 'new';
 		/** @enum {string} */
 		Signup: 'open' | 'closed';
 		SignupRequest: {
@@ -1074,6 +1561,8 @@ export interface components {
 		};
 		/** @enum {string} */
 		Status: 'added' | 'modified' | 'deleted' | 'renamed';
+		/** @enum {string} */
+		Strategy: 'merge' | 'squash' | 'fast_forward';
 		Tag: {
 			annotation: components['schemas']['Annotation'] | null;
 			commit: components['schemas']['CommitSummary'];
@@ -1082,6 +1571,36 @@ export interface components {
 		TagPage: {
 			more: boolean;
 			tags: components['schemas']['Tag'][];
+		};
+		Task: {
+			author: string | null;
+			body: string;
+			can_delete: boolean;
+			can_resolve: boolean;
+			/** Format: int64 */
+			comment_id: number | null;
+			/** Format: int64 */
+			id: number;
+			/** Format: date-time */
+			resolved_at: string | null;
+			resolved_by: string | null;
+			state: components['schemas']['TaskState'];
+		};
+		TaskCounts: {
+			/** Format: int64 */
+			open: number;
+			/** Format: int64 */
+			resolved: number;
+		};
+		TaskRequest: {
+			body: string;
+		};
+		/** @enum {string} */
+		TaskState: 'open' | 'resolved';
+		TaskUpdateRequest: {
+			/** @description The task's author only */
+			body?: string | null;
+			state?: components['schemas']['TaskState'] | null;
 		};
 		Timeline: {
 			items: components['schemas']['TimelineItem'][];
@@ -1517,7 +2036,7 @@ export interface operations {
 		};
 		requestBody?: never;
 		responses: {
-			/** @description The repository, whether it has any refs, its branch and tag counts, and your role */
+			/** @description The repository, whether it has any refs, its branch and tag counts, your role, open issue and pull request counts, and its merge checks */
 			200: {
 				headers: {
 					[name: string]: unknown;
@@ -1695,7 +2214,7 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
-			/** @description invalid description */
+			/** @description invalid description or merge_checks (required_approvals 0 to 5) */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -2080,6 +2599,81 @@ export interface operations {
 				};
 			};
 			/** @description invalid sha */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	compare: {
+		parameters: {
+			query?: {
+				/** @description Source branch name */
+				source?: string;
+				/** @description Target branch name */
+				target?: string;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description What merging source into target would bring: the merge base, ahead and behind counts, the newest 100 commits, the diff from the merge base to the source (the whole tree when unrelated), and the open pull request for the pair */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Compare'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unknown_ref: no branch by one of the names; not_found: the repository */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid source or target: missing, not a branch name, or the same branch */
 			422: {
 				headers: {
 					[name: string]: unknown;
@@ -3578,6 +4172,1382 @@ export interface operations {
 				};
 			};
 			/** @description invalid title or description */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	list_pulls: {
+		parameters: {
+			query?: {
+				/** @description open, merged, declined or all; open when absent */
+				state?: string;
+				/** @description Author username */
+				author?: string;
+				/** @description Reviewer username */
+				reviewer?: string;
+				page?: number;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Pull requests newest first, 50 a page; open, merged and declined count every filter but state, and an unknown name matches nothing */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PullPage'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid state, page or a name */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_pull: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['PullRequest'];
+			};
+		};
+		responses: {
+			/** @description Pull request opened with the next number, shared with issues; refs/pull/N/head points at the source; #N in the body adds a referenced event */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Pull'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description pull_exists: an open pull request from this source to this target */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid title, body, source (missing, or no commits ahead of target), target, or reviewers (the author, cannot read, over 20) */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	show_pull: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The pull request, caught up with its branches, its merge checks and what you may do to it */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Pull'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pull request */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	update_pull: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['PullUpdateRequest'];
+			};
+		};
+		responses: {
+			/** @description Updated pull request; each changed field adds an event, unchanged ones add none */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Pull'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: someone else's pull request below developer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pull request */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_open; pull_exists: the new target already has an open pull request from this source */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid title, body, target or reviewers; reviewers also when it drops a reviewer who marked needs work and you are below admin */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	activity: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Top-level comments with their replies and tasks, and events, oldest first; inline comments carry their anchor placed on the current diff */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Activity'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pull request */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_pull_comment: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['PullCommentRequest'];
+			};
+		};
+		responses: {
+			/** @description The new comment; #N in it adds a referenced event */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PullComment'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pull request */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid body; anchor: the line is not in the current diff, or given with a parent; parent: not a top-level comment of this pull request; comments: the pull request has 1,000 */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	delete_pull_comment: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+				/** @description Comment id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Comment deleted */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: someone else's comment below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository, the pull request, or a comment of it */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description comment_in_use: the comment has replies or tasks */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	update_pull_comment: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+				/** @description Comment id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CommentRequest'];
+			};
+		};
+		responses: {
+			/** @description The edited comment with its replies and tasks; edited_at is set once the body changes */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PullComment'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not your comment, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository, the pull request, or a comment of it */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid body */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_task: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+				/** @description Comment id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['TaskRequest'];
+			};
+		};
+		responses: {
+			/** @description An open task on the comment */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Task'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository, the pull request, or a comment of it */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid body (1 to 1,000 characters) */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	list_pull_commits: {
+		parameters: {
+			query?: {
+				page?: number;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Commits from the merge base to the head, children first and otherwise newest first, 50 a page */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PullCommits'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pull request */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid page */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	decline: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Declined, with a declined event */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Pull'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: someone else's pull request below developer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pull request */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_open */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	diff: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The diff from the merge base to the head, with the commit diff's caps; the whole tree when the histories are unrelated. Merged and declined pull requests keep their last diff */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Diff'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: the token lacks repo:read or repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pull request */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	merge: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['PullMergeRequest'];
+			};
+		};
+		responses: {
+			/** @description Merged. merge: a commit with both parents by the merger; squash: one commit authored by the pull request's author; fast_forward: the target moves to the head. A head already in the target is recorded without a new commit. A refused source deletion leaves the merge done and says why in note */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['MergedPull'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below developer or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pull request */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_open; head_moved: the head is not the one you sent; checks_failed: a merge check fails; conflicted; not_fast_forward; target_moved: the target branch moved, nothing was merged */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid message */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	reopen: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Reopened with a reopened event, its head caught up with the source branch */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Pull'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: someone else's pull request below developer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pull request */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_declined; pull_exists: another open pull request uses the same source and target */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid source or target: the branch is gone */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	review: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ReviewRequest'];
+			};
+		};
+		responses: {
+			/** @description Your review of the current head; you become a reviewer if you were not one. A change of state adds an approved, needs_work or unapproved event */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Reviewer'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: you are the author, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the pull request */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_open */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	delete_task: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+				/** @description Task id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Task deleted */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: someone else's task below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository, the pull request, or a task of it */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	update_task: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Pull request number */
+				number: number;
+				/** @description Task id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['TaskUpdateRequest'];
+			};
+		};
+		responses: {
+			/** @description The task; resolving records who and when, reopening clears both */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Task'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: body of someone else's task, state of a task that is neither yours nor on your pull request below developer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository, the pull request, or a task of it */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid body */
 			422: {
 				headers: {
 					[name: string]: unknown;

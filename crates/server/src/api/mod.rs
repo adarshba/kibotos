@@ -4,7 +4,9 @@ mod history;
 mod issues;
 mod keys;
 mod labels;
+mod pulls;
 mod repos;
+mod reviews;
 mod tokens;
 
 use std::str::FromStr;
@@ -177,6 +179,20 @@ pub fn routes() -> (Router<AppState>, OpenApi) {
         .routes(routes!(history::commit))
         .routes(routes!(history::branches))
         .routes(routes!(history::tags))
+        .routes(routes!(pulls::compare))
+        .routes(routes!(pulls::list, pulls::create))
+        .routes(routes!(pulls::show, pulls::update))
+        .routes(routes!(pulls::diff))
+        .routes(routes!(pulls::commits))
+        .routes(routes!(pulls::merge))
+        .routes(routes!(pulls::decline))
+        .routes(routes!(pulls::reopen))
+        .routes(routes!(reviews::activity))
+        .routes(routes!(reviews::comment))
+        .routes(routes!(reviews::edit_comment, reviews::delete_comment))
+        .routes(routes!(reviews::create_task))
+        .routes(routes!(reviews::update_task, reviews::delete_task))
+        .routes(routes!(reviews::review))
         .layer(middleware::from_fn(auth::csrf));
     let (router, mut spec) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest("/api/v1", v1)
@@ -445,6 +461,18 @@ pub(crate) mod testing {
             git2::Repository::open_bare(path).unwrap()
         }
 
+        pub fn branch(&self, owner: &str, name: &str, branch: &str, from: &str) -> String {
+            let repo = self.git(owner, name);
+            let tip = repo
+                .find_reference(&format!("refs/heads/{from}"))
+                .unwrap()
+                .target()
+                .unwrap();
+            repo.reference(&format!("refs/heads/{branch}"), tip, true, "test")
+                .unwrap();
+            tip.to_string()
+        }
+
         pub fn commit(
             &self,
             owner: &str,
@@ -636,6 +664,8 @@ mod tests {
                 "DELETE /api/v1/repos/{owner}/{name}/issues/{number}/comments/{id}",
                 "DELETE /api/v1/repos/{owner}/{name}/labels/{id}",
                 "DELETE /api/v1/repos/{owner}/{name}/milestones/{id}",
+                "DELETE /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}",
+                "DELETE /api/v1/repos/{owner}/{name}/pulls/{number}/tasks/{id}",
                 "DELETE /api/v1/user/keys/{id}",
                 "DELETE /api/v1/user/sessions",
                 "DELETE /api/v1/user/tokens/{id}",
@@ -645,6 +675,7 @@ mod tests {
                 "GET /api/v1/repos/{owner}/{name}/branches",
                 "GET /api/v1/repos/{owner}/{name}/commits",
                 "GET /api/v1/repos/{owner}/{name}/commits/{sha}",
+                "GET /api/v1/repos/{owner}/{name}/compare",
                 "GET /api/v1/repos/{owner}/{name}/contents",
                 "GET /api/v1/repos/{owner}/{name}/issues",
                 "GET /api/v1/repos/{owner}/{name}/issues/{number}",
@@ -652,6 +683,11 @@ mod tests {
                 "GET /api/v1/repos/{owner}/{name}/labels",
                 "GET /api/v1/repos/{owner}/{name}/members",
                 "GET /api/v1/repos/{owner}/{name}/milestones",
+                "GET /api/v1/repos/{owner}/{name}/pulls",
+                "GET /api/v1/repos/{owner}/{name}/pulls/{number}",
+                "GET /api/v1/repos/{owner}/{name}/pulls/{number}/activity",
+                "GET /api/v1/repos/{owner}/{name}/pulls/{number}/commits",
+                "GET /api/v1/repos/{owner}/{name}/pulls/{number}/diff",
                 "GET /api/v1/repos/{owner}/{name}/raw",
                 "GET /api/v1/repos/{owner}/{name}/refs",
                 "GET /api/v1/repos/{owner}/{name}/tags",
@@ -666,6 +702,9 @@ mod tests {
                 "PATCH /api/v1/repos/{owner}/{name}/issues/{number}/comments/{id}",
                 "PATCH /api/v1/repos/{owner}/{name}/labels/{id}",
                 "PATCH /api/v1/repos/{owner}/{name}/milestones/{id}",
+                "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}",
+                "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}",
+                "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}/tasks/{id}",
                 "PATCH /api/v1/user",
                 "POST /api/v1/auth/login",
                 "POST /api/v1/auth/logout",
@@ -676,11 +715,18 @@ mod tests {
                 "POST /api/v1/repos/{owner}/{name}/labels",
                 "POST /api/v1/repos/{owner}/{name}/markdown",
                 "POST /api/v1/repos/{owner}/{name}/milestones",
+                "POST /api/v1/repos/{owner}/{name}/pulls",
+                "POST /api/v1/repos/{owner}/{name}/pulls/{number}/comments",
+                "POST /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}/tasks",
+                "POST /api/v1/repos/{owner}/{name}/pulls/{number}/decline",
+                "POST /api/v1/repos/{owner}/{name}/pulls/{number}/merge",
+                "POST /api/v1/repos/{owner}/{name}/pulls/{number}/reopen",
                 "POST /api/v1/user/keys",
                 "POST /api/v1/user/tokens",
                 "POST /{owner}/{repo}/git-receive-pack",
                 "POST /{owner}/{repo}/git-upload-pack",
                 "PUT /api/v1/repos/{owner}/{name}/collaborators/{username}",
+                "PUT /api/v1/repos/{owner}/{name}/pulls/{number}/review",
                 "PUT /api/v1/user/password",
             ]
         );

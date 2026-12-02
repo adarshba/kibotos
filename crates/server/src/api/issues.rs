@@ -133,7 +133,7 @@ pub struct IssueUpdateRequest {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CommentRequest {
-    body: String,
+    pub(super) body: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -141,7 +141,7 @@ pub struct MarkdownRequest {
     text: String,
 }
 
-fn allow(auth: &Auth, access: &RepoAccess, own: bool, act: Act) -> Result<(), AppError> {
+pub(super) fn allow(auth: &Auth, access: &RepoAccess, own: bool, act: Act) -> Result<(), AppError> {
     auth.require(Action::Write)?;
     if may(access.repo.visibility, access.role, own, act) {
         Ok(())
@@ -150,11 +150,11 @@ fn allow(auth: &Auth, access: &RepoAccess, own: bool, act: Act) -> Result<(), Ap
     }
 }
 
-fn can(auth: Option<&Auth>, access: &RepoAccess, own: bool, act: Act) -> bool {
+pub(super) fn can(auth: Option<&Auth>, access: &RepoAccess, own: bool, act: Act) -> bool {
     auth.is_some_and(|auth| allow(auth, access, own, act).is_ok())
 }
 
-fn owns(auth: Option<&Auth>, author: Option<i64>) -> bool {
+pub(super) fn owns(auth: Option<&Auth>, author: Option<i64>) -> bool {
     auth.is_some_and(|auth| author == Some(auth.user.id))
 }
 
@@ -167,7 +167,7 @@ fn links(repo: &Repo) -> Links {
     }
 }
 
-async fn discussion(
+pub(super) async fn discussion(
     state: &AppState,
     repo: &Repo,
     texts: Vec<String>,

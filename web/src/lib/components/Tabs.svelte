@@ -38,6 +38,13 @@
 			current: page.route.id?.startsWith('/[owner]/[repo]/issues') ?? false
 		},
 		{
+			href: resolve('/[owner]/[repo]/pulls', params),
+			label: 'Pull requests',
+			count: repo.open_pulls,
+			shown: true,
+			current: page.route.id?.startsWith('/[owner]/[repo]/pulls') ?? false
+		},
+		{
 			href: resolve('/[owner]/[repo]/branches', params),
 			label: 'Branches',
 			count: repo.branches,

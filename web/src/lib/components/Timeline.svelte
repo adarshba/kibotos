@@ -1,36 +1,31 @@
 <script lang="ts">
-	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, issueHref } from '#lib/api.ts';
-	import Field from '#lib/components/Field.svelte';
-	import Form from '#lib/components/Form.svelte';
-	import Html from '#lib/components/Html.svelte';
+	import type { ResolvedPathname } from '$app/types';
+	import { commitHref, issueHref } from '#lib/api.ts';
+	import CommentThread from '#lib/components/CommentThread.svelte';
 	import LabelChip from '#lib/components/LabelChip.svelte';
-	import MarkdownEditor from '#lib/components/MarkdownEditor.svelte';
+	import { STRATEGIES } from '#lib/constants.ts';
 	import { relativeTime } from '#lib/format.ts';
-	import type { TimelineItem } from '#lib/types';
+	import type { EventItem, Note, NoteActions, Strategy } from '#lib/types';
 
 	let {
 		owner,
 		repo,
-		number,
-		items
-	}: { owner: string; repo: string; number: number; items: TimelineItem[] } = $props();
+		items,
+		actions,
+		commentable = false,
+		diffHref
+	}: {
+		owner: string;
+		repo: string;
+		items: ((Note & { kind: 'comment' }) | (EventItem & { kind: 'event' }))[];
+		actions: NoteActions;
+		commentable?: boolean;
+		diffHref?: ResolvedPathname;
+	} = $props();
 
-	let editing: { id: number; body: string } | undefined = $state();
-	let deleting: number | undefined = $state();
-
-	const save = async (id: number, body: string) => {
-		await api.editComment(owner, repo, number, id, { body });
-		editing = undefined;
-		await refreshAll();
-	};
-
-	const remove = async (id: number) => {
-		await api.deleteComment(owner, repo, number, id);
-		deleting = undefined;
-		await refreshAll();
-	};
+	const strategy = (chosen: Strategy) =>
+		STRATEGIES.find((option) => option.strategy === chosen)?.label.toLowerCase() ?? chosen;
 </script>
 
 {#snippet person(name: string | null)}
@@ -49,97 +44,8 @@
 <ol class="flex flex-col gap-4" aria-label="Activity">
 	{#each items as item (`${item.kind}-${item.id}`)}
 		{#if item.kind === 'comment'}
-			<li id="comment-{item.id}" class="overflow-hidden rounded-md border border-line bg-surface">
-				<header
-					class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-band px-4 py-2 text-sm"
-				>
-					<p class="min-w-0 break-words text-muted">
-						{@render person(item.author)}
-						commented
-						<a href="#comment-{item.id}" class="rounded-sm hover:underline">
-							<time datetime={item.created_at}>{relativeTime(item.created_at)}</time>
-						</a>
-						{#if item.edited_at}
-							· <span title="Edited {relativeTime(item.edited_at)}">edited</span>
-						{/if}
-					</p>
-					{#if (item.can_edit || item.can_delete) && editing?.id !== item.id && deleting !== item.id}
-						<div class="flex gap-2">
-							{#if item.can_edit}
-								<button
-									type="button"
-									class="rounded-sm text-ink hover:underline"
-									onclick={() => {
-										deleting = undefined;
-										editing = { id: item.id, body: item.body };
-									}}
-								>
-									Edit<span class="sr-only"> comment</span>
-								</button>
-							{/if}
-							{#if item.can_delete}
-								<button
-									type="button"
-									class="rounded-sm text-danger hover:underline"
-									onclick={() => (deleting = item.id)}
-								>
-									Delete<span class="sr-only"> comment</span>
-								</button>
-							{/if}
-						</div>
-					{/if}
-				</header>
-				{#if editing?.id === item.id}
-					{@const draft = editing}
-					<Form submit={() => save(item.id, draft.body)} class="flex flex-col gap-3 p-4">
-						{#snippet children(pending)}
-							<Field name="body" label="Edit comment">
-								{#snippet children(field)}
-									<MarkdownEditor {field} bind:value={draft.body} {owner} {repo} required />
-								{/snippet}
-							</Field>
-							<div class="flex gap-2">
-								<button type="submit" class="button py-1" disabled={pending || !draft.body.trim()}>
-									{pending ? 'Saving…' : 'Save'}
-								</button>
-								<button
-									type="button"
-									class="button button-quiet py-1"
-									onclick={() => (editing = undefined)}
-								>
-									Cancel
-								</button>
-							</div>
-						{/snippet}
-					</Form>
-				{:else}
-					<Html html={item.html} class="readme min-w-0 px-4 py-3 break-words" />
-				{/if}
-				{#if deleting === item.id}
-					<Form
-						submit={() => remove(item.id)}
-						class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3"
-					>
-						{#snippet children(pending)}
-							<p class="text-sm">Delete this comment? It can’t be undone.</p>
-							<button
-								type="submit"
-								class="button button-danger py-1"
-								disabled={pending}
-								{@attach (node: HTMLElement) => node.focus()}
-							>
-								Delete comment
-							</button>
-							<button
-								type="button"
-								class="button button-quiet py-1"
-								onclick={() => (deleting = undefined)}
-							>
-								Cancel
-							</button>
-						{/snippet}
-					</Form>
-				{/if}
+			<li>
+				<CommentThread {owner} {repo} note={item} {actions} {commentable} {diffHref} />
 			</li>
 		{:else}
 			{@const event = item.event}
@@ -172,6 +78,39 @@
 				{:else if event.kind === 'title_changed'}
 					changed the title from <del class="text-text">{event.from}</del> to
 					<strong class="text-text">{event.to}</strong>
+				{:else if event.kind === 'updated'}
+					{event.forced ? 'force-pushed' : 'pushed'}
+					{event.added} commit{event.added === 1 ? '' : 's'}, updating the source from
+					<a
+						href={commitHref(owner, repo, event.from)}
+						class="rounded-sm font-mono hover:underline"
+					>
+						{event.from.slice(0, 7)}
+					</a>
+					to
+					<a href={commitHref(owner, repo, event.to)} class="rounded-sm font-mono hover:underline">
+						{event.to.slice(0, 7)}
+					</a>
+				{:else if event.kind === 'reviewer_added'}
+					added {@render person(event.user)} as a reviewer
+				{:else if event.kind === 'reviewer_removed'}
+					removed {@render person(event.user)} as a reviewer
+				{:else if event.kind === 'approved'}
+					<strong class="text-ok">approved</strong> this
+				{:else if event.kind === 'unapproved'}
+					withdrew their review
+				{:else if event.kind === 'needs_work'}
+					marked this <strong class="text-accent">needs work</strong>
+				{:else if event.kind === 'merged'}
+					merged this with {strategy(event.strategy)}
+					<a href={commitHref(owner, repo, event.sha)} class="rounded-sm font-mono hover:underline">
+						{event.sha.slice(0, 7)}
+					</a>
+				{:else if event.kind === 'declined'}
+					declined this
+				{:else if event.kind === 'retargeted'}
+					changed the target from <span class="font-mono text-text">{event.from}</span> to
+					<span class="font-mono text-text">{event.to}</span>
 				{:else if event.kind === 'referenced'}
 					referenced from
 					<a

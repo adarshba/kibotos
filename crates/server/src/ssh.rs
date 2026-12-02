@@ -239,6 +239,7 @@ impl Client {
         let repo_id = repo.id.to_string();
         let user_id = auth.user.id.to_string();
         let bin = state.hook.bin.to_string_lossy();
+        let data_dir = state.hook.data_dir.to_string_lossy();
         let mut env = Vec::new();
         if self.protocol {
             env.push(("GIT_PROTOCOL", "version=2"));
@@ -254,6 +255,7 @@ impl Client {
                 ("KIBOTOS_DATABASE_URL", state.hook.database_url.as_str()),
                 ("KIBOTOS_REPO_ID", repo_id.as_str()),
                 ("KIBOTOS_USER_ID", user_id.as_str()),
+                ("KIBOTOS_DATA_DIR", &*data_dir),
             ]);
         }
         let permit = state

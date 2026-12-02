@@ -39,7 +39,6 @@ export type MilestoneState = Schemas['MilestoneState'];
 export type LabelChip = Schemas['LabelChip'];
 export type IssueSummary = Schemas['IssueSummary'];
 export type IssuePage = Schemas['IssuePage'];
-export type IssueEvent = Schemas['Event'];
 export type Label = Schemas['Label'];
 export type Milestone = Schemas['Milestone'];
 export type Member = Schemas['Member'];
@@ -85,6 +84,62 @@ export type Rendered = Sanitised<Schemas['Rendered']>;
 type CommentItem = Sanitised<Extract<Schemas['TimelineItem'], { kind: 'comment' }>>;
 export type TimelineItem = CommentItem | Exclude<Schemas['TimelineItem'], { kind: 'comment' }>;
 export type Timeline = Omit<Schemas['Timeline'], 'items'> & { items: TimelineItem[] };
+
+export type PullState = Schemas['PullState'];
+export type ReviewState = Schemas['ReviewState'];
+export type Strategy = Schemas['Strategy'];
+export type Side = Schemas['Side'];
+export type TaskState = Schemas['TaskState'];
+export type CheckKind = Schemas['CheckKind'];
+export type Check = Schemas['MergeCheck'];
+export type MergeChecks = Schemas['MergeChecks'];
+export type Reviewer = Schemas['Reviewer'];
+export type PullSummary = Schemas['PullSummary'];
+export type PullPage = Schemas['PullPage'];
+export type PullCommits = Schemas['PullCommits'];
+export type Task = Schemas['Task'];
+export type Event = Schemas['Event'];
+export type EventItem = Schemas['EventItem'];
+export type PullRequest = Schemas['PullRequest'];
+export type PullUpdateRequest = Schemas['PullUpdateRequest'];
+export type PullCommentRequest = Schemas['PullCommentRequest'];
+export type TaskRequest = Schemas['TaskRequest'];
+export type TaskUpdateRequest = Schemas['TaskUpdateRequest'];
+export type ReviewRequest = Schemas['ReviewRequest'];
+export type MergeRequest = Schemas['PullMergeRequest'];
+
+export type Anchor = Omit<Schemas['Anchor'], 'excerpt'> & { excerpt: SafeHtml[] };
+export type PullComment = Omit<Schemas['PullComment'], 'html' | 'anchor' | 'replies'> & {
+	html: SafeHtml;
+	anchor: Anchor | null;
+	replies: PullComment[];
+};
+export type Pull = Sanitised<Schemas['Pull']>;
+export type MergedPull = Sanitised<Schemas['MergedPull']>;
+export type Compare = Omit<Schemas['Compare'], 'diff'> & { diff: Diff };
+export type ActivityItem = (PullComment & { kind: 'comment' }) | (EventItem & { kind: 'event' });
+export type Activity = Omit<Schemas['Activity'], 'items'> & { items: ActivityItem[] };
+
+export type Note = Omit<PullComment, 'anchor' | 'tasks' | 'replies'> &
+	Partial<Pick<PullComment, 'anchor' | 'tasks' | 'replies'>>;
+
+export type NoteActions = {
+	edit: (id: number, body: string) => Promise<unknown>;
+	remove: (id: number) => Promise<unknown>;
+	reply?: (parent: number, body: string) => Promise<unknown>;
+	addTask?: (comment: number, body: string) => Promise<unknown>;
+	setTask?: (task: number, change: TaskUpdateRequest) => Promise<unknown>;
+	removeTask?: (task: number) => Promise<unknown>;
+};
+
+export type Line = { side: Side; line: number };
+
+export type PullQuery = {
+	state: PullState | 'all';
+	author?: string;
+	reviewer?: string;
+	page: number;
+};
 
 export type IssueFilter = 'label' | 'assignee' | 'author' | 'milestone';
 

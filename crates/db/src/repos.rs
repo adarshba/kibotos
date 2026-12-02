@@ -1,4 +1,4 @@
-use kibotos_core::{Role, Visibility};
+use kibotos_core::{Role, Rules, Visibility};
 use serde::Serialize;
 use sqlx::postgres::PgRow;
 use sqlx::{FromRow, PgConnection, PgPool, Row};
@@ -57,15 +57,29 @@ pub struct RepoAccess {
     pub repo: Repo,
     pub role: Option<Role>,
     pub open_issues: i64,
+    pub open_pulls: i64,
+    pub rules: Rules,
 }
 
 impl FromRow<'_, PgRow> for RepoAccess {
     fn from_row(row: &PgRow) -> sqlx::Result<Self> {
         let role: Option<String> = row.try_get("role")?;
+        let approvals: i32 = row.try_get("required_approvals")?;
         Ok(Self {
             repo: Repo::from_row(row)?,
             role: role.map(|role| parse("role", &role)).transpose()?,
             open_issues: row.try_get("open_issues")?,
+            open_pulls: row.try_get("open_pulls")?,
+            rules: Rules {
+                required_approvals: u8::try_from(approvals).map_err(|err| {
+                    sqlx::Error::ColumnDecode {
+                        index: "required_approvals".to_owned(),
+                        source: Box::new(err),
+                    }
+                })?,
+                resolved_tasks: row.try_get("require_resolved_tasks")?,
+                no_needs_work: row.try_get("require_no_needs_work")?,
+            },
         })
     }
 }
@@ -96,6 +110,7 @@ pub struct NewRepo<'a> {
 pub struct RepoPatch<'a> {
     pub description: Option<&'a str>,
     pub visibility: Option<Visibility>,
+    pub rules: Option<Rules>,
 }
 
 pub async fn insert(conn: &mut PgConnection, repo: NewRepo<'_>) -> Result<Repo, Error> {
@@ -133,7 +148,9 @@ pub async fn find(
         repo_columns!(),
         ", ",
         role!("$3"),
-        ", (select count(*) from issues i where i.repo_id = r.id and i.state = 'open') as open_issues
+        ", (select count(*) from issues i where i.repo_id = r.id and i.state = 'open') as open_issues,
+        (select count(*) from pull_requests p where p.repo_id = r.id and p.state = 'open') as open_pulls,
+        r.required_approvals, r.require_resolved_tasks, r.require_no_needs_work
         from repos r join owners o on o.id = r.owner_id
         where o.name = $1 and r.name = $2"
     ))
@@ -143,6 +160,18 @@ pub async fn find(
     .fetch_optional(pool)
     .await?;
     Ok(found)
+}
+
+pub async fn by_id(pool: &PgPool, id: i64) -> Result<Option<Repo>, Error> {
+    let repo = sqlx::query_as(concat!(
+        "select ",
+        repo_columns!(),
+        " from repos r join owners o on o.id = r.owner_id where r.id = $1"
+    ))
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(repo)
 }
 
 pub async fn list_for_user(pool: &PgPool, user_id: i64, page: i64) -> Result<Vec<Repo>, Error> {
@@ -196,6 +225,9 @@ pub async fn update(pool: &PgPool, id: i64, patch: RepoPatch<'_>) -> Result<Opti
             update repos set
                 description = coalesce($2, description),
                 visibility = coalesce($3, visibility),
+                required_approvals = coalesce($4, required_approvals),
+                require_resolved_tasks = coalesce($5, require_resolved_tasks),
+                require_no_needs_work = coalesce($6, require_no_needs_work),
                 updated_at = now()
             where id = $1
             returning *
@@ -207,6 +239,9 @@ pub async fn update(pool: &PgPool, id: i64, patch: RepoPatch<'_>) -> Result<Opti
     .bind(id)
     .bind(patch.description)
     .bind(patch.visibility.map(Visibility::as_str))
+    .bind(patch.rules.map(|rules| i32::from(rules.required_approvals)))
+    .bind(patch.rules.map(|rules| rules.resolved_tasks))
+    .bind(patch.rules.map(|rules| rules.no_needs_work))
     .fetch_optional(pool)
     .await?;
     Ok(repo)
@@ -512,7 +547,7 @@ mod tests {
             created.id,
             RepoPatch {
                 description: Some("forge"),
-                visibility: None,
+                ..RepoPatch::default()
             },
         )
         .await
@@ -526,8 +561,8 @@ mod tests {
             &pool,
             created.id,
             RepoPatch {
-                description: None,
                 visibility: Some(Visibility::Public),
+                ..RepoPatch::default()
             },
         )
         .await
@@ -671,6 +706,71 @@ mod tests {
             .unwrap();
         }
         assert_eq!(open_issues().await, 2);
+    }
+
+    #[sqlx::test]
+    async fn merge_checks_and_open_pulls_come_with_access(pool: PgPool) {
+        let alice = fixture(&pool, "alice").await;
+        let created = repo(&pool, &alice, "kibotos", Visibility::Public).await;
+        let access = || async {
+            find(&pool, "alice", "kibotos", None)
+                .await
+                .unwrap()
+                .unwrap()
+        };
+        assert_eq!(
+            (access().await.rules, access().await.open_pulls),
+            (Rules::default(), 0)
+        );
+        let rules = Rules {
+            required_approvals: 2,
+            resolved_tasks: true,
+            no_needs_work: true,
+        };
+        update(
+            &pool,
+            created.id,
+            RepoPatch {
+                rules: Some(rules),
+                ..RepoPatch::default()
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(access().await.rules, rules);
+        update(&pool, created.id, RepoPatch::default())
+            .await
+            .unwrap();
+        assert_eq!(access().await.rules, rules, "absent rules are kept");
+        for (number, state) in [(1, "open"), (2, "declined")] {
+            sqlx::query(
+                "insert into pull_requests (repo_id, number, title, source_branch, target_branch, head_sha, state, closed_at) \
+                 values ($1, $2, 't', $3, 'main', repeat('a', 40), $4, case when $4 = 'open' then null else now() end)",
+            )
+            .bind(created.id)
+            .bind(number)
+            .bind(format!("b{number}"))
+            .bind(state)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        assert_eq!(access().await.open_pulls, 1);
+        assert_eq!(
+            by_id(&pool, created.id).await.unwrap(),
+            Some(access().await.repo)
+        );
+        let err = sqlx::query("update repos set required_approvals = 6 where id = $1")
+            .bind(created.id)
+            .execute(&pool)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.as_database_error().and_then(|db| db.constraint()),
+            Some("repos_required_approvals_max")
+        );
+        assert_eq!(by_id(&pool, created.id + 1).await.unwrap(), None);
     }
 
     #[sqlx::test]

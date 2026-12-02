@@ -2,6 +2,7 @@ mod browse;
 mod diff;
 mod history;
 mod hooks;
+mod pull;
 mod service;
 
 use std::io;
@@ -20,6 +21,7 @@ pub use self::history::{
     Stats, Tag,
 };
 pub use self::hooks::adopt_head;
+pub use self::pull::{MergeRequest, Placed, Push, Signer, Snapshot, Tips};
 pub use self::service::{Mode, Service, version};
 
 #[derive(Debug, Error)]
@@ -44,6 +46,12 @@ pub enum Error {
     NoGit(String),
     #[error("git task failed: {0}")]
     Join(#[from] JoinError),
+    #[error("the merge conflicts in {}", .0.join(", "))]
+    Conflicted(Vec<String>),
+    #[error("the target is not an ancestor of the head")]
+    NotFastForward,
+    #[error("the branch moved while it was being updated")]
+    RefMoved,
 }
 
 #[derive(Debug, Clone)]

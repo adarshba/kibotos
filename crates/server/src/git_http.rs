@@ -217,6 +217,7 @@ async fn spawn(
         .as_ref()
         .map_or_else(String::new, |auth| auth.user.id.to_string());
     let bin = state.hook.bin.to_string_lossy();
+    let data_dir = state.hook.data_dir.to_string_lossy();
     let mut env = Vec::new();
     if protocol {
         env.push(("GIT_PROTOCOL", "version=2"));
@@ -228,6 +229,7 @@ async fn spawn(
             ("KIBOTOS_DATABASE_URL", state.hook.database_url.as_str()),
             ("KIBOTOS_REPO_ID", repo_id.as_str()),
             ("KIBOTOS_USER_ID", user_id.as_str()),
+            ("KIBOTOS_DATA_DIR", &*data_dir),
         ]);
     }
     let mode = if body.is_some() {

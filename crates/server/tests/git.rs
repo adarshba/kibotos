@@ -5,7 +5,8 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use kibotos_core::{Scope, Visibility};
+use kibotos_core::{Event, PullState, Scope, Visibility};
+use kibotos_db::pulls::{self, NewPull};
 use kibotos_db::repos::{self, NewRepo};
 use kibotos_db::ssh_keys::{self, NewKey};
 use kibotos_db::tokens::{self, NewToken};
@@ -347,6 +348,99 @@ async fn first_push_of_trunk_makes_it_the_default_branch(db: PgPool) {
     assert!(
         root.path().join("clone/a.txt").exists(),
         "clone checks out trunk"
+    );
+}
+
+#[sqlx::test]
+async fn pushes_update_and_decline_their_pull_requests(db: PgPool) {
+    let server = start(db).await;
+    let alice = server.user("alice").await;
+    let repo = server.repo(&alice, "kibotos").await;
+    let token = server.token(&alice, Scope::RepoWrite).await;
+    let root = tempfile::tempdir().unwrap();
+    let dir = work("work", &root);
+    let url = server.http_url(Some(("alice", &token)), "alice/kibotos.git");
+    server.ok(&dir, &["init", "-b", "main"]);
+    write(&dir, "a.txt", "a\n");
+    server.ok(&dir, &["add", "."]);
+    server.ok(&dir, &["commit", "-m", "a"]);
+    server.ok(&dir, &["checkout", "-b", "feature"]);
+    write(&dir, "b.txt", "b\n");
+    server.ok(&dir, &["add", "."]);
+    server.ok(&dir, &["commit", "-m", "b"]);
+    server.ok(&dir, &["push", &url, "main", "feature"]);
+    let bare = git2::Repository::open_bare(server.bare(&repo)).unwrap();
+    let tip = |name: &str| {
+        bare.find_reference(name)
+            .ok()
+            .and_then(|r| r.target())
+            .map(|oid| oid.to_string())
+    };
+    let first = tip("refs/heads/feature").unwrap();
+
+    let mut conn = server.db.acquire().await.unwrap();
+    let number = pulls::create(
+        &mut conn,
+        NewPull {
+            repo_id: repo.id,
+            author_id: alice.id,
+            title: "b",
+            body: "",
+            source: "feature",
+            target: "main",
+            head_sha: &first,
+            draft: false,
+            reviewers: &[],
+        },
+    )
+    .await
+    .unwrap();
+
+    write(&dir, "c.txt", "c\n");
+    server.ok(&dir, &["add", "."]);
+    server.ok(&dir, &["commit", "-m", "c"]);
+    server.ok(&dir, &["push", &url, "feature"]);
+    let second = tip("refs/heads/feature").unwrap();
+    assert_eq!(
+        tip(&format!("refs/pull/{number}/head")).as_deref(),
+        Some(second.as_str())
+    );
+    let pull = pulls::find(&server.db, repo.id, number)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(pull.head_sha, second);
+    assert_eq!(pull.base_sha, tip("refs/heads/main"));
+    assert_eq!(pull.ahead, 2);
+    let events = pulls::events(&server.db, repo.id, pull.summary.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        events
+            .iter()
+            .map(|item| (item.actor.clone(), item.event.clone()))
+            .collect::<Vec<_>>(),
+        [(
+            Some("alice".to_owned()),
+            Event::Updated {
+                from: first,
+                to: second.clone(),
+                added: 1,
+                forced: false
+            }
+        )]
+    );
+
+    server.ok(&dir, &["push", &url, "--delete", "feature"]);
+    let pull = pulls::find(&server.db, repo.id, number)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(pull.summary.state, PullState::Declined);
+    assert_eq!(
+        tip(&format!("refs/pull/{number}/head")),
+        Some(second),
+        "the head stays reachable"
     );
 }
 
