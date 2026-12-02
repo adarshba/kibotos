@@ -16,6 +16,7 @@ const MIN_SECRET: usize = 16;
 const MAX_SECRET: usize = 256;
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct WebhookRequest {
     url: String,
     /// The events to send; ping is sent only by the test endpoint
@@ -30,6 +31,7 @@ pub struct WebhookRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct WebhookUpdateRequest {
     #[serde(default)]
     url: Option<String>,
@@ -443,7 +445,7 @@ mod tests {
     use sqlx::PgPool;
     use tokio_util::sync::CancellationToken;
 
-    use super::super::testing::TestApp;
+    use super::super::testing::{TestApp, unknown};
     use crate::outbound::Outbound;
     use crate::webhook::{SIGNATURE_HEADER, sign, worker};
 
@@ -673,7 +675,7 @@ mod tests {
 
     type Seen = Arc<Mutex<Vec<(HeaderMap, Bytes)>>>;
 
-    async fn receiver() -> (SocketAddr, Seen) {
+    async fn receiver(reply: &'static str) -> (SocketAddr, Seen) {
         let seen: Seen = Arc::default();
         let router = Router::new().route(
             "/hook",
@@ -681,7 +683,7 @@ mod tests {
                 let seen = seen.clone();
                 move |headers: HeaderMap, body: Bytes| async move {
                     seen.lock().unwrap().push((headers, body));
-                    "ok"
+                    reply
                 }
             }),
         );
@@ -708,11 +710,56 @@ mod tests {
     }
 
     #[sqlx::test]
+    async fn a_response_body_with_a_nul_byte_is_recorded_as_a_success(db: PgPool) {
+        let app = TestApp::new(db)
+            .await
+            .with(|state| state.hooks = Outbound::new(vec!["127.0.0.1/32".parse().unwrap()]));
+        let alice = app.signup("alice").await;
+        app.repo(&alice, "app", "private").await;
+        let (addr, _) = receiver("ok\0").await;
+        let created = app
+            .post("/repos/alice/app/hooks")
+            .cookie(&alice)
+            .json(hook_body(&format!("http://{addr}/hook")))
+            .send()
+            .await;
+        assert_eq!(created.status, StatusCode::CREATED, "{created:?}");
+        let id = created.json["webhook"]["id"].as_i64().unwrap();
+        let ping = app
+            .post(&format!("/repos/alice/app/hooks/{id}/test"))
+            .cookie(&alice)
+            .send()
+            .await;
+        assert!(ping.status.is_success(), "{ping:?}");
+        let stop = CancellationToken::new();
+        tokio::spawn(worker(
+            app.state.db.clone(),
+            app.state.hooks.clone(),
+            stop.clone(),
+        ));
+        let deliveries = format!("/repos/alice/app/hooks/{id}/deliveries");
+        let page = settled(&app, &deliveries, &alice).await;
+        stop.cancel();
+        let row = &page["deliveries"][0];
+        assert_eq!(
+            (&row["status"], &row["attempts"]),
+            (&json!("succeeded"), &json!(1)),
+            "{row}"
+        );
+        let detail = app
+            .get(&format!("{deliveries}/{}", row["id"]))
+            .cookie(&alice)
+            .send()
+            .await;
+        assert_eq!(detail.json["response"]["body"], "ok\u{fffd}");
+    }
+
+    #[sqlx::test]
     async fn the_worker_signs_issue_events_and_redelivers_the_same_body(db: PgPool) {
         let app = TestApp::new(db).await;
         let alice = app.signup("alice").await;
         app.repo(&alice, "app", "private").await;
-        let (addr, seen) = receiver().await;
+        let (addr, seen) = receiver("ok").await;
         let created = app
             .post("/repos/alice/app/hooks")
             .cookie(&alice)
@@ -795,5 +842,26 @@ mod tests {
             detail.json["request"]["headers"]["x-kibotos-event"],
             "issue"
         );
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        app.repo(&alice, "kibotos", "private").await;
+        for (call, body, field) in [
+            (
+                app.post("/repos/alice/kibotos/hooks"),
+                json!({ "url": "https://example.com/hook", "events": ["push"], "content_type": "json" }),
+                "content_type",
+            ),
+            (
+                app.patch("/repos/alice/kibotos/hooks/1"),
+                json!({ "enabled": true }),
+                "enabled",
+            ),
+        ] {
+            unknown(&call.cookie(&alice).json(body).send().await, field);
+        }
     }
 }

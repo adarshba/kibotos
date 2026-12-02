@@ -20,6 +20,7 @@ argon2 = "0.6.0"
 async-compression = { version = "0.4.54", features = ["tokio", "gzip"] }
 axum = { version = "0.8.9", features = ["macros"] }
 axum-extra = { version = "0.12.6", default-features = false, features = ["cookie", "typed-header"] }
+base64 = "0.23.1"
 bollard = { version = "0.22.0", default-features = false, features = ["http", "pipe"] }
 bytes = "1.12.2"
 clap = { version = "4.6.10", features = ["derive", "env"] }
@@ -39,6 +40,7 @@ rustls = { version = "0.23.46", default-features = false, features = ["ring", "s
 saphyr-parser = "0.4.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+serde_path_to_error = "0.1.20"
 sha2 = "0.11.3"
 ssh-key = { version = "0.6.7", default-features = false, features = ["std", "ecdsa"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "time", "json"] }

@@ -14,6 +14,7 @@
 	let title = $state('');
 	let write = $state(false);
 	let removing: number | undefined = $state();
+	let cancelled: number | undefined = $state();
 
 	const add = async () => {
 		await api.addDeployKey(repo.owner, repo.name, {
@@ -133,7 +134,7 @@
 										<button
 											type="button"
 											class="button button-quiet py-1"
-											onclick={() => (removing = undefined)}
+											onclick={() => ([cancelled, removing] = [removing, undefined])}
 										>
 											Cancel
 										</button>
@@ -142,6 +143,11 @@
 									<button
 										type="button"
 										class="button button-quiet py-1"
+										{@attach (node: HTMLElement) => {
+											if (cancelled !== deployKey.id) return;
+											cancelled = undefined;
+											node.focus();
+										}}
 										onclick={() => (removing = deployKey.id)}
 									>
 										Delete<span class="sr-only"> {deployKey.title}</span>

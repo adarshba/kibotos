@@ -12,8 +12,11 @@
 	--color-text: #22303d;
 	--color-muted: #56677a;
 	--color-line: #cdd5dd;
+	--color-field-line: #7d8b99;
 	--color-badge: #d5dee7;
 	--color-accent: #c4841d;
+	--color-on-accent: #101a24;
+	--color-warn: #8f5c0c;
 	--color-ok: #2b746e;
 	--color-danger: #b5452f;
 	--color-code-keyword: #8a3b74;
@@ -45,8 +48,10 @@
 			--color-text: #c9d4de;
 			--color-muted: #92a3b2;
 			--color-line: #34465a;
+			--color-field-line: #6a7e93;
 			--color-badge: #2c3f54;
 			--color-accent: #e0a446;
+			--color-warn: #e0a446;
 			--color-ok: #5fb3ac;
 			--color-danger: #e38873;
 			--color-code-keyword: #e39bd0;
@@ -86,7 +91,7 @@
 
 @layer components {
 	.input {
-		@apply w-full min-w-0 rounded-md border border-line bg-canvas px-3 py-2 text-base aria-invalid:border-danger;
+		@apply w-full min-w-0 rounded-md border border-field-line bg-canvas px-3 py-2 text-base aria-invalid:border-danger;
 	}
 
 	.button {

@@ -57,7 +57,11 @@ test('push over HTTP with a token, then browse the tree, a highlighted file, raw
 	box.commitAll('work', 'First commit');
 	box.ok(['push', '--quiet', 'origin', 'main'], box.dir('work'));
 
-	await page.goto(`/${owner}/${name}`);
+	const tabs = page.getByRole('navigation', { name: 'Repository' });
+	await tabs.getByRole('link', { name: /^Branches/ }).click();
+	await expect(tabs.getByRole('link', { name: /^Branches/ })).toContainText('1');
+	await expect(page.getByRole('link', { name: 'main', exact: true })).toBeVisible();
+	await tabs.getByRole('link', { name: /^Overview/ }).click();
 	await expect(lastPush(page)).toHaveText('just now');
 	const readme = page.getByRole('region', { name: 'README.md' });
 	await expect(readme.getByRole('heading', { name: 'Hello kibotos' })).toBeVisible();

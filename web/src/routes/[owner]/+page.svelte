@@ -37,7 +37,7 @@
 	<div class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
 		<header class="mb-8 flex items-center gap-4">
 			<span
-				class="grid size-16 shrink-0 place-items-center rounded-full bg-accent font-display text-3xl font-bold text-masthead"
+				class="grid size-16 shrink-0 place-items-center rounded-full bg-accent font-display text-3xl font-bold text-on-accent"
 				aria-hidden="true"
 			>
 				{initial}

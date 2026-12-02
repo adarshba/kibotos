@@ -15,6 +15,7 @@ const MIN_RSA_BITS: usize = 2048;
 const MAX_TITLE: usize = 100;
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct KeyRequest {
     key: String,
     #[serde(default)]
@@ -164,7 +165,7 @@ pub(super) mod tests {
     use serde_json::json;
     use sqlx::PgPool;
 
-    use super::super::testing::TestApp;
+    use super::super::testing::{TestApp, unknown};
 
     pub(in crate::api) const ED25519: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBc6eDQylotwkV1iLrU60ajG+AdtiThOfSaxKQycpIdP alice@laptop";
     pub(in crate::api) const ED25519_FINGERPRINT: &str =
@@ -370,5 +371,18 @@ pub(super) mod tests {
             app.get("/user/keys").send().await.status,
             StatusCode::UNAUTHORIZED
         );
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        for (call, body, field) in [(
+            app.post("/user/keys"),
+            json!({ "key": ED25519, "name": "laptop" }),
+            "name",
+        )] {
+            unknown(&call.cookie(&alice).json(body).send().await, field);
+        }
     }
 }

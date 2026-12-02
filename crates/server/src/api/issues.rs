@@ -97,6 +97,7 @@ pub struct IssueFilter {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct IssueRequest {
     title: String,
     #[serde(default)]
@@ -113,6 +114,7 @@ pub struct IssueRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct IssueUpdateRequest {
     #[serde(default)]
     title: Option<String>,
@@ -133,11 +135,13 @@ pub struct IssueUpdateRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CommentRequest {
     pub(super) body: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MarkdownRequest {
     text: String,
 }
@@ -853,7 +857,7 @@ mod tests {
     use serde_json::{Value, json};
     use sqlx::PgPool;
 
-    use super::super::testing::{Call, TestApp};
+    use super::super::testing::{Call, TestApp, unknown};
 
     struct Team {
         app: TestApp,
@@ -1685,6 +1689,42 @@ mod tests {
             for banned in ["<script", "onerror", "href=\"javascript"] {
                 assert!(!html.contains(banned), "{banned} in {html}");
             }
+        }
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        app.repo(&alice, "kibotos", "private").await;
+        for (call, body, field) in [
+            (
+                app.post("/repos/alice/kibotos/issues"),
+                json!({ "title": "Crash", "description": "on start" }),
+                "description",
+            ),
+            (
+                app.patch("/repos/alice/kibotos/issues/1"),
+                json!({ "status": "closed" }),
+                "status",
+            ),
+            (
+                app.post("/repos/alice/kibotos/issues/1/comments"),
+                json!({ "text": "same here" }),
+                "text",
+            ),
+            (
+                app.patch("/repos/alice/kibotos/issues/1/comments/1"),
+                json!({ "content": "edited" }),
+                "content",
+            ),
+            (
+                app.post("/repos/alice/kibotos/markdown"),
+                json!({ "body": "# hi" }),
+                "body",
+            ),
+        ] {
+            unknown(&call.cookie(&alice).json(body).send().await, field);
         }
     }
 }

@@ -12,6 +12,7 @@ use crate::auth::{self, Auth};
 use crate::error::{AppError, ErrorBody};
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct DeployKeyRequest {
     key: String,
     #[serde(default)]
@@ -146,7 +147,7 @@ mod tests {
     use sqlx::PgPool;
 
     use super::super::keys::tests::{ED25519, ED25519_FINGERPRINT};
-    use super::super::testing::TestApp;
+    use super::super::testing::{TestApp, unknown};
 
     #[sqlx::test]
     async fn maintainers_add_list_and_remove_deploy_keys(db: PgPool) {
@@ -265,5 +266,19 @@ mod tests {
             StatusCode::NOT_FOUND,
             "a key is removed only through its own repository"
         );
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        app.repo(&alice, "kibotos", "private").await;
+        for (call, body, field) in [(
+            app.post("/repos/alice/kibotos/keys"),
+            json!({ "key": ED25519, "title": "ci", "readonly": false }),
+            "readonly",
+        )] {
+            unknown(&call.cookie(&alice).json(body).send().await, field);
+        }
     }
 }

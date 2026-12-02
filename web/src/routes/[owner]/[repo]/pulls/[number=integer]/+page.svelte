@@ -18,7 +18,7 @@
 
 	const { owner, name } = $derived(data.repo);
 	const pull = $derived(data.pull);
-	const actions = $derived(pullNoteActions(owner, name, pull.number));
+	const actions = $derived(pullNoteActions(owner, name, pull));
 
 	let rewrite: { body: string } | undefined = $state();
 	let comment = $state('');

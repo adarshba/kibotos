@@ -1,6 +1,4 @@
-use std::net::SocketAddr;
-
-use axum::extract::{ConnectInfo, State};
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum_extra::extract::CookieJar;
 use kibotos_core::{Action, validate_owner};
@@ -13,7 +11,7 @@ use utoipa::ToSchema;
 
 use super::{Json, Path, check_email, check_len, check_password};
 use crate::app::{AppState, Signup};
-use crate::auth::{self, Auth, Passwords, Session, Via};
+use crate::auth::{self, Auth, ClientIp, Passwords, Session, Subject, Via};
 use crate::error::{AppError, ErrorBody};
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -32,6 +30,7 @@ pub struct Profile {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SignupRequest {
     pub username: String,
     pub email: String,
@@ -41,12 +40,14 @@ pub struct SignupRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LoginRequest {
     login: String,
     password: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ProfileRequest {
     #[serde(default)]
     display_name: Option<String>,
@@ -55,6 +56,7 @@ pub struct ProfileRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PasswordRequest {
     current_password: String,
     new_password: String,
@@ -135,28 +137,44 @@ pub async fn signup(
         (status = 200, description = "Signed in with a new session; sets the session cookie", body = User),
         (status = 401, description = "bad_credentials", body = ErrorBody),
         (status = 403, description = "csrf_required", body = ErrorBody),
-        (status = 429, description = "rate_limited, with Retry-After", body = ErrorBody),
+        (status = 422, description = "invalid login: longer than 254 characters", body = ErrorBody),
+        (status = 429, description = "rate_limited, with Retry-After; failures count per client address and account", body = ErrorBody),
     )
 )]
 pub async fn login(
     State(state): State<AppState>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    ClientIp(ip): ClientIp,
     jar: CookieJar,
     current: Option<Auth>,
     Json(request): Json<LoginRequest>,
 ) -> Result<(CookieJar, Json<User>), AppError> {
-    let key = (peer.ip(), request.login.to_lowercase());
-    state.limiter.attempt(&key)?;
-    let found = if request.login.contains('\0') {
+    if request.login.chars().count() > 254 {
+        return Err(AppError::invalid(
+            "login",
+            "login must be at most 254 characters",
+        ));
+    }
+    let nul = request.login.contains('\0');
+    let found = if nul {
         None
     } else {
         users::credentials(&state.db, &request.login).await?
     };
+    let subject = match &found {
+        Some(found) => Subject::Account {
+            user: found.user.id,
+            email: request.login.contains('@'),
+        },
+        None if nul => Subject::unknown(&request.login.to_lowercase()),
+        None => Subject::unknown(&users::fold_login(&state.db, &request.login).await?),
+    };
+    let key = (ip, subject);
+    state.limiter.attempt(&key)?;
     let user = found.as_ref().map(|found| found.user.id);
     let hash = found.as_ref().map(|found| found.password_hash.clone());
     let verified = state.passwords.verify(request.password, hash).await?;
     let Some(found) = found.filter(|_| verified) else {
-        tracing::warn!(ip = %peer.ip(), user, "login refused");
+        tracing::warn!(%ip, user, "login refused");
         return Err(AppError::BadCredentials);
     };
     state.limiter.clear(&key);
@@ -259,12 +277,12 @@ pub async fn update_me(
 )]
 pub async fn change_password(
     State(state): State<AppState>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    ClientIp(ip): ClientIp,
     session: Session,
     Json(request): Json<PasswordRequest>,
 ) -> Result<StatusCode, AppError> {
     check_password("new_password", &request.new_password)?;
-    let key = (peer.ip(), session.user.username.clone());
+    let key = (ip, Subject::Password(session.user.id));
     state.limiter.attempt(&key)?;
     let hash = users::password_hash(&state.db, session.user.id).await?;
     if !state
@@ -272,7 +290,7 @@ pub async fn change_password(
         .verify(request.current_password, Some(hash))
         .await?
     {
-        tracing::warn!(user = session.user.id, ip = %peer.ip(), "password change refused");
+        tracing::warn!(user = session.user.id, %ip, "password change refused");
         return Err(AppError::WrongPassword);
     }
     state.limiter.clear(&key);
@@ -343,7 +361,7 @@ mod tests {
     use serde_json::json;
     use sqlx::PgPool;
 
-    use super::super::testing::{PASSWORD, TestApp};
+    use super::super::testing::{PASSWORD, TestApp, unknown};
     use crate::app::Signup;
 
     async fn login(app: &TestApp, login: &str, password: &str) -> super::super::testing::Reply {
@@ -499,7 +517,10 @@ mod tests {
             .json(json!({ "username": "alice", "email": "a@b" }))
             .send()
             .await;
-        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "missing password");
+        assert_eq!(
+            (reply.status, reply.message()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "missing field `password`")
+        );
     }
 
     #[sqlx::test]
@@ -865,8 +886,142 @@ mod tests {
         assert_eq!(reply.status, StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(
             login(&app, "alice", PASSWORD).await.status,
+            StatusCode::OK,
+            "a signed-in user's guesses do not lock anyone out of signing in"
+        );
+    }
+
+    #[sqlx::test]
+    async fn anonymous_failures_do_not_block_a_signed_in_password_change(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let cookie = app.signup("alice").await;
+        for _ in 0..11 {
+            login(&app, "alice", "wrong password").await;
+        }
+        let reply = app
+            .put("/user/password")
+            .cookie(&cookie)
+            .json(json!({ "current_password": PASSWORD, "new_password": "a new long password" }))
+            .send()
+            .await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT, "{reply:?}");
+    }
+
+    #[sqlx::test]
+    async fn spellings_of_one_account_share_its_limit(db: PgPool) {
+        let app = TestApp::new(db).await;
+        app.signup("alice").await;
+        for (n, name) in ["alice", "alİce", "ALICE"]
+            .iter()
+            .cycle()
+            .take(10)
+            .enumerate()
+        {
+            let reply = login(&app, name, "wrong password").await;
+            assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "try {n} as {name}");
+        }
+        for name in ["alice", "alİce", "ALİCE"] {
+            assert_eq!(
+                login(&app, name, PASSWORD).await.status,
+                StatusCode::TOO_MANY_REQUESTS,
+                "{name}"
+            );
+        }
+        for (n, email) in ["alice@example.com", "alİce@EXAMPLE.com"]
+            .iter()
+            .cycle()
+            .take(10)
+            .enumerate()
+        {
+            let reply = login(&app, email, "wrong password").await;
+            assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "try {n} as {email}");
+        }
+        assert_eq!(
+            login(&app, "ALİCE@example.com", PASSWORD).await.status,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+    }
+
+    #[sqlx::test]
+    async fn spellings_of_an_unknown_login_share_a_limit_like_a_known_one(db: PgPool) {
+        let app = TestApp::new(db).await;
+        app.signup("alice").await;
+        let mut after_ten = Vec::new();
+        for (known, spellings) in [
+            (true, ["alice", "alİce", "ALICE"]),
+            (false, ["mia", "mİa", "MIA"]),
+        ] {
+            for (n, name) in spellings.iter().cycle().take(10).enumerate() {
+                let reply = login(&app, name, "wrong password").await;
+                assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{known} try {n}");
+            }
+            let mut statuses = Vec::new();
+            for name in spellings {
+                statuses.push(login(&app, name, PASSWORD).await.status);
+            }
+            after_ten.push(statuses);
+        }
+        assert_eq!(after_ten[0], after_ten[1], "{after_ten:?}");
+        assert_eq!(after_ten[1], [StatusCode::TOO_MANY_REQUESTS; 3]);
+    }
+
+    #[sqlx::test]
+    async fn logins_longer_than_an_email_are_invalid(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let reply = login(&app, &"a".repeat(255), PASSWORD).await;
+        assert_eq!(
+            (reply.status, reply.code(), reply.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "invalid", "login"),
+            "{reply:?}"
+        );
+        let reply = login(&app, &"a".repeat(254), PASSWORD).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{reply:?}");
+    }
+
+    async fn login_from(
+        app: &TestApp,
+        forwarded: &str,
+        password: &str,
+    ) -> super::super::testing::Reply {
+        app.post("/auth/login")
+            .header("x-forwarded-for", forwarded)
+            .json(json!({ "login": "alice", "password": password }))
+            .send()
+            .await
+    }
+
+    #[sqlx::test]
+    async fn behind_a_trusted_proxy_each_client_has_its_own_limit(db: PgPool) {
+        let app = TestApp::new(db).await.with(|state| {
+            state.trusted_proxies = Arc::from(["127.0.0.0/8".parse().unwrap()]);
+        });
+        app.signup("alice").await;
+        for _ in 0..10 {
+            login_from(&app, "203.0.113.9", "wrong password").await;
+        }
+        assert_eq!(
+            login_from(&app, "198.51.100.7, 203.0.113.9", PASSWORD)
+                .await
+                .status,
             StatusCode::TOO_MANY_REQUESTS,
-            "guesses at one password share one budget"
+            "the rightmost untrusted address is the client"
+        );
+        assert_eq!(
+            login_from(&app, "198.51.100.7", PASSWORD).await.status,
+            StatusCode::OK
+        );
+    }
+
+    #[sqlx::test]
+    async fn forwarded_addresses_from_untrusted_peers_are_ignored(db: PgPool) {
+        let app = TestApp::new(db).await;
+        app.signup("alice").await;
+        for n in 0..10 {
+            login_from(&app, &format!("203.0.113.{n}"), "wrong password").await;
+        }
+        assert_eq!(
+            login_from(&app, "198.51.100.7", PASSWORD).await.status,
+            StatusCode::TOO_MANY_REQUESTS
         );
     }
 
@@ -931,5 +1086,35 @@ mod tests {
         let admin_only = app.token(&cookie, &["admin"]).await;
         let reply = app.get("/users/carol").bearer(&admin_only).send().await;
         assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        for (call, body, field) in [
+            (
+                app.post("/auth/signup"),
+                json!({ "username": "bob", "email": "bob@example.com", "password": PASSWORD, "displayName": "Bob" }),
+                "displayName",
+            ),
+            (
+                app.post("/auth/login"),
+                json!({ "login": "alice", "pasword": PASSWORD }),
+                "pasword",
+            ),
+            (
+                app.patch("/user"),
+                json!({ "display_name": "Alice", "mail": "a@example.com" }),
+                "mail",
+            ),
+            (
+                app.put("/user/password"),
+                json!({ "current_password": PASSWORD, "password": "a new long password" }),
+                "password",
+            ),
+        ] {
+            unknown(&call.cookie(&alice).json(body).send().await, field);
+        }
     }
 }

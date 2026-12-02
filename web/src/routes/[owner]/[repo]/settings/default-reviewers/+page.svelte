@@ -24,6 +24,7 @@
 	let draft = $state(blank());
 	let editing: ({ id: number } & ReviewerConditionRequest) | undefined = $state();
 	let deleting: number | undefined = $state();
+	let cancelled: number | undefined = $state();
 
 	const tidy = ({ source, target, reviewers, required_approvals }: ReviewerConditionRequest) => ({
 		source: tidyMatcher(source),
@@ -188,6 +189,11 @@
 									<button
 										type="button"
 										class="button button-quiet py-1 text-sm text-danger"
+										{@attach (node: HTMLElement) => {
+											if (cancelled !== condition.id) return;
+											cancelled = undefined;
+											node.focus();
+										}}
 										onclick={() => (deleting = condition.id)}
 									>
 										Delete<span class="sr-only"> reviewers {summary(condition)}</span>
@@ -215,7 +221,7 @@
 										<button
 											type="button"
 											class="button button-quiet py-1"
-											onclick={() => (deleting = undefined)}
+											onclick={() => ([cancelled, deleting] = [deleting, undefined])}
 										>
 											Cancel
 										</button>

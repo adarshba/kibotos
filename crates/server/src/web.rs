@@ -1,6 +1,9 @@
 use axum::http::{Method, Uri, header};
 use axum::response::{IntoResponse, Response};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use rust_embed::{Embed, EmbeddedFile};
+use sha2::{Digest, Sha256};
 
 use crate::error::AppError;
 
@@ -10,7 +13,7 @@ use crate::error::AppError;
 struct Assets;
 
 const IMMUTABLE: &str = "_app/immutable/";
-const POLICY: &str = "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+const POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
 pub async fn serve(method: Method, uri: Uri) -> Result<Response, AppError> {
     if method != Method::GET && method != Method::HEAD {
@@ -37,6 +40,22 @@ pub async fn serve(method: Method, uri: Uri) -> Result<Response, AppError> {
         .ok_or(AppError::NotFound)
 }
 
+fn policy(file: &EmbeddedFile) -> String {
+    let mut sources = vec!["'self'".to_owned()];
+    if file.metadata.mimetype() == "text/html" {
+        for script in String::from_utf8_lossy(&file.data)
+            .split("<script>")
+            .skip(1)
+        {
+            if let Some((script, _)) = script.split_once("</script>") {
+                let hash = STANDARD.encode(Sha256::digest(script.as_bytes()));
+                sources.push(format!("'sha256-{hash}'"));
+            }
+        }
+    }
+    format!("script-src {}; {POLICY}", sources.join(" "))
+}
+
 fn asset(path: &str, file: EmbeddedFile) -> Response {
     let cache = if path.starts_with(IMMUTABLE) {
         "public, max-age=31536000, immutable"
@@ -49,9 +68,9 @@ fn asset(path: &str, file: EmbeddedFile) -> Response {
             (header::CACHE_CONTROL, cache),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
             (header::X_FRAME_OPTIONS, "DENY"),
-            (header::CONTENT_SECURITY_POLICY, POLICY),
             (header::REFERRER_POLICY, "same-origin"),
         ],
+        [(header::CONTENT_SECURITY_POLICY, policy(&file))],
         file.data,
     )
         .into_response()
@@ -121,10 +140,34 @@ mod tests {
             .unwrap();
         let headers = res.headers();
         assert_eq!(headers[header::X_FRAME_OPTIONS], "DENY");
+        let policy = headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+        let directives: Vec<&str> = policy.split("; ").collect();
+        let scripts = directives
+            .iter()
+            .find_map(|directive| directive.strip_prefix("script-src "))
+            .unwrap_or_else(|| panic!("no script-src in {policy}"));
+        let hashes: Vec<&str> = scripts
+            .split(' ')
+            .filter(|source| source.starts_with("'sha256-") && source.ends_with('\''))
+            .collect();
         assert_eq!(
-            headers[header::CONTENT_SECURITY_POLICY],
-            "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+            hashes.len(),
+            index().matches("<script>").count(),
+            "one hash per inline script: {policy}"
         );
+        assert!(scripts.starts_with("'self' "), "{policy}");
+        for expected in [
+            "default-src 'self'",
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data:",
+            "connect-src 'self'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+        ] {
+            assert!(directives.contains(&expected), "{expected} in {policy}");
+        }
         assert_eq!(headers[header::REFERRER_POLICY], "same-origin");
     }
 

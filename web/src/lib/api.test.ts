@@ -2,10 +2,15 @@ import { isRedirect } from '@sveltejs/kit';
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 
 const navigations: string[] = [];
+const invalidations: string[] = [];
 
 await mock.module('$app/navigation', () => ({
 	goto: (url: string) => {
 		navigations.push(url);
+		return Promise.resolve();
+	},
+	invalidate: (dependency: string) => {
+		invalidations.push(dependency);
 		return Promise.resolve();
 	},
 	refreshAll: () => Promise.resolve()
@@ -37,6 +42,7 @@ const {
 	pullChange,
 	pullQuery,
 	pullsHref,
+	poll,
 	rawHref,
 	refChoices,
 	rerunHref,
@@ -834,5 +840,29 @@ describe('pull request watch', () => {
 		expect(
 			pullChange({ state: 'merged', head_sha: 'aaa' }, { state: 'merged', head_sha: 'aaa' })
 		).toBeUndefined();
+	});
+});
+
+describe('polling', () => {
+	const settle = () => new Promise((wake) => setTimeout(wake, 40));
+
+	test('reloads only once a poll sees something new, and rides out failed polls', async () => {
+		invalidations.length = 0;
+		const shown = { id: 2, status: 'running' };
+		const answers: (() => Promise<unknown>)[] = [
+			() => Promise.reject(new ApiError(503, 'unavailable', 'restarting')),
+			() => Promise.resolve({ ...shown }),
+			() => Promise.resolve({ ...shown, status: 'succeeded' })
+		];
+		const stop = poll(
+			() => (answers.shift() ?? (() => new Promise(() => {})))(),
+			shown,
+			'kibotos:pipeline',
+			5
+		);
+		await settle();
+		stop();
+		expect(answers).toHaveLength(0);
+		expect(invalidations).toEqual(['kibotos:pipeline']);
 	});
 });

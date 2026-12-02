@@ -1,6 +1,8 @@
 <script lang="ts">
-	import { branchRev, commitHref, commitsHref, pipelineHref, treeHref } from '#lib/api.ts';
+	import { refreshAll } from '$app/navigation';
+	import { api, branchRev, commitHref, commitsHref, pipelineHref, treeHref } from '#lib/api.ts';
 	import Divergence from '#lib/components/Divergence.svelte';
+	import Form from '#lib/components/Form.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import PipelineStatus from '#lib/components/PipelineStatus.svelte';
 	import { RESTRICTIONS } from '#lib/constants.ts';
@@ -11,6 +13,15 @@
 	let { data }: PageProps = $props();
 
 	const { owner, name } = $derived(data.repo);
+
+	let deleting: string | undefined = $state();
+	let cancelled: string | undefined = $state();
+
+	const remove = async (branch: string) => {
+		await api.deleteBranch(owner, name, branch);
+		deleting = undefined;
+		await refreshAll();
+	};
 
 	const restrictions = (kinds: RestrictionKind[]) =>
 		RESTRICTIONS.filter(({ kind }) => kinds.includes(kind))
@@ -61,7 +72,7 @@
 						{/if}
 						{#if branch.restrictions.length}
 							{@const rules = restrictions(branch.restrictions)}
-							<span class="inline-flex items-center text-accent" title={rules}>
+							<span class="inline-flex items-center text-warn" title={rules}>
 								<svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
 									<rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />
 									<path
@@ -98,6 +109,47 @@
 				>
 					Commits<span class="sr-only"> on {branch.name}</span>
 				</a>
+				{#if branch.can_delete}
+					<Form
+						submit={() => remove(branch.name)}
+						class="flex shrink-0 flex-col items-start gap-2 self-start sm:self-center"
+					>
+						{#snippet children(pending)}
+							{#if deleting === branch.name}
+								<div class="flex flex-wrap gap-2">
+									<button
+										type="submit"
+										class="button button-danger py-1 text-sm"
+										disabled={pending}
+										{@attach (node: HTMLElement) => node.focus()}
+									>
+										Delete {branch.name}
+									</button>
+									<button
+										type="button"
+										class="button button-quiet py-1 text-sm"
+										onclick={() => ([cancelled, deleting] = [deleting, undefined])}
+									>
+										Cancel
+									</button>
+								</div>
+							{:else}
+								<button
+									type="button"
+									class="button button-quiet py-1 text-sm"
+									{@attach (node: HTMLElement) => {
+										if (cancelled !== branch.name) return;
+										cancelled = undefined;
+										node.focus();
+									}}
+									onclick={() => (deleting = branch.name)}
+								>
+									Delete<span class="sr-only"> {branch.name}</span>
+								</button>
+							{/if}
+						{/snippet}
+					</Form>
+				{/if}
 			</li>
 		{/each}
 	</ul>

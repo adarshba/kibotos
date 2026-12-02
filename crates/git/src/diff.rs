@@ -7,6 +7,7 @@ use crate::{Error, lossy};
 const MAX_FILES: usize = 300;
 const MAX_SIDE: usize = 1024 * 1024;
 const MAX_LINES: usize = 10_000;
+const MAX_BYTES: usize = 2 * 1024 * 1024;
 const CONTEXT_LINES: u32 = 3;
 const RENAME_THRESHOLD: u16 = 50;
 const RENAME_LIMIT: usize = 1_000;
@@ -98,7 +99,7 @@ pub(crate) fn between(
         }
     };
     let changed = diff.deltas().len();
-    let mut budget = MAX_LINES;
+    let (mut budget, mut bytes) = (MAX_LINES, MAX_BYTES);
     let mut files = Vec::with_capacity(changed.min(MAX_FILES));
     for (index, delta) in diff.deltas().enumerate().take(MAX_FILES) {
         let status = match delta.status() {
@@ -143,10 +144,12 @@ pub(crate) fn between(
         let lines = (0..unified.num_hunks())
             .map(|hunk| unified.num_lines_in_hunk(hunk))
             .sum::<Result<usize, _>>()?;
-        file.patch = if lines > budget {
+        let length = unified.size(true, false, false);
+        file.patch = if lines > budget || length > bytes {
             Patch::Omitted
         } else {
             budget -= lines;
+            bytes -= length;
             Patch::Text(hunks(&unified)?)
         };
         files.push(file);
@@ -468,5 +471,48 @@ mod tests {
             ]
         );
         assert_eq!(file(&diff, "d-two.txt").patch, Patch::Omitted);
+    }
+
+    #[tokio::test]
+    async fn files_past_the_byte_budget_keep_counts_but_omit_lines() {
+        let sandbox = Sandbox::new().await;
+        let names = ["a.txt", "b.txt", "c.txt"];
+        let (old, new) = ("a".repeat(1_000_000), "b".repeat(1_000_000));
+        let base = sandbox.commit(
+            "main",
+            &[],
+            &names.map(|name| Put(name, old.as_bytes())),
+            1,
+            "one long line each",
+        );
+        let id = sandbox.commit(
+            "main",
+            &[base],
+            &names.map(|name| Put(name, new.as_bytes())),
+            2,
+            "rewrite them",
+        );
+        let diff = diff(&sandbox, id).await;
+        let summary: Vec<_> = diff
+            .files
+            .iter()
+            .map(|file| (file.path.as_str(), file.additions, file.deletions))
+            .collect();
+        assert_eq!(summary, [("a.txt", 1, 1), ("b.txt", 1, 1), ("c.txt", 1, 1)]);
+        assert!(matches!(file(&diff, "a.txt").patch, Patch::Text(_)));
+        assert_eq!(file(&diff, "b.txt").patch, Patch::Omitted);
+        assert_eq!(file(&diff, "c.txt").patch, Patch::Omitted);
+        let bytes: usize = diff
+            .files
+            .iter()
+            .filter_map(|file| match &file.patch {
+                Patch::Text(hunks) => Some(hunks),
+                _ => None,
+            })
+            .flatten()
+            .flat_map(|hunk| &hunk.lines)
+            .map(|line| line.text.len())
+            .sum();
+        assert!(bytes <= MAX_BYTES, "{bytes}");
     }
 }

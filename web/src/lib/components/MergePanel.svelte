@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { invalidate, refreshAll } from '$app/navigation';
-	import { api, ApiError, pipelineHref } from '#lib/api.ts';
+	import { api, ApiError, pipelineHref, poll } from '#lib/api.ts';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import { JOB_STATES, PIPELINE_POLL_MS, STRATEGIES } from '#lib/constants.ts';
@@ -36,8 +36,8 @@
 
 	$effect(() => {
 		if (!building) return;
-		const timer = setInterval(() => void invalidate('kibotos:pull'), PIPELINE_POLL_MS);
-		return () => clearInterval(timer);
+		const shown = pull;
+		return poll(() => api.pull(owner, repo, shown.number), shown, 'kibotos:pull', PIPELINE_POLL_MS);
 	});
 
 	const outcomes = {

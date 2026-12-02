@@ -64,10 +64,17 @@
 		}
 	};
 
-	const resolveTask = (id: number, resolved: boolean) =>
-		act(async () => {
-			await actions.setTask?.(id, { state: resolved ? 'resolved' : 'open' });
+	const resolveTask = (id: number, box: HTMLInputElement) => {
+		const resolved = box.checked;
+		return act(async () => {
+			try {
+				await actions.setTask?.(id, { state: resolved ? 'resolved' : 'open' });
+			} catch (caught) {
+				box.checked = !resolved;
+				throw caught;
+			}
 		});
+	};
 
 	const fieldLabels = { edit: 'Edit comment', reply: 'Reply', task: 'New task' } as const;
 	const submitLabels = { edit: 'Save', reply: 'Reply', task: 'Add task' } as const;
@@ -117,7 +124,7 @@
 			class="mt-1"
 			checked={item.state === 'resolved'}
 			disabled={!item.can_resolve || !actions.setTask || busy}
-			onchange={(event) => resolveTask(item.id, event.currentTarget.checked)}
+			onchange={(event) => resolveTask(item.id, event.currentTarget)}
 		/>
 		<label
 			for="task-{item.id}"
@@ -253,7 +260,7 @@
 					<span class="min-w-0 font-mono break-all">{anchor.path}:{anchor.line}</span>
 				{/if}
 				{#if anchor.position === null}
-					<span class="badge border-accent text-accent">Outdated</span>
+					<span class="badge border-warn text-warn">Outdated</span>
 				{/if}
 			</p>
 			{#if anchor.excerpt.length}

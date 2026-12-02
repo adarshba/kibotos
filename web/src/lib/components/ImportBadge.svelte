@@ -13,7 +13,7 @@
 		'badge inline-flex shrink-0 items-center gap-1 border-current',
 		state.tone === 'ok' && 'text-ok',
 		state.tone === 'bad' && 'text-danger',
-		state.tone === 'warn' && 'text-accent',
+		state.tone === 'warn' && 'text-warn',
 		state.tone === 'busy' && 'text-ink',
 		(state.tone === 'idle' || state.tone === 'off') && 'text-muted',
 		classes

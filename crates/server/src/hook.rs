@@ -6,6 +6,7 @@ use std::time::Duration;
 use clap::{Args, ValueEnum};
 use kibotos_core::{Change, Restriction, Rule, applicable, refuse};
 use kibotos_db::branch_permissions;
+use kibotos_db::repos::Repo;
 use kibotos_git::Store;
 use sqlx::{Connection, PgConnection, PgPool};
 use tokio::sync::Semaphore;
@@ -13,6 +14,8 @@ use tokio::sync::Semaphore;
 use crate::{ci, pull, webhook};
 
 const RULES_TIMEOUT: Duration = Duration::from_secs(5);
+const NOT_RECORDED: &str =
+    "warning: your refs are updated, but the push was not recorded; the next push will record it";
 
 #[derive(Debug, Clone, Default)]
 pub struct HookEnv {
@@ -26,6 +29,15 @@ pub struct RefUpdate {
     pub old: Option<String>,
     pub new: Option<String>,
     pub name: String,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Push<'a> {
+    pub repo_id: i64,
+    pub head: &'a str,
+    pub user: Option<i64>,
+    pub deploy_key: Option<i64>,
+    pub updates: &'a [RefUpdate],
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -175,7 +187,7 @@ async fn permitted(
     Ok(refused)
 }
 
-fn refusal(rules: &[Rule], refname: &str, kind: Restriction) -> String {
+pub fn refusal(rules: &[Rule], refname: &str, kind: Restriction) -> String {
     let short = refname
         .strip_prefix("refs/heads/")
         .or_else(|| refname.strip_prefix("refs/tags/"))
@@ -218,54 +230,103 @@ async fn post_receive(args: &HookArgs, updates: &[RefUpdate], git_dir: &Path) {
         }
     };
     let Ok(db) = kibotos_db::connect(&args.database_url).await else {
-        eprintln!(
-            "kibotos: warning: your refs are updated, but the push was not recorded; the next push will record it"
-        );
+        eprintln!("kibotos: {NOT_RECORDED}");
         return;
     };
-    if kibotos_db::repos::record_push(&db, args.repo_id, &head)
-        .await
-        .is_err()
-    {
-        eprintln!(
-            "kibotos: warning: your refs are updated, but the push was not recorded; the next push will record it"
-        );
-    }
-    after_push(args, &db, updates).await;
-    let sender = webhook::sender(&db, args.user_id, args.deploy_key_id).await;
-    let queued = match sender {
-        Ok(sender) => webhook::push(&db, git_dir, args.repo_id, sender, updates).await,
-        Err(err) => Err(err),
+    let store = match &args.data_dir {
+        Some(data_dir) => match Store::open(data_dir).await {
+            Ok(store) => Some(store),
+            Err(err) => {
+                eprintln!("kibotos: warning: pull requests and pipelines were not updated: {err}");
+                None
+            }
+        },
+        None => None,
     };
-    if let Err(err) = queued {
-        eprintln!("kibotos: warning: webhooks for this push were not queued: {err}");
+    let push = Push {
+        repo_id: args.repo_id,
+        head: &head,
+        user: args.user_id,
+        deploy_key: args.deploy_key_id,
+        updates,
+    };
+    for line in received(&db, store.as_ref(), git_dir, &push).await {
+        eprintln!("kibotos: {line}");
     }
     db.close().await;
 }
 
-async fn after_push(args: &HookArgs, db: &PgPool, updates: &[RefUpdate]) {
-    let Some(data_dir) = &args.data_dir else {
-        return;
-    };
-    let repo = match kibotos_db::repos::by_id(db, args.repo_id).await {
-        Ok(Some(repo)) => repo,
-        Ok(None) => return,
-        Err(err) => {
-            eprintln!("kibotos: warning: pull requests and pipelines were not updated: {err}");
-            return;
-        }
-    };
-    let store = match Store::open(data_dir).await {
-        Ok(store) => store,
-        Err(err) => {
-            eprintln!("kibotos: warning: pull requests and pipelines were not updated: {err}");
-            return;
-        }
-    };
-    pull::on_push(db, &store, &Semaphore::new(1), &repo, args.user_id, updates).await;
-    for line in ci::on_push(db, &store, &repo, args.user_id, updates).await {
-        eprintln!("kibotos: {line}");
+pub async fn moved(
+    db: &PgPool,
+    store: &Store,
+    repo: &Repo,
+    user: i64,
+    updates: &[RefUpdate],
+) -> Vec<String> {
+    if updates.is_empty() {
+        return Vec::new();
     }
+    let push = Push {
+        repo_id: repo.id,
+        head: &repo.default_branch,
+        user: Some(user),
+        deploy_key: None,
+        updates,
+    };
+    let lines = match store.path(&repo.owner, &repo.name) {
+        Ok(git_dir) => received(db, Some(store), &git_dir, &push).await,
+        Err(err) => vec![format!(
+            "warning: pull requests, pipelines and webhooks were not updated: {err}"
+        )],
+    };
+    lines
+        .into_iter()
+        .filter(|line| line.starts_with("warning:"))
+        .collect()
+}
+
+pub async fn received(
+    db: &PgPool,
+    store: Option<&Store>,
+    git_dir: &Path,
+    push: &Push<'_>,
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    if kibotos_db::repos::record_push(db, push.repo_id, push.head)
+        .await
+        .is_err()
+    {
+        lines.push(NOT_RECORDED.to_owned());
+    }
+    if let Some(store) = store {
+        lines.extend(after_push(db, store, push).await);
+    }
+    let queued = match webhook::sender(db, push.user, push.deploy_key).await {
+        Ok(sender) => webhook::push(db, git_dir, push.repo_id, sender, push.updates).await,
+        Err(err) => Err(err),
+    };
+    if let Err(err) = queued {
+        lines.push(format!(
+            "warning: webhooks for this push were not queued: {err}"
+        ));
+    }
+    lines
+}
+
+async fn after_push(db: &PgPool, store: &Store, push: &Push<'_>) -> Vec<String> {
+    let repo = match kibotos_db::repos::by_id(db, push.repo_id).await {
+        Ok(Some(repo)) => repo,
+        Ok(None) => return Vec::new(),
+        Err(err) => {
+            return vec![format!(
+                "warning: pull requests and pipelines were not updated: {err}"
+            )];
+        }
+    };
+    let slots = Semaphore::new(1);
+    let mut lines = pull::on_push(db, store, &slots, &repo, push.user, push.updates).await;
+    lines.extend(ci::on_push(db, store, &repo, push.user, push.updates).await);
+    lines
 }
 
 #[cfg(test)]

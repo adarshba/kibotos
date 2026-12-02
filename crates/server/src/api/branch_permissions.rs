@@ -17,6 +17,7 @@ const MAX_EXEMPT: usize = 50;
 const PREVIEW: usize = 100;
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RestrictionRequest {
     matcher: Matcher,
     kind: Restriction,
@@ -26,6 +27,7 @@ pub struct RestrictionRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RestrictionUpdateRequest {
     #[serde(default)]
     matcher: Option<Matcher>,
@@ -37,6 +39,7 @@ pub struct RestrictionUpdateRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RestrictionOrder {
     /// Every restriction id of the repository, once, in the new order
     ids: Vec<i64>,
@@ -396,7 +399,7 @@ mod tests {
     use sqlx::PgPool;
 
     use super::super::pulls::tests::{PULLS, Team, feature, show, team};
-    use super::super::testing::Reply;
+    use super::super::testing::{Reply, unknown};
 
     const RULES: &str = "/repos/alice/kibotos/branch-permissions";
 
@@ -678,16 +681,21 @@ mod tests {
         ] {
             invalid(&add(&team, body(matcher)).await, "matcher");
         }
-        for bad in [
-            json!({ "matcher": { "kind": "glob", "value": "x" }, "kind": "read_only" }),
-            json!({ "matcher": { "kind": "any" }, "kind": "no_rewrites" }),
-            json!({ "matcher": { "kind": "branch" }, "kind": "read_only" }),
+        for (bad, field) in [
+            (
+                json!({ "matcher": { "kind": "glob", "value": "x" }, "kind": "read_only" }),
+                "matcher.kind",
+            ),
+            (
+                json!({ "matcher": { "kind": "any" }, "kind": "no_rewrites" }),
+                "kind",
+            ),
+            (
+                json!({ "matcher": { "kind": "branch" }, "kind": "read_only" }),
+                "matcher",
+            ),
         ] {
-            refused(
-                &add(&team, bad).await,
-                StatusCode::BAD_REQUEST,
-                "bad_request",
-            );
+            invalid(&add(&team, bad).await, field);
         }
         let exempt = |names: Vec<String>| json!({ "matcher": { "kind": "any" }, "kind": "read_only", "exempt": names });
         invalid(&add(&team, exempt(vec!["dave".into()])).await, "exempt");
@@ -925,5 +933,36 @@ mod tests {
                 .find_reference("refs/heads/feature")
                 .is_err()
         );
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let team = team(db, "private").await;
+        let app = &team.app;
+        for (call, body, field) in [
+            (
+                app.post("/repos/alice/kibotos/branch-permissions"),
+                json!({ "matcher": { "kind": "any" }, "kind": "read_only", "exceptions": ["bob"] }),
+                "exceptions",
+            ),
+            (
+                app.patch("/repos/alice/kibotos/branch-permissions/1"),
+                json!({ "pattern": "release/*" }),
+                "pattern",
+            ),
+            (
+                app.put("/repos/alice/kibotos/branch-permissions/order"),
+                json!({ "order": [1] }),
+                "order",
+            ),
+        ] {
+            unknown(&call.cookie(&team.alice).json(body).send().await, field);
+        }
+        let extra = add(
+            &team,
+            json!({ "matcher": { "kind": "branch", "value": "main", "glob": true }, "kind": "read_only" }),
+        )
+        .await;
+        invalid(&extra, "matcher.glob");
     }
 }

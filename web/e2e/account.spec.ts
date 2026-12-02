@@ -30,8 +30,15 @@ test('a repo:read token works as a bearer until it is revoked', async ({ page, p
 	await expect(page.getByLabel('New token')).toHaveCount(0);
 	const row = page.getByRole('listitem').filter({ hasText: name });
 	await expect(row.getByText('repo:read')).toBeVisible();
-	await row.getByRole('button', { name: `Revoke ${name}` }).click();
-	await row.getByRole('button', { name: `Revoke ${name}` }).click();
+	const revoke = row.getByRole('button', { name: `Revoke ${name}` });
+	await revoke.focus();
+	await page.keyboard.press('Enter');
+	await row.getByRole('button', { name: 'Cancel' }).focus();
+	await page.keyboard.press('Enter');
+	await expect(row.getByRole('button', { name: 'Cancel' })).toHaveCount(0);
+	await expect(revoke).toBeFocused();
+	await revoke.click();
+	await revoke.click();
 	await expect(page.getByText('You have no access tokens.')).toBeVisible();
 
 	expect((await bearer.get('/api/v1/user/repos')).status()).toBe(401);

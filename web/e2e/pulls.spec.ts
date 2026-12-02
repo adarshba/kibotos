@@ -235,6 +235,30 @@ test('the author cannot approve; once bob approves and the task is resolved alic
 	await expect(page.getByRole('link', { name: 'feature', exact: true })).toHaveCount(0);
 });
 
+test('the merged pull request says what it merged and freezes its tasks but takes replies', async () => {
+	const { page } = bob;
+	await page.goto(repoPath('/pulls/2'));
+	const main = page.getByRole('main');
+	await expect(main).toContainText(`${alice.username} merged 2 commits into main from feature`);
+	await expect(main).not.toContainText('wants to merge');
+	await expect(page.getByRole('checkbox', { name: 'Drop the comma' })).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Add task to this comment' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^Delete task/ })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^Reply to/ }).first()).toBeVisible();
+
+	const activity = await bob.context.request.get(apiPath('/pulls/2/activity'));
+	const { items } = (await activity.json()) as {
+		items: { kind: string; id?: number; body?: string }[];
+	};
+	const thread = items.find((item) => item.kind === 'comment' && item.body === 'Why the comma?');
+	const refused = await bob.context.request.post(apiPath(`/pulls/2/comments/${thread?.id}/tasks`), {
+		headers: CSRF,
+		data: { body: 'Too late' }
+	});
+	expect(refused.status()).toBe(409);
+	expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('not_open');
+});
+
 test('squash keeps bob as author, fast-forward moves main, and a diverged branch is refused', async () => {
 	alices.branch('diverged');
 	alices.commit('diverged.txt', 'side\n', 'Side work');
@@ -305,6 +329,9 @@ test('alice declines a pull request and reopens it', async () => {
 	await page.goto(repoPath(`/pulls/${maybe}`));
 	await page.getByRole('button', { name: 'Decline pull request' }).click();
 	await expect(page.getByRole('list', { name: 'Activity' })).toContainText('declined this');
+	await expect(page.getByRole('main')).toContainText(
+		`${alice.username} wanted to merge maybe into main · declined`
+	);
 	await page.goto(repoPath('/pulls?state=declined'));
 	await expect(page.getByRole('link', { name: 'Maybe later' })).toBeVisible();
 
@@ -383,5 +410,37 @@ test('alice’s open pull request page says when bob pushes to its branch', asyn
 	await banner.getByRole('button', { name: 'Reload' }).click();
 	await expect(banner).toHaveCount(0);
 	await expect(tab(page, /^Commits/)).toContainText('2');
+	await page.close();
+});
+
+test('a task ticked after the pull request was closed elsewhere stays unticked and says why', async () => {
+	alices.branch('racing');
+	alices.commit('racing.txt', 'go\n', 'Start racing');
+	alices.push('racing');
+	const number = await openPull(alice, 'racing', 'Racing ticks');
+	const comment = await alice.context.request.post(apiPath(`/pulls/${number}/comments`), {
+		headers: CSRF,
+		data: { body: 'Please rename' }
+	});
+	expect(comment.status()).toBe(201);
+	const { id } = (await comment.json()) as { id: number };
+	const task = await alice.context.request.post(apiPath(`/pulls/${number}/comments/${id}/tasks`), {
+		headers: CSRF,
+		data: { body: 'Rename the file' }
+	});
+	expect(task.status()).toBe(201);
+
+	const page = await alice.context.newPage();
+	await page.goto(repoPath(`/pulls/${number}`));
+	const box = page.getByRole('checkbox', { name: 'Rename the file' });
+	await expect(box).toBeEnabled();
+	const declined = await alice.context.request.post(apiPath(`/pulls/${number}/decline`), {
+		headers: CSRF
+	});
+	expect(declined.status()).toBe(200);
+
+	await box.check({ force: true });
+	await expect(page.getByRole('alert')).toContainText('isn’t open any more');
+	await expect(box).not.toBeChecked();
 	await page.close();
 });

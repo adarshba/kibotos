@@ -73,6 +73,7 @@ pub enum Mergeability {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 #[schema(as = MergeChecks)]
 pub struct Rules {
     #[schema(minimum = 0, maximum = 5)]

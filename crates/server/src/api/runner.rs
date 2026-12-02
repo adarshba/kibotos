@@ -296,7 +296,10 @@ mod tests {
             (StatusCode::UNPROCESSABLE_ENTITY, "seq")
         );
         let reply = log(1, json!(1)).await;
-        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            (reply.status, reply.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "text")
+        );
 
         let res = app
             .response(

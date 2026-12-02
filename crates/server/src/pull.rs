@@ -7,17 +7,17 @@ use kibotos_core::{
     applicable, checks, quotas,
 };
 use kibotos_db::pipelines::{self, Badge};
-use kibotos_db::pulls::{self, Change, Current, Pull, Snapshot};
+use kibotos_db::pulls::{self, Change, Current, Pull, Reviewer, Snapshot};
 use kibotos_db::repos::{self, Reader, Repo};
 use kibotos_db::users::{self, User};
 use kibotos_db::{branch_permissions, default_reviewers};
 use kibotos_git::{MergeRequest, Sha, Signer, Store, Tips};
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use tokio::sync::Semaphore;
 
 use crate::ci::{self, Target};
 use crate::error::AppError;
-use crate::hook::RefUpdate;
+use crate::hook::{self, RefUpdate};
 
 #[derive(Debug, Clone)]
 pub struct Order {
@@ -161,18 +161,20 @@ pub fn facts(
     conditions: &[Condition],
     ci: Option<(i64, PipelineStatus)>,
 ) -> Option<Facts> {
+    let voters: Vec<&Reviewer> = pull
+        .summary
+        .reviewers
+        .iter()
+        .filter(|reviewer| pull.voters.contains(&reviewer.username))
+        .collect();
     let count = |state| {
-        let found = pull
-            .summary
-            .reviewers
+        let found = voters
             .iter()
             .filter(|reviewer| reviewer.state == state)
             .count();
         u32::try_from(found).unwrap_or(u32::MAX)
     };
-    let approved: Vec<&str> = pull
-        .summary
-        .reviewers
+    let approved: Vec<&str> = voters
         .iter()
         .filter(|reviewer| reviewer.state == ReviewState::Approved)
         .map(|reviewer| reviewer.username.as_str())
@@ -409,41 +411,71 @@ pub async fn merge(
         )
         .await
         .map_err(refused)?;
-    let recorded = async {
-        pulls::mark_merged(
-            &mut tx,
-            repo.id,
-            row.id,
-            merger.id,
-            order.strategy,
-            tip.as_str(),
-        )
-        .await?;
-        tx.commit().await?;
-        Ok::<_, AppError>(())
-    }
-    .await;
-    if let Err(err) = recorded {
-        tracing::error!(repo = repo.id, pull = number, sha = tip.as_str(), %err, "target moved but the merge was not recorded");
-        return Err(err);
-    }
-    tracing::info!(
-        repo = repo.id,
-        pull = number,
-        by = merger.id,
-        strategy = order.strategy.as_str(),
-        sha = tip.as_str(),
-        "pull request merged"
-    );
+    record(tx, repo, &row, merger.id, order.strategy, &tip).await?;
     let note = if order.delete_source {
         delete_source(db, store, repo, &row, merger.id, &head, &branch_rules).await?
     } else {
         None
     };
+    let deleted = (order.delete_source && note.is_none()).then_some(&head);
+    for line in hook::moved(
+        db,
+        store,
+        repo,
+        merger.id,
+        &moves(&row, &base, &tip, deleted),
+    )
+    .await
+    {
+        tracing::warn!(repo = repo.id, pull = number, %line, "merge side effect failed");
+    }
     let pull = pulls::find(db, repo.id, number)
         .await?
         .ok_or(AppError::NotFound)?;
     Ok((pull, note))
+}
+
+async fn record(
+    mut tx: Transaction<'_, Postgres>,
+    repo: &Repo,
+    row: &Current,
+    merger: i64,
+    strategy: Strategy,
+    tip: &Sha,
+) -> Result<(), AppError> {
+    let recorded = async {
+        pulls::mark_merged(&mut tx, repo.id, row.id, merger, strategy, tip.as_str()).await?;
+        tx.commit().await?;
+        Ok::<_, AppError>(())
+    }
+    .await;
+    if let Err(err) = recorded {
+        tracing::error!(repo = repo.id, pull = row.number, sha = tip.as_str(), %err, "target moved but the merge was not recorded");
+        return Err(err);
+    }
+    tracing::info!(
+        repo = repo.id,
+        pull = row.number,
+        by = merger,
+        strategy = strategy.as_str(),
+        sha = tip.as_str(),
+        "pull request merged"
+    );
+    Ok(())
+}
+
+fn moves(row: &Current, base: &Sha, tip: &Sha, deleted: Option<&Sha>) -> Vec<RefUpdate> {
+    let target = (tip != base).then(|| RefUpdate {
+        old: Some(base.as_str().to_owned()),
+        new: Some(tip.as_str().to_owned()),
+        name: format!("refs/heads/{}", row.target),
+    });
+    let source = deleted.map(|head| RefUpdate {
+        old: Some(head.as_str().to_owned()),
+        new: None,
+        name: format!("refs/heads/{}", row.source),
+    });
+    target.into_iter().chain(source).collect()
 }
 
 async fn delete_source(
@@ -519,7 +551,7 @@ pub async fn on_push(
     repo: &Repo,
     actor: Option<i64>,
     updates: &[RefUpdate],
-) -> usize {
+) -> Vec<String> {
     let (mut moved, mut deleted) = (Vec::new(), Vec::new());
     for update in updates {
         if let Some(branch) = update.name.strip_prefix("refs/heads/") {
@@ -532,24 +564,26 @@ pub async fn on_push(
         }
     }
     if moved.is_empty() && deleted.is_empty() {
-        return 0;
+        return Vec::new();
     }
     let numbers = match pulls::touched_by_push(db, repo.id, &moved, &deleted).await {
         Ok(numbers) => numbers,
         Err(err) => {
-            eprintln!("kibotos: warning: could not find the pull requests of this push: {err}");
-            return 1;
+            return vec![format!(
+                "warning: could not find the pull requests of this push: {err}"
+            )];
         }
     };
-    let mut failures = 0;
+    let mut lines = Vec::new();
     for number in numbers {
         if let Err(err) = refresh(db, store, slots, repo, number, actor).await {
             let reason = err
                 .source()
                 .map_or_else(|| err.to_string(), ToString::to_string);
-            eprintln!("kibotos: warning: pull request #{number} was not updated: {reason}");
-            failures += 1;
+            lines.push(format!(
+                "warning: pull request #{number} was not updated: {reason}"
+            ));
         }
     }
-    failures
+    lines
 }

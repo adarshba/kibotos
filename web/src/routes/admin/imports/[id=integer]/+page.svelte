@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
-	import { api, importHref, rerunHref, targetHref } from '#lib/api.ts';
+	import { page } from '$app/state';
+	import { api, importHref, poll, rerunHref, targetHref } from '#lib/api.ts';
 	import Form from '#lib/components/Form.svelte';
 	import ImportBadge from '#lib/components/ImportBadge.svelte';
 	import Pager from '#lib/components/Pager.svelte';
@@ -24,8 +25,13 @@
 
 	$effect(() => {
 		if (!running) return;
-		const timer = setInterval(() => void invalidate('kibotos:import'), IMPORT_POLL_MS);
-		return () => clearInterval(timer);
+		const { query, detail } = data;
+		return poll(
+			() => api.importJob(detail.job.id, query, page.url),
+			detail,
+			'kibotos:import',
+			IMPORT_POLL_MS
+		);
 	});
 
 	const cancel = async () => {

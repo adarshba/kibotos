@@ -1,17 +1,18 @@
 use std::io::{self, Cursor};
 use std::pin::Pin;
-use std::task::{Context, Poll};
+use std::time::Duration;
 
 use async_compression::tokio::bufread::GzipDecoder;
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use futures_util::TryStreamExt;
+use futures_util::{StreamExt, TryStreamExt};
 use kibotos_git::{Mode, Service};
 use serde::Deserialize;
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader, ReadBuf};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::ChildStdin;
+use tokio::sync::mpsc;
 use tokio_util::io::{ReaderStream, StreamReader};
 use utoipa::IntoParams;
 use utoipa_axum::router::OpenApiRouter;
@@ -21,28 +22,30 @@ use crate::app::AppState;
 use crate::auth::{self, Auth};
 use crate::error::AppError;
 
-pub struct Held<R, K> {
-    reader: R,
-    _keep: K,
-}
+const NEGOTIATION_DEADLINE: Duration = Duration::from_mins(2);
 
-impl<R, K> Held<R, K> {
-    pub fn new(reader: R, keep: K) -> Self {
-        Self {
-            reader,
-            _keep: keep,
+pub fn held<R, K>(reader: R, keep: K, stall: Duration) -> Body
+where
+    R: AsyncRead + Send + Unpin + 'static,
+    K: Send + 'static,
+{
+    let (chunks, received) = mpsc::channel::<io::Result<Bytes>>(1);
+    tokio::spawn(async move {
+        let _keep = keep;
+        let mut read = ReaderStream::new(reader);
+        while let Some(chunk) = read.next().await {
+            if !matches!(
+                tokio::time::timeout(stall, chunks.send(chunk)).await,
+                Ok(Ok(()))
+            ) {
+                return;
+            }
         }
-    }
-}
-
-impl<R: AsyncRead + Unpin, K: Unpin> AsyncRead for Held<R, K> {
-    fn poll_read(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.get_mut().reader).poll_read(cx, buf)
-    }
+    });
+    Body::from_stream(futures_util::stream::unfold(
+        received,
+        |mut received| async move { received.recv().await.map(|chunk| (chunk, received)) },
+    ))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -264,7 +267,8 @@ async fn spawn(
         });
     }
     if let (Some(body), Some(stdin)) = (body, child.stdin.take()) {
-        tokio::spawn(feed(body, stdin, gzip, repo.id));
+        let deadline = (service == Service::UploadPack).then_some(NEGOTIATION_DEADLINE);
+        tokio::spawn(feed(body, stdin, gzip, repo.id, state.git_stall, deadline));
     }
     let stdout = child
         .stdout
@@ -291,7 +295,7 @@ async fn spawn(
             ),
             (header::CACHE_CONTROL, "no-cache".to_owned()),
         ],
-        Body::from_stream(ReaderStream::new(Held::new(reader, (child, permit)))),
+        held(reader, (child, permit), state.git_stall),
     )
         .into_response())
 }
@@ -333,12 +337,38 @@ fn request_encoding(headers: &HeaderMap, service: Service) -> Result<bool, AppEr
     }
 }
 
-async fn feed(body: Body, mut stdin: ChildStdin, gzip: bool, repo: i64) {
-    let mut reader = StreamReader::new(body.into_data_stream().map_err(io::Error::other));
-    let copied = if gzip {
-        tokio::io::copy(&mut GzipDecoder::new(reader), &mut stdin).await
+async fn feed(
+    body: Body,
+    mut stdin: ChildStdin,
+    gzip: bool,
+    repo: i64,
+    stall: Duration,
+    deadline: Option<Duration>,
+) {
+    let reader = StreamReader::new(body.into_data_stream().map_err(io::Error::other));
+    let mut reader: Pin<Box<dyn AsyncRead + Send>> = if gzip {
+        Box::pin(GzipDecoder::new(reader))
     } else {
-        tokio::io::copy(&mut reader, &mut stdin).await
+        Box::pin(reader)
+    };
+    let quiet = || io::Error::new(io::ErrorKind::TimedOut, "the client stopped sending");
+    let copied = async {
+        let mut buf = vec![0; 64 * 1024];
+        loop {
+            let read = tokio::time::timeout(stall, reader.read(&mut buf))
+                .await
+                .map_err(|_| quiet())??;
+            if read == 0 {
+                return Ok(());
+            }
+            stdin.write_all(&buf[..read]).await?;
+        }
+    };
+    let copied = match deadline {
+        Some(deadline) => tokio::time::timeout(deadline, copied)
+            .await
+            .unwrap_or_else(|_| Err(quiet())),
+        None => copied.await,
     };
     if let Err(err) = copied {
         tracing::info!(repo, %err, "git request body ended early");
@@ -777,5 +807,72 @@ mod tests {
                 reply.text()
             );
         }
+    }
+
+    async fn slots_free_within(app: &TestApp, wait: std::time::Duration) -> bool {
+        let deadline = tokio::time::Instant::now() + wait;
+        while tokio::time::Instant::now() < deadline {
+            if app.state.git_slots.available_permits() == 1 {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        false
+    }
+
+    async fn one_slot(db: PgPool) -> TestApp {
+        TestApp::new(db).await.with(|state| {
+            state.git_slots = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
+            state.git_stall = std::time::Duration::from_millis(300);
+        })
+    }
+
+    #[sqlx::test]
+    async fn a_request_body_that_stops_arriving_gives_its_git_slot_back(db: PgPool) {
+        let app = one_slot(db).await;
+        let alice = app.signup("alice").await;
+        app.repo(&alice, "open", "public").await;
+        app.commit("alice", "open", "main", &[("README.md", b"hi")]);
+        let stalled = futures_util::stream::pending::<Result<Vec<u8>, io::Error>>();
+        let req = Request::post("/alice/open.git/git-upload-pack")
+            .header(
+                header::CONTENT_TYPE,
+                "application/x-git-upload-pack-request",
+            )
+            .header(header::CONTENT_LENGTH, "100000")
+            .body(Body::from_stream(stalled))
+            .unwrap();
+        let response = app.response(req).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(
+            slots_free_within(&app, std::time::Duration::from_secs(10)).await,
+            "the slot is still held"
+        );
+        drop(response);
+        assert_eq!(
+            fetch("/alice/open.git").send(&app).await.status,
+            StatusCode::OK
+        );
+    }
+
+    #[sqlx::test]
+    async fn a_client_that_stops_reading_gives_its_git_slot_back(db: PgPool) {
+        let app = one_slot(db).await;
+        let alice = app.signup("alice").await;
+        app.repo(&alice, "open", "public").await;
+        let big: Vec<u8> = (0..4 * 1024 * 1024u32)
+            .map(|n| u8::try_from(n % 251).unwrap())
+            .collect();
+        app.commit("alice", "open", "main", &[("big.bin", &big)]);
+        let req = Request::get("/api/v1/repos/alice/open/raw?ref=main&path=big.bin")
+            .body(Body::empty())
+            .unwrap();
+        let response = app.response(req).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(
+            slots_free_within(&app, std::time::Duration::from_secs(10)).await,
+            "the slot is still held"
+        );
+        drop(response);
     }
 }

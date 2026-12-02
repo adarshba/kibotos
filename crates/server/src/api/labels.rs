@@ -20,6 +20,7 @@ const MAX_TITLE: usize = 100;
 const MAX_MILESTONE_DESCRIPTION: usize = 65_536;
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LabelRequest {
     name: String,
     /// Lowercase hex, like #d73a4a
@@ -29,6 +30,7 @@ pub struct LabelRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct LabelUpdateRequest {
     #[serde(default)]
     name: Option<String>,
@@ -39,6 +41,7 @@ pub struct LabelUpdateRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MilestoneRequest {
     title: String,
     #[serde(default)]
@@ -50,6 +53,7 @@ pub struct MilestoneRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct MilestoneUpdateRequest {
     #[serde(default)]
     title: Option<String>,
@@ -398,7 +402,7 @@ mod tests {
     use serde_json::{Value, json};
     use sqlx::PgPool;
 
-    use super::super::testing::TestApp;
+    use super::super::testing::{TestApp, unknown};
 
     async fn setup(db: PgPool) -> (TestApp, String, String, String) {
         let app = TestApp::new(db).await;
@@ -688,7 +692,10 @@ mod tests {
             .json(json!({ "title": "x", "due_on": "someday" }))
             .send()
             .await;
-        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            (reply.status, reply.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "due_on")
+        );
 
         let reply = app
             .post("/repos/alice/kibotos/milestones")
@@ -722,5 +729,36 @@ mod tests {
                 .status,
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        app.repo(&alice, "kibotos", "private").await;
+        for (call, body, field) in [
+            (
+                app.post("/repos/alice/kibotos/labels"),
+                json!({ "name": "bug", "colour": "#d73a4a" }),
+                "colour",
+            ),
+            (
+                app.patch("/repos/alice/kibotos/labels/1"),
+                json!({ "colour": "#000000" }),
+                "colour",
+            ),
+            (
+                app.post("/repos/alice/kibotos/milestones"),
+                json!({ "title": "v1", "due": "2030-01-01" }),
+                "due",
+            ),
+            (
+                app.patch("/repos/alice/kibotos/milestones/1"),
+                json!({ "due_date": "2030-01-01" }),
+                "due_date",
+            ),
+        ] {
+            unknown(&call.cookie(&alice).json(body).send().await, field);
+        }
     }
 }

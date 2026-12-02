@@ -16,6 +16,7 @@
 	let invitee = $state('');
 	let role: Role = $state('developer');
 	let removing: string | undefined = $state();
+	let cancelled: string | undefined = $state();
 	const roles: Record<string, Role> = {};
 
 	const setRole = async (username: string, chosen: Role) => {
@@ -124,7 +125,7 @@
 												<button
 													type="button"
 													class="button button-quiet py-1 text-sm"
-													onclick={() => (removing = undefined)}
+													onclick={() => ([cancelled, removing] = [removing, undefined])}
 												>
 													Cancel
 												</button>
@@ -133,6 +134,11 @@
 											<button
 												type="button"
 												class="button button-quiet py-1 text-sm"
+												{@attach (node: HTMLElement) => {
+													if (cancelled !== member.username) return;
+													cancelled = undefined;
+													node.focus();
+												}}
 												onclick={() => (removing = member.username)}
 											>
 												{verb}<span class="sr-only"> {self ? org.name : member.username}</span>

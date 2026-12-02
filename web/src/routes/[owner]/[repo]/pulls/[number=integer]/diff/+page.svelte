@@ -16,7 +16,7 @@
 	const { owner, name } = $derived(data.repo);
 	const pull = $derived(data.pull);
 	const diff = $derived(data.diff);
-	const actions = $derived(pullNoteActions(owner, name, pull.number));
+	const actions = $derived(pullNoteActions(owner, name, pull));
 
 	let composing: (Line & { path: string; body: string }) | undefined = $state();
 

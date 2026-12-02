@@ -420,6 +420,22 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/repos/{owner}/{name}/branches/{branch}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete: operations['delete_branch'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/repos/{owner}/{name}/collaborators': {
 		parameters: {
 			query?: never;
@@ -2300,6 +2316,11 @@ export interface components {
 		/** @enum {string} */
 		LineKind: 'context' | 'added' | 'removed';
 		ListedBranch: components['schemas']['Branch'] & {
+			/**
+			 * @description Whether you may delete it: you can push, it is not the default branch, and no branch
+			 *     permission you are not exempt from forbids it
+			 */
+			can_delete: boolean;
 			pipeline: components['schemas']['Badge'] | null;
 			/** @description Branch permission kinds on this branch for anyone not exempt, without who is exempt */
 			restrictions: components['schemas']['RestrictionKind'][];
@@ -3195,6 +3216,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid url (scheme, user info, query, http off this machine, Bitbucket before 7.0, clone links on another address), token (empty, too long, spaces, rejected with 401), project (format, personal ~ key, unreadable, missing) or repo (missing) */
 			422: {
 				headers: {
@@ -3496,6 +3535,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid name */
 			422: {
 				headers: {
@@ -3631,7 +3688,34 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
-			/** @description rate_limited, with Retry-After */
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid login: longer than 254 characters */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description rate_limited, with Retry-After; failures count per client address and account */
 			429: {
 				headers: {
 					[name: string]: unknown;
@@ -3747,6 +3831,24 @@ export interface operations {
 			};
 			/** @description username_taken or email_taken */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -3931,6 +4033,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid name (rules or reserved), display_name or description */
 			422: {
 				headers: {
@@ -4005,6 +4125,24 @@ export interface operations {
 			};
 			/** @description not_found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -4156,6 +4294,24 @@ export interface operations {
 			};
 			/** @description last_owner: the organization would have no owner */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -4373,6 +4529,24 @@ export interface operations {
 			};
 			/** @description team_exists */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -4601,6 +4775,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid name or description */
 			422: {
 				headers: {
@@ -4821,6 +5013,24 @@ export interface operations {
 			};
 			/** @description not_found: the organization, the team, or no such repository in the organization */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -5086,8 +5296,26 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
-			/** @description repo_exists */
+			/** @description repo_exists; or path_occupied: a folder with commits is already on the server's disk at that path */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -5307,6 +5535,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid description or merge_checks (required_approvals 0 to 5) */
 			422: {
 				headers: {
@@ -5469,6 +5715,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid matcher (empty, whitespace or NUL, over 255 characters, not a branch name, or the repository has 100), or exempt (unknown, cannot read, over 50) */
 			422: {
 				headers: {
@@ -5545,6 +5809,24 @@ export interface operations {
 			};
 			/** @description not_found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -5800,6 +6082,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid matcher or exempt */
 			422: {
 				headers: {
@@ -5874,6 +6174,85 @@ export interface operations {
 			};
 			/** @description invalid page */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	delete_branch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Branch name, with / encoded as %2F */
+				branch: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Deleted as a push that deletes it would: open pull requests from or into it are declined and push webhooks are queued */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below developer, or the token lacks repo:write; or csrf_required; branch_permission: a branch permission you are not exempt from forbids deleting it */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository; unknown_ref: no such branch */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description default_branch: the default branch can't be deleted; branch_moved: the branch moved while it was being deleted, nothing was deleted */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -6020,6 +6399,24 @@ export interface operations {
 			};
 			/** @description not_found: the repository or the user */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -6557,6 +6954,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid source or target (the repository has 50 conditions), reviewers (empty, unknown, cannot read, over 20) or required_approvals (over the reviewers) */
 			422: {
 				headers: {
@@ -6705,6 +7120,24 @@ export interface operations {
 			};
 			/** @description not_found: the repository or the condition */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -6865,6 +7298,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid url (scheme, user name, length, a private or loopback address), events or secret */
 			422: {
 				headers: {
@@ -7013,6 +7464,24 @@ export interface operations {
 			};
 			/** @description not_found: the repository or the webhook */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -7508,6 +7977,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid title, body, labels, assignees or milestone */
 			422: {
 				headers: {
@@ -7656,6 +8143,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid title, body, labels, assignees or milestone */
 			422: {
 				headers: {
@@ -7734,6 +8239,24 @@ export interface operations {
 			};
 			/** @description not_found: the repository or the issue */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -7893,6 +8416,24 @@ export interface operations {
 			};
 			/** @description not_found: the repository, the issue, or a comment of this issue */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -8363,6 +8904,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid_key, weak_key or invalid title */
 			422: {
 				headers: {
@@ -8586,6 +9145,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid name, color or description */
 			422: {
 				headers: {
@@ -8750,6 +9327,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid name, color or description */
 			422: {
 				headers: {
@@ -8826,6 +9421,24 @@ export interface operations {
 			};
 			/** @description not_found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -9059,6 +9672,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid title or description */
 			422: {
 				headers: {
@@ -9223,6 +9854,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid title or description */
 			422: {
 				headers: {
@@ -9373,6 +10022,24 @@ export interface operations {
 			};
 			/** @description not_found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -9784,6 +10451,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid title, body, source (missing, or no commits ahead of target), target, or reviewers (the author, cannot read, over 20) */
 			422: {
 				headers: {
@@ -9941,6 +10626,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid title, body, target or reviewers; reviewers also when it drops a reviewer who marked needs work and you are below admin */
 			422: {
 				headers: {
@@ -10082,6 +10785,24 @@ export interface operations {
 			};
 			/** @description not_found: the repository or the pull request */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -10257,6 +10978,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid body */
 			422: {
 				headers: {
@@ -10337,6 +11076,33 @@ export interface operations {
 			};
 			/** @description not_found: the repository, the pull request, or a comment of it */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_open: the pull request is merged or declined */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -10656,6 +11422,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid message */
 			422: {
 				headers: {
@@ -10840,6 +11624,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description internal */
 			500: {
 				headers: {
@@ -10905,6 +11707,15 @@ export interface operations {
 			};
 			/** @description not_found: the repository, the pull request, or a task of it */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_open: the pull request is merged or declined */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -10983,6 +11794,33 @@ export interface operations {
 			};
 			/** @description not_found: the repository, the pull request, or a task of it */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_open: the pull request is merged or declined */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -11281,8 +12119,26 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
-			/** @description repo_exists: the target already has a repository by that name */
+			/** @description repo_exists: the target already has a repository by that name; or path_occupied: a folder with commits is already on the server's disk at the new path */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -11441,6 +12297,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description internal */
 			500: {
 				headers: {
@@ -11522,6 +12396,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description internal */
 			500: {
 				headers: {
@@ -11596,6 +12488,24 @@ export interface operations {
 			};
 			/** @description job_canceled or lease_lost: stop the job */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -11871,6 +12781,24 @@ export interface operations {
 					'application/json': components['schemas']['ErrorBody'];
 				};
 			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
 			/** @description invalid display_name or email */
 			422: {
 				headers: {
@@ -11989,6 +12917,24 @@ export interface operations {
 			};
 			/** @description key_taken: the key belongs to an account already */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -12178,6 +13124,24 @@ export interface operations {
 			};
 			/** @description bad_credentials (current password wrong), or csrf_required */
 			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -12433,6 +13397,24 @@ export interface operations {
 			};
 			/** @description token_name_taken */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description payload_too_large: the body is over 2 MiB */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unsupported_media_type: Content-Type must be application/json */
+			415: {
 				headers: {
 					[name: string]: unknown;
 				};

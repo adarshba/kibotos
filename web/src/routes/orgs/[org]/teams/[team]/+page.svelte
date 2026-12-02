@@ -19,7 +19,9 @@
 	let repo = $state('');
 	let role: TeamRole = $state('developer');
 	let removing: string | undefined = $state();
+	let cancelled: string | undefined = $state();
 	let deleting = $state(false);
+	let kept = $state(false);
 	const roles: Record<string, TeamRole> = {};
 
 	const unknown = (field: string, message: string) => (caught: unknown) => {
@@ -101,7 +103,7 @@
 					<button
 						type="button"
 						class="button button-quiet py-1 text-sm"
-						onclick={() => (removing = undefined)}
+						onclick={() => ([cancelled, removing] = [removing, undefined])}
 					>
 						Cancel
 					</button>
@@ -110,6 +112,11 @@
 				<button
 					type="button"
 					class="button button-quiet py-1 text-sm"
+					{@attach (node: HTMLElement) => {
+						if (cancelled !== key) return;
+						cancelled = undefined;
+						node.focus();
+					}}
 					onclick={() => (removing = key)}
 				>
 					Remove<span class="sr-only"> {hidden}</span>
@@ -376,7 +383,11 @@
 							>
 								{pending ? 'Deleting…' : `Delete ${team.name}`}
 							</button>
-							<button type="button" class="button button-quiet" onclick={() => (deleting = false)}>
+							<button
+								type="button"
+								class="button button-quiet"
+								onclick={() => ([kept, deleting] = [true, false])}
+							>
 								Cancel
 							</button>
 						</div>
@@ -384,6 +395,11 @@
 						<button
 							type="button"
 							class="button button-danger self-start"
+							{@attach (node: HTMLElement) => {
+								if (!kept) return;
+								kept = false;
+								node.focus();
+							}}
 							onclick={() => (deleting = true)}
 						>
 							Delete this team

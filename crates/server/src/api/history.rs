@@ -1,5 +1,6 @@
 use axum::extract::State;
-use kibotos_core::{Action, Restriction, applicable};
+use axum::http::StatusCode;
+use kibotos_core::{Action, Change, Restriction, Rule, applicable, refuse};
 use kibotos_db::branch_permissions;
 use kibotos_db::pipelines::{self, Badge};
 use kibotos_git::{Branch, CommitSummary, LineKind, Sha, Status, Tag};
@@ -7,10 +8,12 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::files::{Location, locate};
+use super::pipelines::writer;
 use super::{Json, Page, Path, Query};
 use crate::app::AppState;
 use crate::auth::{self, Auth};
 use crate::error::{AppError, ErrorBody};
+use crate::hook::{self, RefUpdate};
 use crate::render;
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -39,6 +42,9 @@ pub struct ListedBranch {
     /// The newest pipeline on each ref at the branch's commit, combined
     #[schema(required = true)]
     pipeline: Option<Badge>,
+    /// Whether you may delete it: you can push, it is not the default branch, and no branch
+    /// permission you are not exempt from forbids it
+    can_delete: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -352,12 +358,19 @@ pub async fn branches(
     Path((owner, name)): Path<(String, String)>,
     Query(page): Query<Page>,
 ) -> Result<Json<BranchPage>, AppError> {
-    let repo = auth::repo(&state, auth.as_ref(), &owner, &name, Action::Read)
-        .await?
-        .repo;
+    let access = auth::repo(&state, auth.as_ref(), &owner, &name, Action::Read).await?;
     let page = number(&page)?;
-    let rules = branch_permissions::rules(&mut *state.db.acquire().await?, repo.id, None).await?;
-    let (repos, repo_id) = (state.repos.clone(), repo.id);
+    let mut conn = state.db.acquire().await?;
+    let rules = branch_permissions::rules(&mut conn, access.repo.id, None).await?;
+    let pusher = match auth.as_ref().filter(|_| writer(auth.as_ref(), &access)) {
+        Some(auth) => {
+            Some(branch_permissions::rules(&mut conn, access.repo.id, Some(auth.user.id)).await?)
+        }
+        None => None,
+    };
+    drop(conn);
+    let repo = access.repo;
+    let (repos, repo_id, default) = (state.repos.clone(), repo.id, repo.default_branch.clone());
     let listing = detached(&state, async move {
         Ok(repos.branches(&repo.owner, &repo.name, page).await?)
     })
@@ -370,6 +383,11 @@ pub async fn branches(
         .map(|branch| ListedBranch {
             restrictions: applicable(&rules, &format!("refs/heads/{}", branch.name)),
             pipeline: found.get(&branch.commit.sha).copied(),
+            can_delete: !branch.default
+                && branch.name != default
+                && pusher
+                    .as_ref()
+                    .is_some_and(|rules| undeletable(rules, &branch.name).is_none()),
             branch,
         })
         .collect();
@@ -377,6 +395,80 @@ pub async fn branches(
         branches,
         more: listing.more,
     }))
+}
+
+fn undeletable(rules: &[Rule], branch: &str) -> Option<String> {
+    let refname = format!("refs/heads/{branch}");
+    refuse(&applicable(rules, &refname), Change::Delete)
+        .map(|kind| hook::refusal(rules, &refname, kind))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/repos/{owner}/{name}/branches/{branch}",
+    operation_id = "delete_branch",
+    tag = "history",
+    security(("session" = []), ("token" = [])),
+    params(
+        ("owner" = String, Path, description = "Owner name"),
+        ("name" = String, Path, description = "Repository name"),
+        ("branch" = String, Path, description = "Branch name, with / encoded as %2F"),
+    ),
+    responses(
+        (status = 204, description = "Deleted as a push that deletes it would: open pull requests from or into it are declined and push webhooks are queued"),
+        (status = 401, description = "unauthenticated", body = ErrorBody),
+        (status = 403, description = "forbidden: below developer, or the token lacks repo:write; or csrf_required; branch_permission: a branch permission you are not exempt from forbids deleting it", body = ErrorBody),
+        (status = 404, description = "not_found: the repository; unknown_ref: no such branch", body = ErrorBody),
+        (status = 409, description = "default_branch: the default branch can't be deleted; branch_moved: the branch moved while it was being deleted, nothing was deleted", body = ErrorBody),
+    )
+)]
+pub async fn delete_branch(
+    State(state): State<AppState>,
+    auth: Auth,
+    Path((owner, name, branch)): Path<(String, String, String)>,
+) -> Result<StatusCode, AppError> {
+    let repo = auth::repo(&state, Some(&auth), &owner, &name, Action::Write)
+        .await?
+        .repo;
+    let (db, store, user) = (state.db.clone(), state.repos.clone(), auth.user.id);
+    detached(&state, async move {
+        let tip = store
+            .branch_tip(&repo.owner, &repo.name, &branch)
+            .await?
+            .ok_or(AppError::UnknownRef)?;
+        if branch == repo.default_branch {
+            return Err(AppError::Conflict {
+                code: "default_branch",
+                message: format!("{branch} is the default branch and can't be deleted"),
+            });
+        }
+        let rules =
+            branch_permissions::rules(&mut *db.acquire().await?, repo.id, Some(user)).await?;
+        if let Some(reason) = undeletable(&rules, &branch) {
+            return Err(AppError::Restricted(reason));
+        }
+        if !store
+            .delete_branch(&repo.owner, &repo.name, &branch, &tip)
+            .await?
+        {
+            return Err(AppError::Conflict {
+                code: "branch_moved",
+                message: format!("{branch} moved during the delete; reload and try again"),
+            });
+        }
+        tracing::info!(repo = repo.id, %branch, sha = tip.as_str(), by = user, "branch deleted");
+        let updates = [RefUpdate {
+            old: Some(tip.as_str().to_owned()),
+            new: None,
+            name: format!("refs/heads/{branch}"),
+        }];
+        for line in hook::moved(&db, &store, &repo, user, &updates).await {
+            tracing::warn!(repo = repo.id, %branch, %line, "branch deletion side effect failed");
+        }
+        Ok(())
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
@@ -423,7 +515,8 @@ mod tests {
     use serde_json::{Value, json};
     use sqlx::PgPool;
 
-    use super::super::testing::TestApp;
+    use super::super::pulls::tests::{PULLS, Team, feature, open, team};
+    use super::super::testing::{Reply, TestApp};
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
@@ -958,5 +1051,247 @@ mod tests {
                 "{route} with the directory gone"
             );
         }
+    }
+
+    const BRANCHES: &str = "/repos/alice/kibotos/branches";
+
+    fn deletable(listed: &Reply) -> Vec<(&str, bool)> {
+        assert_eq!(listed.status, StatusCode::OK, "{listed:?}");
+        let mut found: Vec<(&str, bool)> = listed.json["branches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|branch| {
+                (
+                    branch["name"].as_str().unwrap(),
+                    branch["can_delete"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        found.sort_unstable();
+        found
+    }
+
+    async fn last_event(team: &Team, number: i64) -> Value {
+        let reply = team
+            .app
+            .get(&format!("{PULLS}/{number}/activity"))
+            .cookie(&team.alice)
+            .send()
+            .await;
+        let items = reply.json["items"].as_array().unwrap();
+        let item = items.iter().rfind(|item| item["kind"] == "event").unwrap();
+        json!({ "event": item["event"]["kind"], "actor": item["actor"] })
+    }
+
+    #[sqlx::test]
+    async fn deleting_a_branch_declines_its_pull_requests_and_queues_a_push_webhook(db: PgPool) {
+        let team = team(db, "private").await;
+        let app = &team.app;
+        let hook = app
+            .post("/repos/alice/kibotos/hooks")
+            .cookie(&team.alice)
+            .json(json!({ "url": "https://hooks.example.com/in", "events": ["push"] }))
+            .send()
+            .await;
+        assert_eq!(hook.status, StatusCode::CREATED, "{hook:?}");
+        let deliveries = format!(
+            "/repos/alice/kibotos/hooks/{}/deliveries",
+            hook.json["webhook"]["id"]
+        );
+        feature(&team).await;
+        app.branch("alice", "kibotos", "stacked", "feature");
+        app.commit("alice", "kibotos", "stacked", &[("more.txt", b"more\n")]);
+        open(
+            app,
+            &team.alice,
+            json!({ "title": "On top", "source": "stacked", "target": "feature" }),
+        )
+        .await;
+        let tip = app
+            .git("alice", "kibotos")
+            .find_reference("refs/heads/feature")
+            .unwrap()
+            .target()
+            .unwrap()
+            .to_string();
+        assert_eq!(
+            deletable(&app.get(BRANCHES).cookie(&team.bob).send().await),
+            [("feature", true), ("main", false), ("stacked", true)]
+        );
+
+        let deleted = app
+            .delete(&format!("{BRANCHES}/feature"))
+            .cookie(&team.bob)
+            .send()
+            .await;
+        assert_eq!(deleted.status, StatusCode::NO_CONTENT, "{deleted:?}");
+        assert!(
+            app.git("alice", "kibotos")
+                .find_reference("refs/heads/feature")
+                .is_err()
+        );
+        for number in [1, 2] {
+            assert_eq!(
+                last_event(&team, number).await,
+                json!({ "event": "declined", "actor": "bob" }),
+                "#{number}, declined by the deletion rather than a later read"
+            );
+        }
+        let queued = app.get(&deliveries).cookie(&team.alice).send().await;
+        let queued = queued.json["deliveries"].as_array().unwrap();
+        assert_eq!(queued.len(), 1, "{queued:?}");
+        let detail = app
+            .get(&format!("{deliveries}/{}", queued[0]["id"]))
+            .cookie(&team.alice)
+            .send()
+            .await;
+        let body = &detail.json["request"]["body"];
+        assert_eq!(
+            (
+                &body["ref"],
+                &body["before"],
+                &body["after"],
+                &body["head_commit"]
+            ),
+            (
+                &json!("refs/heads/feature"),
+                &json!(tip),
+                &Value::Null,
+                &Value::Null
+            )
+        );
+        assert_eq!(body["sender"], json!({ "username": "bob" }));
+
+        let again = app
+            .delete(&format!("{BRANCHES}/feature"))
+            .cookie(&team.bob)
+            .send()
+            .await;
+        assert_eq!(
+            (again.status, again.code()),
+            (StatusCode::NOT_FOUND, "unknown_ref")
+        );
+    }
+
+    #[sqlx::test]
+    async fn branch_deletion_needs_push_access_and_honours_branch_permissions(db: PgPool) {
+        let team = team(db, "private").await;
+        let app = &team.app;
+        app.branch("alice", "kibotos", "topic/x", "main");
+        app.branch("alice", "kibotos", "release/1", "main");
+        for rule in [
+            json!({ "matcher": { "kind": "branch", "value": "feature" }, "kind": "no_deletes", "exempt": ["bob"] }),
+            json!({ "matcher": { "kind": "pattern", "value": "release/*" }, "kind": "read_only" }),
+        ] {
+            let added = app
+                .post("/repos/alice/kibotos/branch-permissions")
+                .cookie(&team.alice)
+                .json(rule)
+                .send()
+                .await;
+            assert_eq!(added.status, StatusCode::CREATED, "{added:?}");
+        }
+        let read = app.token(&team.bob, &["repo:read"]).await;
+        let write = app.token(&team.bob, &["repo:write"]).await;
+        let delete = |branch: &str| app.delete(&format!("{BRANCHES}/{branch}"));
+        let refusals = [
+            (
+                delete("feature"),
+                StatusCode::UNAUTHORIZED,
+                "unauthenticated",
+            ),
+            (
+                delete("feature").cookie(&team.dave),
+                StatusCode::NOT_FOUND,
+                "not_found",
+            ),
+            (
+                delete("feature").cookie(&team.carol),
+                StatusCode::FORBIDDEN,
+                "forbidden",
+            ),
+            (
+                delete("feature").bearer(&read),
+                StatusCode::FORBIDDEN,
+                "forbidden",
+            ),
+            (
+                delete("feature").cookie(&team.bob).no_csrf(),
+                StatusCode::FORBIDDEN,
+                "csrf_required",
+            ),
+            (
+                delete("nope").cookie(&team.alice),
+                StatusCode::NOT_FOUND,
+                "unknown_ref",
+            ),
+            (
+                delete("a..b").cookie(&team.alice),
+                StatusCode::NOT_FOUND,
+                "unknown_ref",
+            ),
+            (
+                delete("main").cookie(&team.alice),
+                StatusCode::CONFLICT,
+                "default_branch",
+            ),
+            (
+                delete("feature").cookie(&team.alice),
+                StatusCode::FORBIDDEN,
+                "branch_permission",
+            ),
+            (
+                delete("release%2F1").bearer(&write),
+                StatusCode::FORBIDDEN,
+                "branch_permission",
+            ),
+        ];
+        for (call, status, code) in refusals {
+            let reply = call.send().await;
+            assert_eq!((reply.status, reply.code()), (status, code), "{reply:?}");
+        }
+        let refused = delete("feature").cookie(&team.alice).send().await;
+        assert_eq!(
+            refused.json["error"]["message"],
+            "refs/heads/feature refused: feature can't be deleted (branch permission \"feature\"); ask a repo admin for an exemption"
+        );
+        assert_eq!(
+            deletable(&app.get(BRANCHES).cookie(&team.alice).send().await),
+            [
+                ("feature", false),
+                ("main", false),
+                ("release/1", false),
+                ("topic/x", true)
+            ]
+        );
+        assert_eq!(
+            deletable(&app.get(BRANCHES).cookie(&team.carol).send().await),
+            [
+                ("feature", false),
+                ("main", false),
+                ("release/1", false),
+                ("topic/x", false)
+            ]
+        );
+        assert_eq!(
+            deletable(&app.get(BRANCHES).bearer(&read).send().await)[0],
+            ("feature", false),
+            "a read-only token can't delete"
+        );
+        assert_eq!(
+            deletable(&app.get(BRANCHES).cookie(&team.bob).send().await)[0],
+            ("feature", true),
+            "bob is exempt"
+        );
+
+        for branch in ["feature", "topic%2Fx"] {
+            let reply = delete(branch).bearer(&write).send().await;
+            assert_eq!(reply.status, StatusCode::NO_CONTENT, "{branch}: {reply:?}");
+        }
+        assert_eq!(
+            deletable(&app.get(BRANCHES).cookie(&team.alice).send().await),
+            [("main", false), ("release/1", false)]
+        );
     }
 }

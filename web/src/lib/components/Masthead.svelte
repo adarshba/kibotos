@@ -89,10 +89,19 @@
 			{#if user}
 				<a
 					href={resolve('/new')}
-					class="rounded-sm font-semibold underline-offset-4 hover:underline"
+					class="flex items-center gap-1 rounded-sm font-semibold underline-offset-4 hover:underline"
 					aria-label="New repository"
 				>
-					<span aria-hidden="true">+</span><span class="hidden sm:inline"> New</span>
+					<svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
+						<path
+							d="M8 3v10M3 8h10"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+						/>
+					</svg>
+					<span class="hidden sm:inline">New</span>
 				</a>
 				<details
 					class="relative"
@@ -111,7 +120,7 @@
 						class="flex cursor-pointer list-none items-center gap-2 rounded-sm py-1 [&::-webkit-details-marker]:hidden"
 					>
 						<span
-							class="grid size-8 place-items-center rounded-full bg-accent font-display font-bold text-masthead"
+							class="grid size-8 place-items-center rounded-full bg-accent font-display font-bold text-on-accent"
 							aria-hidden="true"
 						>
 							{initial}

@@ -108,7 +108,7 @@ pub async fn deliver(outbound: &Outbound, claimed: &Claimed) -> Outcome {
             outcome.response = Some(Received {
                 status,
                 headers,
-                body: String::from_utf8_lossy(&bytes).into_owned(),
+                body: String::from_utf8_lossy(&bytes).replace('\0', "\u{FFFD}"),
                 truncated,
             });
         }

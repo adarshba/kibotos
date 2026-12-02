@@ -84,7 +84,7 @@
 						class={[
 							'inline-flex items-center gap-1',
 							reviewer.state === 'approved' && 'text-ok',
-							reviewer.state === 'needs_work' && 'text-accent',
+							reviewer.state === 'needs_work' && 'text-warn',
 							reviewer.state === 'pending' && 'text-muted'
 						]}
 					>
@@ -161,7 +161,7 @@
 				type="button"
 				class={[
 					'button button-quiet flex-1 py-1 text-sm',
-					mine === 'needs_work' && 'border-accent bg-accent text-surface hover:bg-accent'
+					mine === 'needs_work' && 'border-warn bg-warn text-surface hover:bg-warn'
 				]}
 				aria-pressed={mine === 'needs_work'}
 				disabled={pending}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { invalidate } from '$app/navigation';
+	import { api, poll } from '#lib/api.ts';
 	import { JOB_STATES, PIPELINE_POLL_MS } from '#lib/constants.ts';
 	import type { LayoutProps } from './$types';
 
@@ -9,8 +9,13 @@
 
 	$effect(() => {
 		if (!running) return;
-		const timer = setInterval(() => void invalidate('kibotos:pipeline'), PIPELINE_POLL_MS);
-		return () => clearInterval(timer);
+		const { repo, pipeline } = data;
+		return poll(
+			() => api.pipeline(repo.owner, repo.name, pipeline.id),
+			pipeline,
+			'kibotos:pipeline',
+			PIPELINE_POLL_MS
+		);
 	});
 </script>
 

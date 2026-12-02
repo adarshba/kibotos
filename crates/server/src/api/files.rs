@@ -1,4 +1,3 @@
-use axum::body::Body;
 use axum::extract::State;
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
@@ -8,14 +7,13 @@ use kibotos_git::{Content, Entry, Node, Refs, Rev, TreePath};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tokio_util::io::ReaderStream;
 use utoipa::{IntoParams, ToSchema};
 
 use super::{Json, Path, Query};
 use crate::app::AppState;
 use crate::auth::{self, Auth};
 use crate::error::{AppError, ErrorBody};
-use crate::git_http::Held;
+use crate::git_http::held;
 use crate::render::{self, Links};
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -260,7 +258,7 @@ pub async fn raw(
             ),
             (header::CACHE_CONTROL, "private, no-cache".to_owned()),
         ],
-        Body::from_stream(ReaderStream::new(Held::new(raw, permit))),
+        held(raw, permit, state.git_stall),
     )
         .into_response())
 }

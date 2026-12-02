@@ -17,6 +17,7 @@ const MAX_DISPLAY_NAME: usize = 100;
 const MAX_DESCRIPTION: usize = 500;
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct OrgRequest {
     name: String,
     #[serde(default)]
@@ -26,6 +27,7 @@ pub struct OrgRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct OrgUpdateRequest {
     #[serde(default)]
     display_name: Option<String>,
@@ -34,11 +36,13 @@ pub struct OrgUpdateRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RoleRequest {
     role: Role,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TeamRequest {
     name: String,
     #[serde(default)]
@@ -46,6 +50,7 @@ pub struct TeamRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TeamUpdateRequest {
     #[serde(default)]
     name: Option<String>,
@@ -54,6 +59,7 @@ pub struct TeamUpdateRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct GrantRequest {
     /// reporter, developer or maintainer
     role: Role,
@@ -698,7 +704,7 @@ mod tests {
     use serde_json::{Value, json};
     use sqlx::PgPool;
 
-    use super::super::testing::TestApp;
+    use super::super::testing::{TestApp, unknown};
 
     async fn org(app: &TestApp, cookie: &str, name: &str) -> Value {
         let reply = app
@@ -934,7 +940,10 @@ mod tests {
             .json(json!({ "role": "admin" }))
             .send()
             .await;
-        assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            (bad.status, bad.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "role")
+        );
     }
 
     #[sqlx::test]
@@ -1224,5 +1233,45 @@ mod tests {
             role(&app, &carol, "/repos/acme/app").await.0,
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        for (call, body, field) in [
+            (
+                app.post("/orgs"),
+                json!({ "name": "acme", "displayName": "Acme" }),
+                "displayName",
+            ),
+            (
+                app.patch("/orgs/acme"),
+                json!({ "desc": "Rockets" }),
+                "desc",
+            ),
+            (
+                app.put("/orgs/acme/members/bob"),
+                json!({ "role": "member", "admin": true }),
+                "admin",
+            ),
+            (
+                app.post("/orgs/acme/teams"),
+                json!({ "name": "devs", "permission": "write" }),
+                "permission",
+            ),
+            (
+                app.patch("/orgs/acme/teams/devs"),
+                json!({ "title": "Developers" }),
+                "title",
+            ),
+            (
+                app.put("/orgs/acme/teams/devs/repos/kibotos"),
+                json!({ "permission": "developer" }),
+                "permission",
+            ),
+        ] {
+            unknown(&call.cookie(&alice).json(body).send().await, field);
+        }
     }
 }

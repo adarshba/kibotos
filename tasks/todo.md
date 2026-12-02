@@ -28,24 +28,26 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
 - [x] 7. CI: `.kibotos-ci.yml`, queue, runner (docker executor, opt-in process executor), live logs, PR status
 - [x] 8. Platform: orgs, teams, webhooks, deploy keys, OpenAPI page, search
 - [x] 9. Bitbucket DC importer: projects, repos, PRs with comments, tasks, reviews, branch rules; admin UI + CLI
-- [ ] 10. Delivery: container image, compose, backup docs, full Playwright Firefox e2e, final review
+- [x] 10. Delivery: container image, compose, backup docs, full Playwright Firefox e2e, final review
 
 ## Deferred
 
 - `web/vite.config.ts`: drop the `compilerOptions.runes` override once on Svelte 6, where runes mode is the default.
-- Masthead "+New" link has no space or icon between "+" and "New".
-- `kibotos serve` against an unmigrated database starts and answers every API call with 500. It should
-  refuse to start while migrations are pending (phase 10, with the container entrypoint).
-- PR header still reads "wants to merge" after a merge, and merged or declined PRs keep task delete and edit
-  controls. Say "merged into" and make the thread read-only once a PR is closed.
-- Request bodies ignore unknown JSON fields, so a misspelt field (`description` for `body`, flat
-  `required_approvals` instead of `merge_checks`) returns 200 and does nothing. Add `deny_unknown_fields`
-  to request types and a test per handler (phase 10 API review).
-- No API or UI to delete a branch; phase 3 lists branches only. Add `DELETE /repos/{owner}/{name}/branches/{branch}`
-  honouring `no_deletes`/`read_only`, the default-branch guard and PR decline (phase 6 left it out as non-trivial).
 - CI checkouts have no `.git`, jobs share no artifacts or caches, images pull without registry auth, and pipelines
   are never pruned. Any runner runs any repo's jobs, and the queue is FIFO across repos (phase 7 accepted these).
 - Bitbucket import keeps `attachment:` links and `@"user"` mentions as plain text, and reports group grants,
   `reviewerGroups` and restriction groups instead of mapping them to teams (phase 9 accepted these).
 - Import progress reads "2 of 2 items done" at 100% early in a run because the total grows as items are
   found; show it as indeterminate while running. A token rejection doesn't move focus back to the token field.
+- No image is published to a registry, and the image and Compose stack are proven only by CI's `image` job, since
+  no container engine runs on the dev machine. `branch_moved` on branch delete has no API test (phase 10 accepted these).
+- Phase 10 review leftovers: SSH sessions hold a git slot with no stall timeout (authenticated users only; HTTP
+  and raw now give a stalled slot back). A signed-in user gets 10 password-change guesses beside 10 sign-in guesses
+  per 15 min, so anonymous failures can't block a password change. A poll that sees a change and then fails its
+  reload still shows the error page (one request wide). Cancelling an edit form (rename, label, milestone, rule,
+  rewrite) still drops focus to the page; only the inline delete/remove/revoke confirms return it.
+  Reporters still approve and count, as read access does on Bitbucket, and default reviewers may be reporters;
+  only outsiders and removed collaborators stop counting. On a public repo an outsider can still be named a
+  reviewer or default reviewer, though they can't approve.
+- Branch delete confirm doesn't say open PRs from the branch will be declined; focus drops to the body after a
+  confirmed delete. The footer "Server reachable" is checked once on mount. A merged PR shows the merge in both a card and the timeline.

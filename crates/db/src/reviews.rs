@@ -311,11 +311,11 @@ pub async fn update_task(
     Ok(task)
 }
 
-pub async fn delete_task(pool: &PgPool, pr_id: i64, id: i64) -> Result<bool, Error> {
+pub async fn delete_task(conn: &mut PgConnection, pr_id: i64, id: i64) -> Result<bool, Error> {
     let done = sqlx::query("delete from pr_tasks where pr_id = $1 and id = $2")
         .bind(pr_id)
         .bind(id)
-        .execute(pool)
+        .execute(conn)
         .await?;
     Ok(done.rows_affected() == 1)
 }
@@ -521,8 +521,8 @@ mod tests {
             delete_comment(&mut conn, one, top.id).await.unwrap(),
             Removal::Deleted
         );
-        assert!(!delete_task(&pool, two, task.id).await.unwrap());
-        assert!(delete_task(&pool, one, task.id).await.unwrap());
+        assert!(!delete_task(&mut conn, two, task.id).await.unwrap());
+        assert!(delete_task(&mut conn, one, task.id).await.unwrap());
         assert_eq!(
             delete_comment(&mut conn, one, tasked.id).await.unwrap(),
             Removal::Deleted

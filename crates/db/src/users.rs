@@ -121,6 +121,14 @@ pub async fn credentials(pool: &PgPool, login: &str) -> Result<Option<Credential
     Ok(found)
 }
 
+pub async fn fold_login(pool: &PgPool, login: &str) -> Result<String, Error> {
+    let (folded,) = sqlx::query_as("select lower($1)")
+        .bind(login)
+        .fetch_one(pool)
+        .await?;
+    Ok(folded)
+}
+
 pub async fn password_hash(pool: &PgPool, id: i64) -> Result<String, Error> {
     let (hash,) = sqlx::query_as("select password_hash from users where id = $1")
         .bind(id)
@@ -228,6 +236,18 @@ mod tests {
                 credentials(&pool, login).await.unwrap().is_none(),
                 "{login}"
             );
+        }
+    }
+
+    #[sqlx::test]
+    async fn fold_login_lowers_the_way_credentials_match(pool: PgPool) {
+        create(&pool, alice()).await.unwrap();
+        for login in ["alice", "ALICE", "alİce", "ALİCE"] {
+            assert!(
+                credentials(&pool, login).await.unwrap().is_some(),
+                "{login}"
+            );
+            assert_eq!(fold_login(&pool, login).await.unwrap(), "alice", "{login}");
         }
     }
 

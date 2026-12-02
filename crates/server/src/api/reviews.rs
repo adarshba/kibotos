@@ -98,6 +98,7 @@ pub struct Activity {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AnchorRequest {
     path: String,
     side: Side,
@@ -106,6 +107,7 @@ pub struct AnchorRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PullCommentRequest {
     body: String,
     /// Id of a top-level comment of this pull request to reply to
@@ -117,11 +119,13 @@ pub struct PullCommentRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TaskRequest {
     body: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TaskUpdateRequest {
     /// The task's author only
     #[serde(default)]
@@ -132,6 +136,7 @@ pub struct TaskUpdateRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ReviewRequest {
     state: ReviewState,
 }
@@ -140,6 +145,7 @@ struct Viewer<'a> {
     auth: Option<&'a Auth>,
     access: &'a RepoAccess,
     pull_author: Option<i64>,
+    open: bool,
 }
 
 impl Viewer<'_> {
@@ -147,8 +153,8 @@ impl Viewer<'_> {
         let own = owns(self.auth, task.author_id);
         let own_pull = owns(self.auth, self.pull_author);
         Task {
-            can_resolve: can(self.auth, self.access, own || own_pull, Act::SetState),
-            can_delete: can(self.auth, self.access, own, Act::DeleteComment),
+            can_resolve: self.open && can(self.auth, self.access, own || own_pull, Act::SetState),
+            can_delete: self.open && can(self.auth, self.access, own, Act::DeleteComment),
             id: task.id,
             comment_id: task.comment_id,
             author: task.author,
@@ -159,6 +165,16 @@ impl Viewer<'_> {
             resolved_at: task.resolved_at,
         }
     }
+}
+
+fn open(state: PullState) -> Result<(), AppError> {
+    if state == PullState::Open {
+        return Ok(());
+    }
+    Err(AppError::Conflict {
+        code: "not_open",
+        message: "the pull request is not open".to_owned(),
+    })
 }
 
 fn sha(text: &str) -> Result<Sha, AppError> {
@@ -392,6 +408,7 @@ pub async fn activity(
         auth: auth.as_ref(),
         access: &access,
         pull_author: pull.summary.author_id,
+        open: pull.summary.state == PullState::Open,
     };
     let mut items: Vec<ActivityItem> = threads(&state, &viewer, &pull, comments, tasks)
         .await?
@@ -519,6 +536,7 @@ pub async fn comment(
         auth: Some(&auth),
         access: &access,
         pull_author: pull.summary.author_id,
+        open: pull.summary.state == PullState::Open,
     };
     let mut created = threads(&state, &viewer, &pull, vec![comment], Vec::new()).await?;
     Ok((StatusCode::CREATED, Json(created.remove(0))))
@@ -580,6 +598,7 @@ pub async fn edit_comment(
         auth: Some(&auth),
         access: &access,
         pull_author: pull.summary.author_id,
+        open: pull.summary.state == PullState::Open,
     };
     Ok(Json(thread(&state, &viewer, &pull, id).await?))
 }
@@ -659,6 +678,7 @@ pub async fn delete_comment(
         (status = 401, description = "unauthenticated", body = ErrorBody),
         (status = 403, description = "forbidden: the token lacks repo:write; or csrf_required", body = ErrorBody),
         (status = 404, description = "not_found: the repository, the pull request, or a comment of it", body = ErrorBody),
+        (status = 409, description = "not_open: the pull request is merged or declined", body = ErrorBody),
         (status = 422, description = "invalid body (1 to 1,000 characters)", body = ErrorBody),
     )
 )]
@@ -676,7 +696,11 @@ pub async fn create_task(
     allow(&auth, &access, false, Act::Comment)?;
     check_required("body", &request.body, MAX_TASK)?;
     let mut tx = state.db.begin().await?;
-    let task = reviews::add_task(&mut tx, pull.summary.id, id, auth.user.id, &request.body).await?;
+    let current = pulls::lock(&mut tx, access.repo.id, number)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    open(current.state)?;
+    let task = reviews::add_task(&mut tx, current.id, id, auth.user.id, &request.body).await?;
     tx.commit().await?;
     tracing::info!(
         repo = access.repo.id,
@@ -688,7 +712,8 @@ pub async fn create_task(
     let viewer = Viewer {
         auth: Some(&auth),
         access: &access,
-        pull_author: pull.summary.author_id,
+        pull_author: current.author_id,
+        open: true,
     };
     Ok((StatusCode::CREATED, Json(viewer.task(task))))
 }
@@ -710,6 +735,7 @@ pub async fn create_task(
         (status = 401, description = "unauthenticated", body = ErrorBody),
         (status = 403, description = "forbidden: body of someone else's task, state of a task that is neither yours nor on your pull request below developer, or the token lacks repo:write; or csrf_required", body = ErrorBody),
         (status = 404, description = "not_found: the repository, the pull request, or a task of it", body = ErrorBody),
+        (status = 409, description = "not_open: the pull request is merged or declined", body = ErrorBody),
         (status = 422, description = "invalid body", body = ErrorBody),
     )
 )]
@@ -720,9 +746,11 @@ pub async fn update_task(
     Json(request): Json<TaskUpdateRequest>,
 ) -> Result<Json<Task>, AppError> {
     let access = auth::repo(&state, Some(&auth), &owner, &name, Action::Read).await?;
-    let pull = stored(&state, &access.repo, number).await?;
     let mut tx = state.db.begin().await?;
-    let found = reviews::task(&mut tx, pull.summary.id, id)
+    let current = pulls::lock(&mut tx, access.repo.id, number)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let found = reviews::task(&mut tx, current.id, id)
         .await?
         .ok_or(AppError::NotFound)?;
     let own = owns(Some(&auth), found.author_id);
@@ -731,15 +759,16 @@ pub async fn update_task(
         allow(&auth, &access, own, Act::EditComment)?;
     }
     if request.state.is_some() {
-        let own_pull = owns(Some(&auth), pull.summary.author_id);
+        let own_pull = owns(Some(&auth), current.author_id);
         allow(&auth, &access, own || own_pull, Act::SetState)?;
     }
+    open(current.state)?;
     if let Some(body) = &request.body {
         check_required("body", body, MAX_TASK)?;
     }
     let task = reviews::update_task(
         &mut tx,
-        pull.summary.id,
+        current.id,
         id,
         auth.user.id,
         request.body.as_deref(),
@@ -759,7 +788,8 @@ pub async fn update_task(
     let viewer = Viewer {
         auth: Some(&auth),
         access: &access,
-        pull_author: pull.summary.author_id,
+        pull_author: current.author_id,
+        open: true,
     };
     Ok(Json(viewer.task(task)))
 }
@@ -780,6 +810,7 @@ pub async fn update_task(
         (status = 401, description = "unauthenticated", body = ErrorBody),
         (status = 403, description = "forbidden: someone else's task below maintainer, or the token lacks repo:write; or csrf_required", body = ErrorBody),
         (status = 404, description = "not_found: the repository, the pull request, or a task of it", body = ErrorBody),
+        (status = 409, description = "not_open: the pull request is merged or declined", body = ErrorBody),
     )
 )]
 pub async fn delete_task(
@@ -788,9 +819,11 @@ pub async fn delete_task(
     Path((owner, name, number, id)): Path<(String, String, i64, i64)>,
 ) -> Result<StatusCode, AppError> {
     let access = auth::repo(&state, Some(&auth), &owner, &name, Action::Read).await?;
-    let pull = stored(&state, &access.repo, number).await?;
-    let mut conn = state.db.acquire().await?;
-    let found = reviews::task(&mut conn, pull.summary.id, id)
+    let mut tx = state.db.begin().await?;
+    let current = pulls::lock(&mut tx, access.repo.id, number)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let found = reviews::task(&mut tx, current.id, id)
         .await?
         .ok_or(AppError::NotFound)?;
     allow(
@@ -799,9 +832,11 @@ pub async fn delete_task(
         owns(Some(&auth), found.author_id),
         Act::DeleteComment,
     )?;
-    if !reviews::delete_task(&state.db, pull.summary.id, id).await? {
+    open(current.state)?;
+    if !reviews::delete_task(&mut tx, current.id, id).await? {
         return Err(AppError::NotFound);
     }
+    tx.commit().await?;
     tracing::info!(
         repo = access.repo.id,
         pull = number,
@@ -848,12 +883,7 @@ pub async fn review(
         current.author_id == Some(auth.user.id),
         Act::Review,
     )?;
-    if current.state != PullState::Open {
-        return Err(AppError::Conflict {
-            code: "not_open",
-            message: "the pull request is not open".to_owned(),
-        });
-    }
+    open(current.state)?;
     let reviewer = reviews::review(
         &mut tx,
         access.repo.id,
@@ -884,7 +914,7 @@ mod tests {
     use sqlx::PgPool;
 
     use super::super::pulls::tests::{PULLS, Team, events, feature, show, team};
-    use super::super::testing::Reply;
+    use super::super::testing::{Reply, unknown};
 
     fn refused(reply: &Reply, status: StatusCode, code: &str) {
         assert_eq!((reply.status, reply.code()), (status, code), "{reply:?}");
@@ -1282,6 +1312,93 @@ mod tests {
         );
     }
 
+    async fn edit_task(team: &Team, id: i64, body: Value) -> Reply {
+        team.app
+            .patch(&format!("{PULLS}/1/tasks/{id}"))
+            .cookie(&team.bob)
+            .json(body)
+            .send()
+            .await
+    }
+
+    async fn frozen(team: &Team, comment: i64, id: i64) {
+        refused(
+            &task(team, &team.bob, comment, "one more").await,
+            StatusCode::CONFLICT,
+            "not_open",
+        );
+        for body in [
+            json!({ "state": "resolved" }),
+            json!({ "body": "add two tests" }),
+        ] {
+            refused(
+                &edit_task(team, id, body).await,
+                StatusCode::CONFLICT,
+                "not_open",
+            );
+        }
+        refused(
+            &team
+                .app
+                .delete(&format!("{PULLS}/1/tasks/{id}"))
+                .cookie(&team.bob)
+                .send()
+                .await,
+            StatusCode::CONFLICT,
+            "not_open",
+        );
+        let thread = &activity(team, &team.bob).await[0];
+        assert_eq!(thread["tasks"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            (
+                thread["tasks"][0]["can_resolve"].as_bool(),
+                thread["tasks"][0]["can_delete"].as_bool()
+            ),
+            (Some(false), Some(false))
+        );
+        created(
+            team,
+            &team.alice,
+            json!({ "body": "noted", "parent": comment }),
+        )
+        .await;
+    }
+
+    #[sqlx::test]
+    async fn closed_pull_requests_freeze_tasks_but_still_take_comments(db: PgPool) {
+        let team = team(db, "private").await;
+        let app = &team.app;
+        let pull = feature(&team).await;
+        let top = created(&team, &team.bob, json!({ "body": "needs tests" })).await["id"]
+            .as_i64()
+            .unwrap();
+        let id = task(&team, &team.bob, top, "add a test").await.json["id"]
+            .as_i64()
+            .unwrap();
+
+        app.post(&format!("{PULLS}/1/decline"))
+            .cookie(&team.alice)
+            .send()
+            .await;
+        frozen(&team, top, id).await;
+
+        app.post(&format!("{PULLS}/1/reopen"))
+            .cookie(&team.alice)
+            .send()
+            .await;
+        let resolved = edit_task(&team, id, json!({ "state": "resolved" })).await;
+        assert_eq!(resolved.status, StatusCode::OK, "{resolved:?}");
+        assert_eq!(resolved.json["can_delete"], true);
+        let merged = app
+            .post(&format!("{PULLS}/1/merge"))
+            .cookie(&team.alice)
+            .json(json!({ "strategy": "merge", "head": pull["head_sha"] }))
+            .send()
+            .await;
+        assert_eq!(merged.status, StatusCode::OK, "{merged:?}");
+        frozen(&team, top, id).await;
+    }
+
     #[sqlx::test]
     async fn reviewers_approve_or_mark_needs_work_but_authors_cannot(db: PgPool) {
         let team = team(db, "private").await;
@@ -1350,7 +1467,10 @@ mod tests {
             .json(json!({ "state": "lgtm" }))
             .send()
             .await;
-        assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            (bad.status, bad.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "state")
+        );
         app.post(&format!("{PULLS}/1/decline"))
             .cookie(&team.alice)
             .send()
@@ -1388,5 +1508,45 @@ mod tests {
             .await
             .unwrap();
         assert_eq!((created, stored), (10, 1_000));
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let team = team(db, "private").await;
+        let app = &team.app;
+        for (call, body, field) in [
+            (
+                app.post("/repos/alice/kibotos/pulls/1/comments"),
+                json!({ "body": "nit", "reply_to": 1 }),
+                "reply_to",
+            ),
+            (
+                app.post("/repos/alice/kibotos/pulls/1/comments"),
+                json!({ "body": "nit", "anchor": { "path": "src.txt", "side": "new", "line": 3, "column": 1 } }),
+                "anchor.column",
+            ),
+            (
+                app.patch("/repos/alice/kibotos/pulls/1/comments/1"),
+                json!({ "text": "edited" }),
+                "text",
+            ),
+            (
+                app.post("/repos/alice/kibotos/pulls/1/comments/1/tasks"),
+                json!({ "title": "fix it" }),
+                "title",
+            ),
+            (
+                app.patch("/repos/alice/kibotos/pulls/1/tasks/1"),
+                json!({ "resolved": true }),
+                "resolved",
+            ),
+            (
+                app.put("/repos/alice/kibotos/pulls/1/review"),
+                json!({ "state": "approved", "comment": "lgtm" }),
+                "comment",
+            ),
+        ] {
+            unknown(&call.cookie(&team.alice).json(body).send().await, field);
+        }
     }
 }

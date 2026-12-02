@@ -1,0 +1,71 @@
+name: kibotos
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kibotos
+      POSTGRES_DB: kibotos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username", "kibotos", "--dbname", "kibotos"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  kibotos:
+    image: kibotos
+    build:
+      context: .
+      target: server
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      KIBOTOS_DATABASE_URL: postgres://kibotos:${POSTGRES_PASSWORD}@postgres:5432/kibotos
+      KIBOTOS_PUBLIC_URL: ${KIBOTOS_PUBLIC_URL:?set KIBOTOS_PUBLIC_URL in .env}
+      KIBOTOS_SIGNUP: ${KIBOTOS_SIGNUP:-closed}
+      KIBOTOS_TRUSTED_PROXIES: ${KIBOTOS_TRUSTED_PROXIES:-}
+      KIBOTOS_WEBHOOK_ALLOW: ${KIBOTOS_WEBHOOK_ALLOW:-}
+      KIBOTOS_IMPORT_GIT_TIMEOUT: ${KIBOTOS_IMPORT_GIT_TIMEOUT:-1800}
+      KIBOTOS_IMPORT_MAX_REPO_BYTES: ${KIBOTOS_IMPORT_MAX_REPO_BYTES:-4294967296}
+      RUST_LOG: ${RUST_LOG:-info}
+    ports:
+      - "${KIBOTOS_HTTP_HOST:-127.0.0.1}:3000:3000"
+      - "2222:2222"
+    volumes:
+      - data:/var/lib/kibotos
+
+  runner:
+    image: kibotos-runner
+    build:
+      context: .
+      target: runner
+    profiles: [runner]
+    restart: unless-stopped
+    init: true
+    depends_on:
+      kibotos:
+        condition: service_healthy
+    environment:
+      KIBOTOS_SERVER_URL: http://kibotos:3000
+      # Compose checks `:?` variables in inactive profiles too, so this one stays optional.
+      KIBOTOS_RUNNER_TOKEN: ${KIBOTOS_RUNNER_TOKEN:-}
+      KIBOTOS_RUNNER_CONCURRENCY: ${KIBOTOS_RUNNER_CONCURRENCY:-2}
+      KIBOTOS_RUNNER_POLL_SECS: ${KIBOTOS_RUNNER_POLL_SECS:-5}
+      KIBOTOS_RUNNER_MEMORY: ${KIBOTOS_RUNNER_MEMORY:-2g}
+      KIBOTOS_RUNNER_CPUS: ${KIBOTOS_RUNNER_CPUS:-2}
+      DOCKER_HOST: unix:///var/run/docker.sock
+    group_add:
+      - "${DOCKER_GID:-0}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  postgres:
+  data:

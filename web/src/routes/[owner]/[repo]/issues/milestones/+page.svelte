@@ -25,6 +25,7 @@
 	let draft: Draft = $state({ title: '', description: '', due_on: '' });
 	let editing: ({ id: number } & Draft) | undefined = $state();
 	let deleting: number | undefined = $state();
+	let cancelled: number | undefined = $state();
 
 	const tidy = ({ title, description, due_on }: Draft) => ({
 		title: title.trim(),
@@ -240,6 +241,11 @@
 											<button
 												type="button"
 												class="button button-quiet py-1 text-sm text-danger"
+												{@attach (node: HTMLElement) => {
+													if (cancelled !== milestone.id) return;
+													cancelled = undefined;
+													node.focus();
+												}}
 												onclick={() => (deleting = milestone.id)}
 											>
 												Delete<span class="sr-only"> {milestone.title}</span>
@@ -268,7 +274,7 @@
 										<button
 											type="button"
 											class="button button-quiet py-1"
-											onclick={() => (deleting = undefined)}
+											onclick={() => ([cancelled, deleting] = [deleting, undefined])}
 										>
 											Cancel
 										</button>

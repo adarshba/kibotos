@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { goto, invalidate, refreshAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { api, ApiError } from '#lib/api.ts';
+	import { api, ApiError, poll } from '#lib/api.ts';
 	import DeliveryBadge from '#lib/components/DeliveryBadge.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Pager from '#lib/components/Pager.svelte';
@@ -34,8 +34,14 @@
 
 	$effect(() => {
 		if (!unsettled) return;
-		const timer = setInterval(() => void invalidate('kibotos:deliveries'), PIPELINE_POLL_MS);
-		return () => clearInterval(timer);
+		const { owner, name } = repo;
+		const { deliveries, page } = data;
+		return poll(
+			() => api.deliveries(owner, name, hook.id, page),
+			deliveries,
+			'kibotos:deliveries',
+			PIPELINE_POLL_MS
+		);
 	});
 
 	const keyOf = ({ id, status, attempts }: DeliverySummary) => `${id}:${status}:${attempts}`;

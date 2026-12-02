@@ -21,18 +21,22 @@ mod tokens;
 mod webhooks;
 
 use std::collections::BTreeSet;
+use std::error::Error;
+use std::fmt;
 use std::str::FromStr;
 
 use axum::Router;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
-use axum::extract::{FromRequest, FromRequestParts};
+use axum::extract::{FromRequest, FromRequestParts, Request};
+use axum::http::StatusCode;
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use kibotos_db::repos::Reader;
+use serde::de::{DeserializeOwned, Deserializer, MapAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
-use utoipa::openapi::{ContentBuilder, OpenApi, Ref, ResponseBuilder};
+use utoipa::openapi::{ContentBuilder, OpenApi, Ref, RefOr, ResponseBuilder};
 use utoipa::{IntoParams, OpenApi as _};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -47,9 +51,65 @@ use crate::{auth, git_http};
 #[openapi(info(title = "kibotos", description = "Self-hosted git forge"))]
 struct ApiDoc;
 
-#[derive(FromRequest)]
-#[from_request(via(axum::Json), rejection(AppError))]
 pub struct Json<T>(pub T);
+
+impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for Json<T> {
+    type Rejection = AppError;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, AppError> {
+        let axum::Json(Object(body)) =
+            axum::Json::<Object<T>>::from_request(request, state).await?;
+        Ok(Json(body))
+    }
+}
+
+// Derived struct visitors also accept JSON arrays, by field position.
+struct Object<T>(T);
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        T::deserialize(MapOnly(deserializer)).map(Object)
+    }
+}
+
+struct MapOnly<D>(D);
+
+impl<'de, D: Deserializer<'de>> Deserializer<'de> for MapOnly<D> {
+    type Error = D::Error;
+
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, D::Error> {
+        self.0.deserialize_any(visitor)
+    }
+
+    fn deserialize_struct<V: Visitor<'de>>(
+        self,
+        _name: &'static str,
+        _fields: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, D::Error> {
+        self.0.deserialize_map(ObjectVisitor(visitor))
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf
+        option unit unit_struct newtype_struct seq tuple tuple_struct map enum identifier
+        ignored_any
+    }
+}
+
+struct ObjectVisitor<V>(V);
+
+impl<'de, V: Visitor<'de>> Visitor<'de> for ObjectVisitor<V> {
+    type Value = V::Value;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a JSON object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<V::Value, A::Error> {
+        self.0.visit_map(map)
+    }
+}
 
 impl<T: Serialize> IntoResponse for Json<T> {
     fn into_response(self) -> Response {
@@ -67,7 +127,32 @@ pub struct Query<T>(pub T);
 
 impl From<JsonRejection> for AppError {
     fn from(rejection: JsonRejection) -> Self {
-        AppError::BadRequest(rejection.body_text())
+        let data = match &rejection {
+            JsonRejection::JsonDataError(data) => data,
+            JsonRejection::MissingJsonContentType(_) => {
+                return AppError::UnsupportedMedia("Content-Type must be application/json");
+            }
+            _ if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+                return AppError::PayloadTooLarge;
+            }
+            _ => return AppError::BadRequest(rejection.body_text()),
+        };
+        let Some(err) = data.source().and_then(Error::source).and_then(|source| {
+            source.downcast_ref::<serde_path_to_error::Error<serde_json::Error>>()
+        }) else {
+            return AppError::BadRequest(rejection.body_text());
+        };
+        let path = err.path();
+        let inner = err.inner();
+        let message = inner.to_string();
+        let position = format!(" at line {} column {}", inner.line(), inner.column());
+        AppError::Unprocessable {
+            field: path.iter().next().map(|_| path.to_string()),
+            message: message
+                .strip_suffix(&position)
+                .unwrap_or(&message)
+                .to_owned(),
+        }
     }
 }
 
@@ -233,6 +318,7 @@ pub fn routes() -> (Router<AppState>, OpenApi) {
         .routes(routes!(history::commits))
         .routes(routes!(history::commit))
         .routes(routes!(history::branches))
+        .routes(routes!(history::delete_branch))
         .routes(routes!(history::tags))
         .routes(routes!(
             branch_permissions::list,
@@ -387,6 +473,14 @@ fn finish(spec: &mut OpenApi) {
             };
             add("400", "bad_request: malformed JSON, path or query");
             add("500", "internal");
+            if matches!(&operation.request_body, Some(RefOr::T(body)) if body.content.contains_key("application/json"))
+            {
+                add("413", "payload_too_large: the body is over 2 MiB");
+                add(
+                    "415",
+                    "unsupported_media_type: Content-Type must be application/json",
+                );
+            }
             if mutation {
                 add(
                     "403",
@@ -432,6 +526,7 @@ pub(crate) mod testing {
         cookie: Option<String>,
         bearer: Option<String>,
         csrf: bool,
+        headers: Vec<(&'static str, String)>,
     }
 
     #[derive(Debug)]
@@ -448,6 +543,10 @@ pub(crate) mod testing {
 
         pub fn field(&self) -> &str {
             self.json["error"]["field"].as_str().unwrap_or_default()
+        }
+
+        pub fn message(&self) -> &str {
+            self.json["error"]["message"].as_str().unwrap_or_default()
         }
 
         pub fn cookie(&self) -> Option<String> {
@@ -509,6 +608,7 @@ pub(crate) mod testing {
                 cookie: None,
                 bearer: None,
                 csrf: true,
+                headers: Vec::new(),
             }
         }
 
@@ -662,6 +762,22 @@ pub(crate) mod testing {
         }
     }
 
+    #[track_caller]
+    pub fn unknown(reply: &Reply, field: &str) {
+        assert_eq!(
+            (reply.status, reply.code(), reply.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "invalid", field),
+            "{reply:?}"
+        );
+        let name = field.rsplit('.').next().unwrap_or(field);
+        assert!(
+            reply
+                .message()
+                .starts_with(&format!("unknown field `{name}`")),
+            "{reply:?}"
+        );
+    }
+
     #[derive(Debug)]
     pub struct Raw {
         pub status: StatusCode,
@@ -707,6 +823,11 @@ pub(crate) mod testing {
             self
         }
 
+        pub fn header(mut self, name: &'static str, value: &str) -> Self {
+            self.headers.push((name, value.to_owned()));
+            self
+        }
+
         pub async fn send(self) -> Reply {
             let mut req = Request::builder().method(self.method).uri(self.uri);
             if self.csrf {
@@ -717,6 +838,9 @@ pub(crate) mod testing {
             }
             if let Some(token) = self.bearer {
                 req = req.header(header::AUTHORIZATION, format!("Bearer {token}"));
+            }
+            for (name, value) in self.headers {
+                req = req.header(name, value);
             }
             let body = match (self.body, self.raw) {
                 (Some(json), _) => {
@@ -757,12 +881,14 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
-    use axum::http::StatusCode;
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode, header};
     use serde_json::json;
     use sqlx::PgPool;
 
     use super::testing::TestApp;
     use super::*;
+    use crate::auth::CSRF_HEADER;
 
     #[test]
     fn web_openapi_json_is_current() {
@@ -800,6 +926,7 @@ mod tests {
         "DELETE /api/v1/orgs/{org}/teams/{team}/repos/{repo}",
         "DELETE /api/v1/repos/{owner}/{name}",
         "DELETE /api/v1/repos/{owner}/{name}/branch-permissions/{id}",
+        "DELETE /api/v1/repos/{owner}/{name}/branches/{branch}",
         "DELETE /api/v1/repos/{owner}/{name}/collaborators/{username}",
         "DELETE /api/v1/repos/{owner}/{name}/default-reviewers/{id}",
         "DELETE /api/v1/repos/{owner}/{name}/hooks/{id}",
@@ -996,13 +1123,96 @@ mod tests {
     #[sqlx::test]
     async fn malformed_json_is_bad_request(db: PgPool) {
         let app = TestApp::new(db).await;
-        for raw in ["{", r#"{"login": 1}"#, "[]"] {
+        for raw in ["{", r#"{"login": "a", "password": "b"} {}"#, ""] {
             let reply = app.post("/auth/login").raw(raw).send().await;
             assert_eq!(
                 (reply.status, reply.code()),
                 (StatusCode::BAD_REQUEST, "bad_request"),
                 "{raw}"
             );
+        }
+    }
+
+    #[sqlx::test]
+    async fn json_bodies_without_the_type_or_over_the_limit_say_so(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let send = |content_type: Option<&str>, body: String| {
+            let mut req = Request::post("/api/v1/auth/login").header(CSRF_HEADER, "1");
+            if let Some(content_type) = content_type {
+                req = req.header(header::CONTENT_TYPE, content_type);
+            }
+            app.request(req.body(Body::from(body)).unwrap())
+        };
+        let login = r#"{"login": "a", "password": "b"}"#.to_owned();
+        for content_type in [None, Some("text/plain")] {
+            let reply = send(content_type, login.clone()).await;
+            assert_eq!(
+                reply.status,
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                "{content_type:?}"
+            );
+            assert!(
+                reply.text().contains(r#""code":"unsupported_media_type""#),
+                "{}",
+                reply.text()
+            );
+        }
+        let huge = format!(
+            r#"{{"login": "a", "password": "{}"}}"#,
+            "x".repeat(3_000_000)
+        );
+        let reply = send(Some("application/json"), huge).await;
+        assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
+        assert!(
+            reply.text().contains(r#""code":"payload_too_large""#),
+            "{}",
+            reply.text()
+        );
+        let spec = openapi();
+        let login = spec.paths.paths["/api/v1/auth/login"]
+            .post
+            .as_ref()
+            .unwrap();
+        for status in ["413", "415"] {
+            assert!(login.responses.responses.contains_key(status), "{status}");
+        }
+    }
+
+    #[sqlx::test]
+    async fn json_of_the_wrong_shape_names_the_field(db: PgPool) {
+        let app = TestApp::new(db).await;
+        for (raw, field, message) in [
+            (
+                r#"{"login": 1, "password": "x"}"#,
+                Some("login"),
+                "invalid type: integer `1`, expected a string",
+            ),
+            (
+                r#"{"login": "a", "pasword": "x"}"#,
+                Some("pasword"),
+                "unknown field `pasword`, expected `login` or `password`",
+            ),
+            (r#"{"login": "a"}"#, None, "missing field `password`"),
+            ("[]", None, "invalid type: sequence, expected a JSON object"),
+            (
+                r#"["a", "x"]"#,
+                None,
+                "invalid type: sequence, expected a JSON object",
+            ),
+            (
+                r#""a""#,
+                None,
+                r#"invalid type: string "a", expected a JSON object"#,
+            ),
+            ("null", None, "invalid type: null, expected a JSON object"),
+        ] {
+            let reply = app.post("/auth/login").raw(raw).send().await;
+            assert_eq!(
+                (reply.status, reply.code(), reply.message()),
+                (StatusCode::UNPROCESSABLE_ENTITY, "invalid", message),
+                "{raw}"
+            );
+            assert_eq!(reply.json["error"]["field"].as_str(), field, "{raw}");
         }
     }
 

@@ -16,5 +16,12 @@ export const load: LayoutLoad = async ({ depends, params }) => {
 		}
 		throw caught;
 	});
-	return { pull, diff };
+	const branches =
+		pull.state === 'open'
+			? undefined
+			: await api.refs(owner, name).then(
+					({ branches }) => new Set(branches.map((branch) => branch.name)),
+					() => undefined
+				);
+	return { pull, diff, branches };
 };

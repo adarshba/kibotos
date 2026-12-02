@@ -87,6 +87,46 @@ jobs:
             target/release/examples/mock_bitbucket
           if-no-files-found: error
 
+  image:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-only-database-password
+      KIBOTOS_PUBLIC_URL: http://127.0.0.1:3000
+      ADMIN_PASSWORD: ci-only-admin-password
+    steps:
+      - uses: actions/checkout@v7
+      - name: The image builds on the Rust channel rust-toolchain.toml names
+        run: grep --quiet "^FROM rust:$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)-" Dockerfile
+      - run: docker build --target server --tag kibotos .
+      - run: docker build --target runner --tag kibotos-runner .
+      - run: docker run --rm kibotos-runner kibotos-runner --version
+      - run: docker compose up --detach --wait
+      - run: curl --fail --silent --show-error http://127.0.0.1:3000/healthz
+      - run: ssh-keyscan -p 2222 -t ed25519 127.0.0.1 | grep ssh-ed25519
+      - name: Create the first admin
+        run: >-
+          printf '%s\n' "$ADMIN_PASSWORD" |
+          docker compose exec -T kibotos kibotos admin create-user --username ada --email ada@example.com --admin
+      - name: Push and clone over HTTP
+        run: |
+          api=http://127.0.0.1:3000/api/v1
+          curl --fail --silent --show-error --cookie-jar jar --header 'x-kibotos-csrf: 1' \
+            --json "{\"login\":\"ada\",\"password\":\"$ADMIN_PASSWORD\"}" "$api/auth/login" > /dev/null
+          token=$(curl --fail --silent --show-error --cookie jar --header 'x-kibotos-csrf: 1' \
+            --json '{"name":"ci","scopes":["repo:read","repo:write"]}' "$api/user/tokens" | jq --raw-output .secret)
+          curl --fail --silent --show-error --header "authorization: Bearer $token" \
+            --json '{"name":"smoke"}' "$api/repos" > /dev/null
+          remote="http://ada:$token@127.0.0.1:3000/ada/smoke.git"
+          git init --quiet --initial-branch main smoke
+          git -C smoke -c user.name=CI -c user.email=ci@example.com commit --quiet --allow-empty --message 'smoke test'
+          git -C smoke push "$remote" main
+          git clone --quiet "$remote" cloned
+          test "$(git -C cloned log --format=%s main)" = 'smoke test'
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down --volumes
+
   e2e:
     needs: release
     runs-on: ubuntu-latest

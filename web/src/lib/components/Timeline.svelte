@@ -87,7 +87,7 @@
 				{:else if event.kind === 'unapproved'}
 					withdrew their review
 				{:else if event.kind === 'needs_work'}
-					marked this <strong class="text-accent">needs work</strong>
+					marked this <strong class="text-warn">needs work</strong>
 				{:else if event.kind === 'merged'}
 					merged this with {strategy(event.strategy)}
 					<a href={commitHref(owner, repo, event.sha)} class="rounded-sm font-mono hover:underline">

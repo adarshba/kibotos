@@ -110,6 +110,7 @@ pub struct Pull {
     pub merged_by: Option<String>,
     pub merged_at: Option<OffsetDateTime>,
     pub closed_at: Option<OffsetDateTime>,
+    pub voters: Vec<String>,
 }
 
 impl Pull {
@@ -235,7 +236,13 @@ pub async fn find(pool: &PgPool, repo_id: i64, number: i64) -> Result<Option<Pul
         "select ",
         summary_columns!(),
         ", p.body, p.head_sha, p.base_sha, p.merge_base_sha, p.ahead, p.mergeability, p.conflicts,
-        p.merge_strategy, p.merge_sha, mb.name as merged_by, p.merged_at, p.closed_at",
+        p.merge_strategy, p.merge_sha, mb.name as merged_by, p.merged_at, p.closed_at,
+        array(
+            select o.name from pr_reviews r join owners o on o.id = r.reviewer_id
+            where r.pr_id = p.id
+                and repo_role(p.repo_id, r.reviewer_id) is not null
+            order by o.name
+        ) as voters",
         pull_from!(),
         " left join owners mb on mb.id = p.merged_by
         where p.repo_id = $1 and p.number = $2"

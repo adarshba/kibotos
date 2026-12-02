@@ -23,6 +23,7 @@
 	let draft = $state(blank());
 	let editing: ({ id: number } & RestrictionDraft) | undefined = $state();
 	let deleting: number | undefined = $state();
+	let cancelled: number | undefined = $state();
 	let moving = $state(false);
 	let moved = $state('');
 	let failure = $state('');
@@ -249,6 +250,11 @@
 									<button
 										type="button"
 										class="button button-quiet py-1 text-sm text-danger"
+										{@attach (node: HTMLElement) => {
+											if (cancelled !== restriction.id) return;
+											cancelled = undefined;
+											node.focus();
+										}}
 										onclick={() => (deleting = restriction.id)}
 									>
 										Delete<span class="sr-only"> {summary}</span>
@@ -273,7 +279,7 @@
 										<button
 											type="button"
 											class="button button-quiet py-1"
-											onclick={() => (deleting = undefined)}
+											onclick={() => ([cancelled, deleting] = [deleting, undefined])}
 										>
 											Cancel
 										</button>

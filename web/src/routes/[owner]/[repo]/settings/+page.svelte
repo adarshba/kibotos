@@ -38,6 +38,7 @@
 	let invitee = $state('');
 	let role: CollaboratorRequest['role'] = $state('developer');
 	let removing: string | undefined = $state();
+	let cancelled: string | undefined = $state();
 	const roles: Record<string, CollaboratorRequest['role']> = {};
 
 	const collaborate = async (username: string, chosen: CollaboratorRequest['role']) => {
@@ -242,7 +243,7 @@
 										<button
 											type="button"
 											class="button button-quiet py-1 text-sm"
-											onclick={() => (removing = undefined)}
+											onclick={() => ([cancelled, removing] = [removing, undefined])}
 										>
 											Cancel
 										</button>
@@ -250,6 +251,11 @@
 										<button
 											type="button"
 											class="button button-quiet py-1 text-sm"
+											{@attach (node: HTMLElement) => {
+												if (cancelled !== member.username) return;
+												cancelled = undefined;
+												node.focus();
+											}}
 											onclick={() => (removing = member.username)}
 										>
 											Remove<span class="sr-only"> {member.username}</span>

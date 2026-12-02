@@ -11,6 +11,7 @@
 	let key = $state('');
 	let title = $state('');
 	let removing: number | undefined = $state();
+	let cancelled: number | undefined = $state();
 
 	const add = async () => {
 		await api.addKey({ key: key.trim(), title: title.trim() || undefined });
@@ -106,7 +107,7 @@
 									<button
 										type="button"
 										class="button button-quiet py-1"
-										onclick={() => (removing = undefined)}
+										onclick={() => ([cancelled, removing] = [removing, undefined])}
 									>
 										Cancel
 									</button>
@@ -115,6 +116,11 @@
 								<button
 									type="button"
 									class="button button-quiet py-1"
+									{@attach (node: HTMLElement) => {
+										if (cancelled !== sshKey.id) return;
+										cancelled = undefined;
+										node.focus();
+									}}
 									onclick={() => (removing = sshKey.id)}
 								>
 									Delete<span class="sr-only"> {sshKey.title}</span>

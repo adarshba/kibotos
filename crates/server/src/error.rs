@@ -18,6 +18,11 @@ pub enum AppError {
         field: &'static str,
         message: String,
     },
+    #[error("{message}")]
+    Unprocessable {
+        field: Option<String>,
+        message: String,
+    },
     #[error("sign in to continue")]
     Unauthenticated,
     #[error("wrong login or password")]
@@ -30,6 +35,8 @@ pub enum AppError {
     SignupClosed,
     #[error("you do not have permission to do this")]
     Forbidden,
+    #[error("{0}")]
+    Restricted(String),
     #[error("not found")]
     NotFound,
     #[error("no branch, tag or commit by that name")]
@@ -38,6 +45,8 @@ pub enum AppError {
     Conflict { code: &'static str, message: String },
     #[error("{0}")]
     UnsupportedMedia(&'static str),
+    #[error("the request body is over the size limit")]
+    PayloadTooLarge,
     #[error("too many failed attempts, try again later")]
     RateLimited { retry_after: u64 },
     #[error("{0} unavailable")]
@@ -85,16 +94,20 @@ impl AppError {
     pub fn status(&self) -> StatusCode {
         match self {
             AppError::BadRequest(_) => StatusCode::BAD_REQUEST,
-            AppError::Invalid { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+            AppError::Invalid { .. } | AppError::Unprocessable { .. } => {
+                StatusCode::UNPROCESSABLE_ENTITY
+            }
             AppError::Unauthenticated | AppError::BadCredentials => StatusCode::UNAUTHORIZED,
             AppError::WrongPassword
             | AppError::CsrfRequired
             | AppError::SignupClosed
             | AppError::Forbidden
+            | AppError::Restricted(_)
             | AppError::BadSignature => StatusCode::FORBIDDEN,
             AppError::NotFound | AppError::UnknownRef => StatusCode::NOT_FOUND,
             AppError::Conflict { .. } => StatusCode::CONFLICT,
             AppError::UnsupportedMedia(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            AppError::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             AppError::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             AppError::Unavailable(_) | AppError::TooManyStreams => StatusCode::SERVICE_UNAVAILABLE,
             AppError::Upstream | AppError::BitbucketUnreachable => StatusCode::BAD_GATEWAY,
@@ -106,14 +119,17 @@ impl AppError {
         match self {
             AppError::BadRequest(_) => "bad_request",
             AppError::Invalid { code, .. } | AppError::Conflict { code, .. } => code,
+            AppError::Unprocessable { .. } => "invalid",
             AppError::Unauthenticated => "unauthenticated",
             AppError::BadCredentials | AppError::WrongPassword => "bad_credentials",
             AppError::CsrfRequired => "csrf_required",
             AppError::SignupClosed => "signup_closed",
             AppError::Forbidden => "forbidden",
+            AppError::Restricted(_) => "branch_permission",
             AppError::NotFound => "not_found",
             AppError::UnknownRef => "unknown_ref",
             AppError::UnsupportedMedia(_) => "unsupported_media_type",
+            AppError::PayloadTooLarge => "payload_too_large",
             AppError::RateLimited { .. } => "rate_limited",
             AppError::Unavailable(_) => "unavailable",
             AppError::TooManyStreams => "too_many_streams",
@@ -172,6 +188,13 @@ impl From<kibotos_git::Error> for AppError {
                 tracing::warn!(path = %path.display(), "repository directory missing");
                 AppError::NotFound
             }
+            Error::Occupied(path) => {
+                tracing::warn!(path = %path.display(), "repository directory already holds refs");
+                AppError::Conflict {
+                    code: "path_occupied",
+                    message: "the server already holds a folder with commits at that repository's path; an operator must remove it".into(),
+                }
+            }
             Error::UnknownRev(_) => AppError::UnknownRef,
             Error::NoPath(_) | Error::UnknownCommit(_) => AppError::NotFound,
             err => AppError::internal(err),
@@ -196,6 +219,7 @@ impl IntoResponse for AppError {
                 message: self.to_string(),
                 field: match &self {
                     AppError::Invalid { field, .. } => Some((*field).to_owned()),
+                    AppError::Unprocessable { field, .. } => field.clone(),
                     _ => None,
                 },
             },

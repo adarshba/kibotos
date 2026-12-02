@@ -37,11 +37,13 @@ pub struct RepoFilter {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct CollaboratorRequest {
     role: Role,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RepoRequest {
     name: String,
     /// You (the default) or an organization where you are maintainer or owner
@@ -54,12 +56,14 @@ pub struct RepoRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TransferRequest {
     /// You, or an organization where you are maintainer or owner
     owner: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RepoUpdateRequest {
     #[serde(default)]
     description: Option<String>,
@@ -179,7 +183,7 @@ pub async fn list(
         (status = 401, description = "unauthenticated", body = ErrorBody),
         (status = 403, description = "forbidden: the owner is another user or an organization where you are below maintainer, or the token lacks repo:write; or csrf_required", body = ErrorBody),
         (status = 404, description = "not_found: no user or organization is named owner", body = ErrorBody),
-        (status = 409, description = "repo_exists", body = ErrorBody),
+        (status = 409, description = "repo_exists; or path_occupied: a folder with commits is already on the server's disk at that path", body = ErrorBody),
         (status = 422, description = "invalid name or description", body = ErrorBody),
     )
 )]
@@ -389,7 +393,7 @@ pub async fn members(
         (status = 401, description = "unauthenticated", body = ErrorBody),
         (status = 403, description = "forbidden: not an owner of the repository, the target is another user or an organization where you are below maintainer, or the token lacks repo:write; or csrf_required", body = ErrorBody),
         (status = 404, description = "not_found: the repository, or no user or organization is named owner", body = ErrorBody),
-        (status = 409, description = "repo_exists: the target already has a repository by that name", body = ErrorBody),
+        (status = 409, description = "repo_exists: the target already has a repository by that name; or path_occupied: a folder with commits is already on the server's disk at the new path", body = ErrorBody),
         (status = 422, description = "invalid owner: the repository already belongs to it", body = ErrorBody),
     )
 )]
@@ -576,7 +580,7 @@ mod tests {
     use serde_json::{Value, json};
     use sqlx::PgPool;
 
-    use super::super::testing::TestApp;
+    use super::super::testing::{TestApp, unknown};
 
     fn names(list: &Value) -> Vec<&str> {
         list.as_array()
@@ -681,7 +685,10 @@ mod tests {
             .json(json!({ "name": "ok", "visibility": "secret" }))
             .send()
             .await;
-        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            (reply.status, reply.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "visibility")
+        );
         let entries = std::fs::read_dir(app.dir.path().join("repos/alice")).unwrap();
         assert_eq!(entries.count(), 1, "refused creates never touch disk");
     }
@@ -715,6 +722,29 @@ mod tests {
             .send()
             .await;
         assert_eq!(reply.status, StatusCode::CREATED);
+    }
+
+    #[sqlx::test]
+    async fn a_json_array_does_not_create_a_repo_by_position(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let cookie = app.signup("alice").await;
+        let reply = app
+            .post("/repos")
+            .cookie(&cookie)
+            .raw(r#"["arrayrepo", null, "made from an array", null]"#)
+            .send()
+            .await;
+        assert_eq!(
+            (reply.status, reply.code()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
+            "{reply:?}"
+        );
+        let shown = app
+            .get("/repos/alice/arrayrepo")
+            .cookie(&cookie)
+            .send()
+            .await;
+        assert_eq!(shown.status, StatusCode::NOT_FOUND);
     }
 
     #[sqlx::test]
@@ -756,7 +786,7 @@ mod tests {
             .await;
         assert_eq!(
             (reply.status, reply.code()),
-            (StatusCode::INTERNAL_SERVER_ERROR, "internal")
+            (StatusCode::CONFLICT, "path_occupied")
         );
         let shown = app.get("/repos/alice/kibotos").cookie(&cookie).send().await;
         assert_eq!(shown.status, StatusCode::NOT_FOUND, "the row rolled back");
@@ -1000,7 +1030,10 @@ mod tests {
             .json(json!({ "merge_checks": { "required_approvals": 1 } }))
             .send()
             .await;
-        assert_eq!(partial.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            (partial.status, partial.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "merge_checks")
+        );
         let reply = app
             .patch("/repos/alice/kibotos")
             .cookie(&bob)
@@ -1279,7 +1312,10 @@ mod tests {
             .json(json!({ "role": "admin" }))
             .send()
             .await;
-        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            (reply.status, reply.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "role")
+        );
 
         collaborate(&app, &repo, "dave", "owner").await;
         let reply = put(&max, "dave", "reporter").send().await;
@@ -1773,5 +1809,43 @@ mod tests {
                 .json["counts"]["issues"],
             0
         );
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        app.repo(&alice, "kibotos", "private").await;
+        for (call, body, field) in [
+            (
+                app.post("/repos"),
+                json!({ "name": "other", "private": true }),
+                "private",
+            ),
+            (
+                app.patch("/repos/alice/kibotos"),
+                json!({ "required_approvals": 2 }),
+                "required_approvals",
+            ),
+            (
+                app.patch("/repos/alice/kibotos"),
+                json!({ "merge_checks": { "required_approvals": 2, "resolved_tasks": true, "no_needs_work": true, "passing_cl": true } }),
+                "merge_checks.passing_cl",
+            ),
+            (
+                app.post("/repos/alice/kibotos/transfer"),
+                json!({ "owner": "alice", "new_name": "renamed" }),
+                "new_name",
+            ),
+            (
+                app.put("/repos/alice/kibotos/collaborators/bob"),
+                json!({ "role": "reporter", "permission": "read" }),
+                "permission",
+            ),
+        ] {
+            unknown(&call.cookie(&alice).json(body).send().await, field);
+        }
+        let repo = app.get("/repos/alice/kibotos").cookie(&alice).send().await;
+        assert_eq!(repo.json["merge_checks"]["required_approvals"], 0);
     }
 }

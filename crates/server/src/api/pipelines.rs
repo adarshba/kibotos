@@ -1,8 +1,7 @@
 use std::collections::VecDeque;
-use std::net::SocketAddr;
 use std::time::Duration;
 
-use axum::extract::{ConnectInfo, State};
+use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures_util::Stream;
@@ -19,7 +18,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::{Json, Page, Path, Query, check_required};
 use crate::app::AppState;
-use crate::auth::{self, Auth};
+use crate::auth::{self, Auth, ClientIp};
 use crate::ci::{Enqueued, Signal, StreamPermit, Target, Viewer, enqueue};
 use crate::error::{AppError, ErrorBody};
 
@@ -69,6 +68,7 @@ pub struct PipelineFilter {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RunRequest {
     /// Run on this branch's tip; send this or pull
     #[serde(default)]
@@ -97,7 +97,7 @@ pub struct StreamQuery {
     after: Option<i32>,
 }
 
-fn writer(auth: Option<&Auth>, access: &RepoAccess) -> bool {
+pub(super) fn writer(auth: Option<&Auth>, access: &RepoAccess) -> bool {
     auth.is_some_and(|auth| auth.require(Action::Write).is_ok())
         && permits(access.repo.visibility, access.role, Action::Write)
 }
@@ -554,7 +554,7 @@ async fn wake(signals: &mut Receiver<Signal>, job: i64) {
 pub async fn stream(
     State(state): State<AppState>,
     auth: Option<Auth>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    ClientIp(ip): ClientIp,
     Path((owner, name, id)): Path<(String, String, i64)>,
     Query(query): Query<StreamQuery>,
     headers: HeaderMap,
@@ -571,9 +571,7 @@ pub async fn stream(
     jobs::find(&state.db, access.repo.id, id)
         .await?
         .ok_or(AppError::NotFound)?;
-    let viewer = auth.map_or(Viewer::Anonymous(peer.ip()), |auth| {
-        Viewer::User(auth.user.id)
-    });
+    let viewer = auth.map_or(Viewer::Anonymous(ip), |auth| Viewer::User(auth.user.id));
     let permit = state.streams.open(viewer).ok_or(AppError::TooManyStreams)?;
     let follow = Follow {
         signals: state.hub.subscribe(),
@@ -602,7 +600,7 @@ pub(super) mod tests {
     use serde_json::{Value, json};
     use sqlx::PgPool;
 
-    use super::super::testing::{Reply, TestApp};
+    use super::super::testing::{Reply, TestApp, unknown};
     use crate::auth::COOKIE;
 
     pub(in crate::api) const CONFIG: &str = "\
@@ -1250,5 +1248,19 @@ jobs:
             .await;
         assert_eq!(commits.json["commits"][0]["pipeline"], Value::Null);
         assert_eq!(commits.json["commits"][1]["pipeline"], badge("succeeded"));
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        app.repo(&alice, "kibotos", "private").await;
+        for (call, body, field) in [(
+            app.post("/repos/alice/kibotos/pipelines"),
+            json!({ "branch": "main", "sha": "abc" }),
+            "sha",
+        )] {
+            unknown(&call.cookie(&alice).json(body).send().await, field);
+        }
     }
 }

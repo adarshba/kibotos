@@ -12,6 +12,7 @@ use crate::auth::{self, Admin};
 use crate::error::{AppError, ErrorBody};
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct RunnerRequest {
     /// Lowercase letters, digits, `.`, `_` and `-`, at most 63, starting with a letter or digit
     name: String,
@@ -116,7 +117,7 @@ mod tests {
     use serde_json::json;
     use sqlx::PgPool;
 
-    use super::super::testing::TestApp;
+    use super::super::testing::{TestApp, unknown};
 
     #[sqlx::test]
     async fn admins_create_list_and_delete_runners(db: PgPool) {
@@ -237,5 +238,19 @@ mod tests {
         assert_eq!(reply.status, StatusCode::FORBIDDEN);
         let reply = app.get("/admin/runners").bearer(&scoped).send().await;
         assert_eq!(reply.status, StatusCode::OK);
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        app.make_admin("alice").await;
+        for (call, body, field) in [(
+            app.post("/admin/runners"),
+            json!({ "name": "build-1", "labels": ["linux"] }),
+            "labels",
+        )] {
+            unknown(&call.cookie(&alice).json(body).send().await, field);
+        }
     }
 }

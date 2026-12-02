@@ -12,6 +12,7 @@ use crate::auth::{self, Session, TOKEN_PREFIX};
 use crate::error::{AppError, ErrorBody};
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct TokenRequest {
     name: String,
     scopes: Vec<Scope>,
@@ -129,7 +130,7 @@ mod tests {
     use serde_json::json;
     use sqlx::PgPool;
 
-    use super::super::testing::TestApp;
+    use super::super::testing::{TestApp, unknown};
 
     #[sqlx::test]
     async fn create_shows_the_secret_once_and_lists_without_it(db: PgPool) {
@@ -205,7 +206,11 @@ mod tests {
             .json(json!({ "name": "ci", "scopes": ["repo:delete"] }))
             .send()
             .await;
-        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "unknown scope");
+        assert_eq!(
+            (reply.status, reply.field()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "scopes[0]"),
+            "unknown scope"
+        );
 
         app.post("/user/tokens")
             .cookie(&cookie)
@@ -326,5 +331,18 @@ mod tests {
             (reply.status, reply.code()),
             (StatusCode::UNAUTHORIZED, "unauthenticated")
         );
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let alice = app.signup("alice").await;
+        for (call, body, field) in [(
+            app.post("/user/tokens"),
+            json!({ "name": "ci", "scopes": ["repo:read"], "expires": "2030-01-01T00:00:00Z" }),
+            "expires",
+        )] {
+            unknown(&call.cookie(&alice).json(body).send().await, field);
+        }
     }
 }

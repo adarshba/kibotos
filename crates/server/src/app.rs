@@ -1,8 +1,10 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
+use ipnet::IpNet;
 use kibotos_git::Store;
 use serde::Serialize;
 use sqlx::PgPool;
@@ -35,7 +37,9 @@ pub struct AppState {
     pub hook: Arc<HookEnv>,
     pub ssh_port: u16,
     pub git_slots: Arc<Semaphore>,
+    pub git_stall: Duration,
     pub history_slots: Arc<Semaphore>,
+    pub trusted_proxies: Arc<[IpNet]>,
     pub hub: Hub,
     pub streams: Streams,
     pub hooks: Outbound,
@@ -64,10 +68,12 @@ impl AppState {
             hook: Arc::new(hook),
             ssh_port,
             git_slots: Arc::new(Semaphore::new(2 * cpus)),
+            git_stall: Duration::from_secs(30),
             // Apart from git_slots so history never stalls clone and push. Small because
             // concurrent git2 walks contend: on 14 cpus, 4 at once finished a 200k-commit
             // walk every 1.6 s, 14 at once every 7.4 s.
             history_slots: Arc::new(Semaphore::new(cpus.div_ceil(4))),
+            trusted_proxies: Arc::from([]),
             hub: Hub::default(),
             streams: Streams::default(),
             hooks: Outbound::new(Vec::new()),

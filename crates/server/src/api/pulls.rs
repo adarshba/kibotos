@@ -178,6 +178,7 @@ pub struct PullFilter {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PullRequest {
     title: String,
     #[serde(default)]
@@ -192,6 +193,7 @@ pub struct PullRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PullUpdateRequest {
     #[serde(default)]
     title: Option<String>,
@@ -207,6 +209,7 @@ pub struct PullUpdateRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct PullMergeRequest {
     strategy: Strategy,
     /// The head you reviewed; a different stored head is `head_moved`
@@ -1124,7 +1127,7 @@ pub(super) mod tests {
     use serde_json::{Value, json};
     use sqlx::PgPool;
 
-    use super::super::testing::{Reply, TestApp};
+    use super::super::testing::{Reply, TestApp, unknown};
 
     pub(in crate::api) const PULLS: &str = "/repos/alice/kibotos/pulls";
 
@@ -1873,6 +1876,134 @@ pub(super) mod tests {
         assert_eq!(repo_detail.json["open_pulls"], 0);
     }
 
+    #[sqlx::test]
+    async fn only_reviewers_with_a_role_approve_and_count_toward_merge_checks(db: PgPool) {
+        let team = team(db, "public").await;
+        let app = &team.app;
+        merge_checks(
+            &team,
+            json!({ "required_approvals": 1, "resolved_tasks": false, "no_needs_work": true }),
+        )
+        .await;
+        let head = feature(&team).await["head_sha"].clone();
+        let review = |cookie: &str, state: &str| {
+            app.put(&format!("{PULLS}/1/review"))
+                .cookie(cookie)
+                .json(json!({ "state": state }))
+                .send()
+        };
+        for state in ["approved", "needs_work"] {
+            refused(
+                &review(&team.dave, state).await,
+                StatusCode::FORBIDDEN,
+                "forbidden",
+            );
+        }
+        let reply = review(&team.bob, "approved").await;
+        assert_eq!(reply.status, StatusCode::OK, "{reply:?}");
+        assert_eq!(show(app, &team.alice, 1).await["checks"][0]["have"], 1);
+
+        let reply = app
+            .delete("/repos/alice/kibotos/collaborators/bob")
+            .cookie(&team.alice)
+            .send()
+            .await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT, "{reply:?}");
+        let pull = show(app, &team.alice, 1).await;
+        assert_eq!(pull["reviewers"][0]["state"], "approved");
+        assert_eq!(pull["checks"][0]["have"], 0);
+        let reply = merge(
+            &team,
+            &team.alice,
+            1,
+            json!({ "strategy": "merge", "head": head }),
+        )
+        .await;
+        refused(&reply, StatusCode::CONFLICT, "checks_failed");
+        assert_eq!(
+            reply.message(),
+            "merge checks failed: 0 of 1 approvals",
+            "{reply:?}"
+        );
+    }
+
+    #[sqlx::test]
+    async fn a_merge_runs_push_pipelines_and_push_webhooks_like_a_push(db: PgPool) {
+        let team = team(db, "private").await;
+        let app = team.app.with(|state| {
+            state.hooks = crate::outbound::Outbound::new(vec!["127.0.0.1/32".parse().unwrap()]);
+        });
+        app.commit(
+            "alice",
+            "kibotos",
+            "main",
+            &[(
+                ".kibotos-ci.yml",
+                b"jobs:\n  build: {image: x, script: [x]}\n",
+            )],
+        );
+        let hook = app
+            .post("/repos/alice/kibotos/hooks")
+            .cookie(&team.alice)
+            .json(json!({ "url": "http://127.0.0.1:9/hook", "events": ["push"], "secret": "0123456789abcdef" }))
+            .send()
+            .await;
+        assert_eq!(hook.status, StatusCode::CREATED, "{hook:?}");
+        let hook = hook.json["webhook"]["id"].clone();
+        let head = open(
+            &app,
+            &team.alice,
+            json!({ "title": "Spell three", "source": "feature", "target": "main" }),
+        )
+        .await["head_sha"]
+            .clone();
+        let reply = app
+            .post(&format!("{PULLS}/1/merge"))
+            .cookie(&team.alice)
+            .json(json!({ "strategy": "merge", "head": head, "delete_source": true }))
+            .send()
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{reply:?}");
+        let merged = reply.json["merge_sha"].clone();
+
+        let pipelines = app
+            .get("/repos/alice/kibotos/pipelines")
+            .cookie(&team.alice)
+            .send()
+            .await;
+        let at_merge: Vec<(&Value, &Value, &Value)> = pipelines.json["pipelines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|pipeline| pipeline["commit_sha"] == merged)
+            .map(|pipeline| {
+                (
+                    &pipeline["branch"],
+                    &pipeline["trigger"],
+                    &pipeline["actor"],
+                )
+            })
+            .collect();
+        assert_eq!(
+            at_merge,
+            [(&json!("main"), &json!("push"), &json!("alice"))],
+            "{pipelines:?}"
+        );
+
+        let deliveries = app
+            .get(&format!("/repos/alice/kibotos/hooks/{hook}/deliveries"))
+            .cookie(&team.alice)
+            .send()
+            .await;
+        let pushes = deliveries.json["deliveries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|delivery| delivery["event"] == "push")
+            .count();
+        assert_eq!(pushes, 2, "main moved and feature deleted: {deliveries:?}");
+    }
+
     async fn claim_and_finish(app: &TestApp, runner: &str, exit_code: i32) -> i64 {
         let claim = app.post("/runner/claim").bearer(runner).send().await;
         assert_eq!(claim.status, StatusCode::OK, "{claim:?}");
@@ -2399,5 +2530,30 @@ pub(super) mod tests {
         assert_eq!(removed.json["reviewers"], json!([]));
         let merged = merge(&team, &team.bob, 1, order).await;
         assert_eq!(merged.status, StatusCode::OK, "{merged:?}");
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let team = team(db, "private").await;
+        let app = &team.app;
+        for (call, body, field) in [
+            (
+                app.post("/repos/alice/kibotos/pulls"),
+                json!({ "title": "Spell three", "source": "feature", "target": "main", "description": "x" }),
+                "description",
+            ),
+            (
+                app.patch("/repos/alice/kibotos/pulls/1"),
+                json!({ "reviewer": ["bob"] }),
+                "reviewer",
+            ),
+            (
+                app.post("/repos/alice/kibotos/pulls/1/merge"),
+                json!({ "strategy": "merge", "head": "abc", "delete_branch": true }),
+                "delete_branch",
+            ),
+        ] {
+            unknown(&call.cookie(&team.alice).json(body).send().await, field);
+        }
     }
 }

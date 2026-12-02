@@ -16,6 +16,7 @@ const MAX_CONDITIONS: i64 = 50;
 const MAX_REVIEWERS: usize = 20;
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ReviewerConditionRequest {
     /// Branches the pull request comes from
     source: Matcher,
@@ -29,6 +30,7 @@ pub struct ReviewerConditionRequest {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ReviewerConditionUpdateRequest {
     #[serde(default)]
     source: Option<Matcher>,
@@ -287,7 +289,7 @@ mod tests {
     use sqlx::PgPool;
 
     use super::super::pulls::tests::{PULLS, Team, events, open, show, team};
-    use super::super::testing::Reply;
+    use super::super::testing::{Reply, unknown};
 
     const CONDITIONS: &str = "/repos/alice/kibotos/default-reviewers";
 
@@ -476,10 +478,9 @@ mod tests {
         for (request, field) in cases {
             invalid(&add(&team, request).await, field);
         }
-        refused(
+        invalid(
             &add(&team, json!({ "source": any, "target": { "kind": "glob" }, "reviewers": ["bob"], "required_approvals": 0 })).await,
-            StatusCode::BAD_REQUEST,
-            "bad_request",
+            "target.kind",
         );
         sqlx::query(
             "insert into default_reviewers (repo_id) select r.id from repos r, generate_series(1, 50) \
@@ -848,5 +849,25 @@ mod tests {
                 <= stored["reviewers"].as_array().unwrap().len() as u64,
             "{stored}"
         );
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let team = team(db, "private").await;
+        let app = &team.app;
+        for (call, body, field) in [
+            (
+                app.post("/repos/alice/kibotos/default-reviewers"),
+                json!({ "source": { "kind": "any" }, "target": { "kind": "any" }, "reviewers": ["bob"], "required_approvals": 1, "approvals": 1 }),
+                "approvals",
+            ),
+            (
+                app.patch("/repos/alice/kibotos/default-reviewers/1"),
+                json!({ "users": ["bob"] }),
+                "users",
+            ),
+        ] {
+            unknown(&call.cookie(&team.alice).json(body).send().await, field);
+        }
     }
 }

@@ -66,7 +66,7 @@ forge/
 │   ├── runner/             # separate binary: CI job executor (bollard)
 │   └── ssh/                # russh git-over-SSH server (later phase)
 ├── web/                    # SvelteKit app (Bun)
-├── docker-compose.yml
+├── compose.yaml
 └── README.md
 ```
 

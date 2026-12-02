@@ -43,7 +43,7 @@ pub fn may(visibility: Visibility, role: Option<Role>, own: bool, act: Act) -> b
             Act::Open | Act::Comment => true,
             Act::Edit | Act::SetState => own || can(Action::Write),
             Act::Triage | Act::Merge => can(Action::Write),
-            Act::Review => !own,
+            Act::Review => !own && role.is_some(),
             Act::EditComment => own,
             Act::DeleteComment => own || can(Action::Manage),
         }
@@ -137,9 +137,17 @@ mod tests {
         let expect = |visibility: Visibility, role: Option<Role>, own: bool| -> [bool; 9] {
             match (visibility, role, own) {
                 (Visibility::Private, None, _) => [false; 9],
-                (_, None | Some(Role::Reporter), false) => {
-                    [true, true, false, false, false, false, false, true, false]
-                }
+                (_, None | Some(Role::Reporter), false) => [
+                    true,
+                    true,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    role.is_some(),
+                    false,
+                ],
                 (_, None | Some(Role::Reporter), true) => {
                     [true, true, true, true, false, true, true, false, false]
                 }

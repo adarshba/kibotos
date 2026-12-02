@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { tick } from 'svelte';
 	import type { HTMLFormAttributes } from 'svelte/elements';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { ApiError } from '#lib/api.ts';
@@ -15,6 +16,7 @@
 		children: Snippet<[boolean]>;
 	} = $props();
 
+	let form: HTMLFormElement | undefined = $state();
 	let pending = $state(false);
 	let failure: Failure | undefined = $state();
 	const claimed = new SvelteSet<string>();
@@ -42,13 +44,17 @@
 			if (!(caught instanceof ApiError)) throw caught;
 		} finally {
 			pending = false;
+			if (failure) void tick().then(focusFailure);
 		}
 	};
+
+	const focusFailure = () =>
+		form?.querySelector<HTMLElement>('[aria-invalid="true"], [role="alert"]')?.focus();
 </script>
 
-<form {...rest} {onsubmit} aria-busy={pending}>
+<form bind:this={form} {...rest} {onsubmit} aria-busy={pending}>
 	{@render children(pending)}
 	{#if failure && !(failure.field && claimed.has(failure.field))}
-		<p class="text-sm font-semibold text-danger" role="alert">{failure.message}</p>
+		<p class="text-sm font-semibold text-danger" role="alert" tabindex="-1">{failure.message}</p>
 	{/if}
 </form>

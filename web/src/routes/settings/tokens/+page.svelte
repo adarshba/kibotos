@@ -16,6 +16,7 @@
 	let days: number = $state(90);
 	let created: CreatedToken | undefined = $state();
 	let revoking: number | undefined = $state();
+	let cancelled: number | undefined = $state();
 
 	const grantable = $derived(SCOPES.filter((option) => !option.admin || data.viewer.is_admin));
 
@@ -159,7 +160,7 @@
 									<button
 										type="button"
 										class="button button-quiet py-1"
-										onclick={() => (revoking = undefined)}
+										onclick={() => ([cancelled, revoking] = [revoking, undefined])}
 									>
 										Cancel
 									</button>
@@ -168,6 +169,11 @@
 								<button
 									type="button"
 									class="button button-quiet py-1"
+									{@attach (node: HTMLElement) => {
+										if (cancelled !== token.id) return;
+										cancelled = undefined;
+										node.focus();
+									}}
 									onclick={() => (revoking = token.id)}
 								>
 									Revoke<span class="sr-only"> {token.name}</span>

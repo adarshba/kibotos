@@ -13,6 +13,7 @@ use crate::auth::Admin;
 use crate::error::{AppError, ErrorBody};
 
 #[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ImportRequest {
     /// The Bitbucket base URL: https://, or http:// to this machine only
     url: String,
@@ -209,7 +210,7 @@ mod tests {
     use serde_json::{Value, json};
     use sqlx::PgPool;
 
-    use super::super::testing::{Reply, TestApp};
+    use super::super::testing::{Reply, TestApp, unknown};
 
     const TOKEN: &str = "bbt-api-s3cret-42";
 
@@ -473,7 +474,10 @@ mod tests {
             (StatusCode::BAD_GATEWAY, "bitbucket_unreachable")
         );
         let malformed = send(json!({ "url": url, "project": "PRJ" })).await;
-        assert_eq!(malformed.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            (malformed.status, malformed.code()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "invalid")
+        );
         let list = app.get("/admin/imports").cookie(&root).send().await;
         assert_eq!(list.json["imports"], json!([]), "no job is listed");
     }
@@ -545,6 +549,22 @@ mod tests {
             let reply = app.get(uri).cookie(&root).send().await;
             assert_eq!((reply.status, reply.field()), (status, field), "{uri}");
         }
+    }
+
+    #[sqlx::test]
+    async fn misspelt_fields_are_refused(db: PgPool) {
+        let app = TestApp::new(db).await;
+        let root = admin(&app).await;
+        let reply = app
+            .post("/admin/imports")
+            .cookie(&root)
+            .json(json!({ "url": "https://x.example", "token": TOKEN, "project_key": "PRJ" }))
+            .send()
+            .await;
+        unknown(&reply, "project_key");
+        assert!(!leaks(&reply));
+        let list = app.get("/admin/imports").cookie(&root).send().await;
+        assert_eq!(list.json["imports"], json!([]), "no job is listed");
     }
 
     #[sqlx::test]

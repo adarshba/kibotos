@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { goto, invalidate } from '$app/navigation';
-	import { api, pipelineHref, pipelinesHref } from '#lib/api.ts';
+	import { goto } from '$app/navigation';
+	import { api, pipelineHref, pipelinesHref, poll } from '#lib/api.ts';
 	import Form from '#lib/components/Form.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import PipelineList from '#lib/components/PipelineList.svelte';
@@ -19,8 +19,13 @@
 
 	$effect(() => {
 		if (!running) return;
-		const timer = setInterval(() => void invalidate('kibotos:pipelines'), PIPELINE_POLL_MS);
-		return () => clearInterval(timer);
+		const { query, page } = data;
+		return poll(
+			() => api.pipelines(owner, name, query),
+			page,
+			'kibotos:pipelines',
+			PIPELINE_POLL_MS
+		);
 	});
 
 	const run = async () => {

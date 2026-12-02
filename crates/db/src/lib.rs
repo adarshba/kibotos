@@ -24,7 +24,7 @@ use std::time::Duration;
 use kibotos_core::Matcher;
 use serde::{Deserialize, Deserializer};
 use sqlx::PgPool;
-use sqlx::migrate::MigrateError;
+use sqlx::migrate::{MigrateError, Migrator};
 use sqlx::postgres::PgPoolOptions;
 use thiserror::Error;
 
@@ -76,6 +76,15 @@ pub enum Error {
     Migrate(#[from] MigrateError),
 }
 
+static MIGRATOR: Migrator = sqlx::migrate!();
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Schema {
+    Current,
+    Behind { pending: usize },
+    Ahead { newest: i64 },
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Edit<T> {
     #[default]
@@ -99,8 +108,36 @@ pub async fn connect(url: &str) -> Result<PgPool, Error> {
 }
 
 pub async fn migrate(pool: &PgPool) -> Result<(), Error> {
-    sqlx::migrate!().run(pool).await?;
+    let mut migrator = sqlx::migrate!();
+    migrator.set_ignore_missing(true);
+    migrator.run(pool).await?;
     Ok(())
+}
+
+pub async fn schema(pool: &PgPool) -> Result<Schema, Error> {
+    let (tracked,): (bool,) = sqlx::query_as("select to_regclass('_sqlx_migrations') is not null")
+        .fetch_one(pool)
+        .await?;
+    let applied: Vec<i64> = if tracked {
+        sqlx::query_scalar("select version from _sqlx_migrations where success")
+            .fetch_all(pool)
+            .await?
+    } else {
+        Vec::new()
+    };
+    let pending = MIGRATOR
+        .iter()
+        .filter(|step| !step.migration_type.is_down_migration())
+        .filter(|step| !applied.contains(&step.version))
+        .count();
+    if pending > 0 {
+        return Ok(Schema::Behind { pending });
+    }
+    Ok(applied
+        .into_iter()
+        .filter(|&version| !MIGRATOR.version_exists(version))
+        .max()
+        .map_or(Schema::Current, |newest| Schema::Ahead { newest }))
 }
 
 pub async fn instance_key(pool: &PgPool, name: &str) -> Result<Vec<u8>, Error> {
@@ -158,6 +195,8 @@ fn matcher(kind_column: &str, kind: &str, value: &str) -> Result<Matcher, sqlx::
 mod tests {
     use sqlx::PgPool;
     use sqlx::error::{DatabaseError, ErrorKind};
+
+    use super::Schema;
 
     async fn exec(pool: &PgPool, sql: &'static str) -> Result<(), sqlx::Error> {
         sqlx::query(sql).execute(pool).await.map(drop)
@@ -330,6 +369,42 @@ mod tests {
         assert!(super::instance_key(&pool, "other").await.is_err());
     }
 
+    #[sqlx::test(migrations = false)]
+    async fn schema_reports_pending_and_unknown_migrations(pool: PgPool) {
+        let all = super::MIGRATOR.iter().count();
+        assert_eq!(
+            super::schema(&pool).await.unwrap(),
+            Schema::Behind { pending: all }
+        );
+        super::migrate(&pool).await.unwrap();
+        assert_eq!(super::schema(&pool).await.unwrap(), Schema::Current);
+
+        exec(&pool, "insert into _sqlx_migrations (version, description, success, checksum, execution_time) \
+             values (99_990_101_000_000, 'from a newer binary', true, '\\x00', 0)")
+        .await
+        .unwrap();
+        assert_eq!(
+            super::schema(&pool).await.unwrap(),
+            Schema::Ahead {
+                newest: 99_990_101_000_000
+            }
+        );
+
+        exec(
+            &pool,
+            "update _sqlx_migrations set success = false where version = 8",
+        )
+        .await
+        .unwrap();
+        exec(&pool, "delete from _sqlx_migrations where version = 7")
+            .await
+            .unwrap();
+        assert_eq!(
+            super::schema(&pool).await.unwrap(),
+            Schema::Behind { pending: 2 }
+        );
+    }
+
     #[sqlx::test]
     async fn every_foreign_key_has_an_index(pool: PgPool) {
         let missing: Vec<(String,)> = sqlx::query_as(
@@ -345,5 +420,23 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(missing, []);
+    }
+
+    #[sqlx::test]
+    async fn an_older_binary_migrates_a_database_a_newer_one_has_moved_on(pool: PgPool) {
+        sqlx::query(
+            "insert into _sqlx_migrations (version, description, success, checksum, execution_time)
+            values (99990101000000, 'from a newer release', true, '\\x00', 0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        super::migrate(&pool).await.unwrap();
+        assert_eq!(
+            super::schema(&pool).await.unwrap(),
+            Schema::Ahead {
+                newest: 99_990_101_000_000
+            }
+        );
     }
 }

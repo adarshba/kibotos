@@ -22,6 +22,7 @@
 	let draft: LabelRequest = $state(blank());
 	let editing: ({ id: number } & LabelRequest) | undefined = $state();
 	let deleting: number | undefined = $state();
+	let cancelled: number | undefined = $state();
 
 	const tidy = ({ name, color, description }: LabelRequest) => ({
 		name: name.trim(),
@@ -157,6 +158,11 @@
 										<button
 											type="button"
 											class="button button-quiet py-1 text-sm text-danger"
+											{@attach (node: HTMLElement) => {
+												if (cancelled !== label.id) return;
+												cancelled = undefined;
+												node.focus();
+											}}
 											onclick={() => (deleting = label.id)}
 										>
 											Delete<span class="sr-only"> {label.name}</span>
@@ -184,7 +190,7 @@
 										<button
 											type="button"
 											class="button button-quiet py-1"
-											onclick={() => (deleting = undefined)}
+											onclick={() => ([cancelled, deleting] = [deleting, undefined])}
 										>
 											Cancel
 										</button>

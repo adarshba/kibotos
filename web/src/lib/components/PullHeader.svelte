@@ -10,7 +10,13 @@
 	import { compactCount, relativeTime } from '#lib/format.ts';
 	import type { Pull } from '#lib/types';
 
-	let { owner, repo, pull, files }: { owner: string; repo: string; pull: Pull; files: number } =
+	let {
+		owner,
+		repo,
+		pull,
+		files,
+		branches
+	}: { owner: string; repo: string; pull: Pull; files: number; branches?: ReadonlySet<string> } =
 		$props();
 
 	let retitle: { title: string } | undefined = $state();
@@ -40,9 +46,20 @@
 			current: page.route.id === '/[owner]/[repo]/pulls/[number=integer]/commits'
 		}
 	]);
-
-	const branch = 'rounded-sm bg-band px-1.5 font-mono text-text break-all hover:underline';
 </script>
+
+{#snippet ref(branch: string)}
+	{#if !branches || branches.has(branch)}
+		<a
+			href={treeHref(owner, repo, branchRev(branch))}
+			class="rounded-sm bg-band px-1.5 font-mono break-all text-text hover:underline"
+		>
+			{branch}
+		</a>
+	{:else}
+		<span class="rounded-sm bg-band px-1.5 font-mono break-all text-text">{branch}</span>
+	{/if}
+{/snippet}
 
 <header class="mb-6 border-b border-line">
 	{#if retitle}
@@ -117,12 +134,27 @@
 			/>
 		{/if}
 		<span class="min-w-0 break-words">
-			<Attribution name={pull.author} external={pull.external_author} />
-			wants to merge
-			<a href={treeHref(owner, repo, branchRev(pull.source))} class={branch}>{pull.source}</a>
-			into
-			<a href={treeHref(owner, repo, branchRev(pull.target))} class={branch}>{pull.target}</a>
-			· opened <time datetime={pull.created_at}>{relativeTime(pull.created_at)}</time>
+			{#if pull.state === 'merged'}
+				{#if pull.merged_by}
+					<Attribution name={pull.merged_by} /> merged
+				{:else}
+					Merged
+				{/if}
+				{pull.ahead} commit{pull.ahead === 1 ? '' : 's'} into {@render ref(pull.target)}
+				from {@render ref(pull.source)}
+				{#if pull.merged_at}
+					<time datetime={pull.merged_at}>{relativeTime(pull.merged_at)}</time>
+				{/if}
+			{:else}
+				<Attribution name={pull.author} external={pull.external_author} />
+				{pull.state === 'open' ? 'wants' : 'wanted'} to merge {@render ref(pull.source)}
+				into {@render ref(pull.target)}
+				{#if pull.state === 'declined' && pull.closed_at}
+					· declined <time datetime={pull.closed_at}>{relativeTime(pull.closed_at)}</time>
+				{:else}
+					· opened <time datetime={pull.created_at}>{relativeTime(pull.created_at)}</time>
+				{/if}
+			{/if}
 		</span>
 	</p>
 

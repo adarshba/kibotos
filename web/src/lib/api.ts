@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { goto, refreshAll } from '$app/navigation';
+import { goto, invalidate, refreshAll } from '$app/navigation';
 import { resolve } from '$app/paths';
 import {
 	ERRORS,
@@ -356,6 +356,23 @@ export const pullChange = (
 	return latest.head_sha === shown.head_sha ? undefined : 'pushed';
 };
 
+export const poll = (
+	probe: () => Promise<unknown>,
+	shown: unknown,
+	dependency: `kibotos:${string}`,
+	every: number
+) => {
+	const timer = setInterval(() => {
+		probe().then(
+			(fresh) => {
+				if (JSON.stringify(fresh) !== JSON.stringify(shown)) void invalidate(dependency);
+			},
+			() => undefined
+		);
+	}, every);
+	return () => clearInterval(timer);
+};
+
 const parsed = (text: string): unknown => {
 	try {
 		return JSON.parse(text);
@@ -544,6 +561,8 @@ export const api = {
 		),
 	branches: (owner: string, name: string, page: number) =>
 		call('GET', `${repoPath(owner, name)}/branches?page=${page}`).then(read<BranchPage>),
+	deleteBranch: (owner: string, name: string, branch: string) =>
+		send('DELETE', `${repoPath(owner, name)}/branches/${encodeURIComponent(branch)}`).then(done),
 	tags: (owner: string, name: string, page: number) =>
 		call('GET', `${repoPath(owner, name)}/tags?page=${page}`).then(read<TagPage>),
 	issues: (owner: string, name: string, query: IssueQuery) =>
@@ -758,17 +777,25 @@ export const api = {
 	openapi: () => call('GET', '/openapi.json').then(read<OpenApiDocument>)
 };
 
-export const pullNoteActions = (owner: string, name: string, number: number) => {
+export const pullNoteActions = (
+	owner: string,
+	name: string,
+	{ number, state }: Pick<Pull, 'number' | 'state'>
+): NoteActions => {
 	const then = async (change: Promise<unknown>) => {
 		await change;
 		await refreshAll();
 	};
-	return {
+	const comments = {
 		edit: (id, body) => then(api.editPullComment(owner, name, number, id, { body })),
 		remove: (id) => then(api.deletePullComment(owner, name, number, id)),
-		reply: (parent, body) => then(api.pullComment(owner, name, number, { body, parent })),
+		reply: (parent, body) => then(api.pullComment(owner, name, number, { body, parent }))
+	} satisfies NoteActions;
+	if (state !== 'open') return comments;
+	return {
+		...comments,
 		addTask: (comment, body) => then(api.addTask(owner, name, number, comment, { body })),
 		setTask: (task, change) => then(api.updateTask(owner, name, number, task, change)),
 		removeTask: (task) => then(api.deleteTask(owner, name, number, task))
-	} satisfies NoteActions;
+	};
 };

@@ -23,7 +23,9 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use clap::{Args, Parser, Subcommand};
 use ipnet::IpNet;
+use kibotos_db::Schema;
 use kibotos_git::Store;
+use sqlx::PgPool;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -174,6 +176,15 @@ struct ServeArgs {
         hide_default_value = true
     )]
     webhook_allow: Arc<[IpNet]>,
+    /// Reverse proxies whose X-Forwarded-For names the client, comma-separated CIDRs
+    #[arg(
+        long,
+        env = "KIBOTOS_TRUSTED_PROXIES",
+        value_parser = networks,
+        default_value = "",
+        hide_default_value = true
+    )]
+    trusted_proxies: Arc<[IpNet]>,
     #[command(flatten)]
     limits: ImportLimits,
 }
@@ -214,14 +225,30 @@ async fn main() -> anyhow::Result<ExitCode> {
     .map(|()| ExitCode::SUCCESS)
 }
 
+fn app_state(args: ServeArgs, db: PgPool, repos: Store, ssh_port: u16) -> anyhow::Result<AppState> {
+    let secure = args
+        .public_url
+        .as_deref()
+        .is_some_and(|url| url.starts_with("https://"));
+    let hook = HookEnv {
+        bin: std::env::current_exe().context("locating the kibotos binary for git hooks")?,
+        database_url: args.db.database_url.clone(),
+        data_dir: std::path::absolute(&args.data_dir)
+            .context("resolving the data dir for git hooks")?,
+    };
+    let mut state = AppState::new(db, repos, args.signup, secure, hook, ssh_port);
+    state.hooks = outbound::Outbound::new(args.webhook_allow);
+    state.trusted_proxies = args.trusted_proxies;
+    state.imports.limits = args.limits.into();
+    Ok(state)
+}
+
 async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     let version = kibotos_git::version()
         .await
         .context("running `git --version`; kibotos needs git on PATH")?;
     tracing::info!(%version, "git found");
-    let db = kibotos_db::connect(&args.db.database_url)
-        .await
-        .context("connecting to database")?;
+    let db = connect_current(&args.db.database_url).await?;
     let repos = Store::open(&args.data_dir)
         .await
         .with_context(|| format!("opening data dir {}", args.data_dir.display()))?;
@@ -242,26 +269,7 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     tracing::info!(addr = %listener.local_addr()?, "listening");
     tracing::info!(addr = %ssh_addr, "ssh listening");
 
-    let secure = args
-        .public_url
-        .as_deref()
-        .is_some_and(|url| url.starts_with("https://"));
-    let hook = HookEnv {
-        bin: std::env::current_exe().context("locating the kibotos binary for git hooks")?,
-        database_url: args.db.database_url.clone(),
-        data_dir: std::path::absolute(&args.data_dir)
-            .context("resolving the data dir for git hooks")?,
-    };
-    let mut state = AppState::new(
-        db.clone(),
-        repos,
-        args.signup,
-        secure,
-        hook,
-        ssh_addr.port(),
-    );
-    state.hooks = outbound::Outbound::new(args.webhook_allow);
-    state.imports.limits = args.limits.into();
+    let state = app_state(args, db.clone(), repos, ssh_addr.port())?;
     let imports = state.imports.clone();
 
     let stop = CancellationToken::new();
@@ -320,9 +328,7 @@ async fn import_bitbucket(args: BitbucketArgs) -> anyhow::Result<ExitCode> {
     kibotos_git::version()
         .await
         .context("running `git --version`; the importer needs git on PATH")?;
-    let db = kibotos_db::connect(&args.db.database_url)
-        .await
-        .context("connecting to database")?;
+    let db = connect_current(&args.db.database_url).await?;
     let store = Store::open(&args.data_dir)
         .await
         .with_context(|| format!("opening data dir {}", args.data_dir.display()))?;
@@ -362,11 +368,39 @@ async fn migrate(args: DbArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn create_user(args: CreateUserArgs) -> anyhow::Result<()> {
-    let password = read_password()?;
-    let db = kibotos_db::connect(&args.db.database_url)
+async fn connect_current(url: &str) -> anyhow::Result<PgPool> {
+    let db = kibotos_db::connect(url)
         .await
         .context("connecting to database")?;
+    if let Err(err) = migrated(&db).await {
+        db.close().await;
+        return Err(err);
+    }
+    Ok(db)
+}
+
+async fn migrated(db: &PgPool) -> anyhow::Result<()> {
+    match kibotos_db::schema(db)
+        .await
+        .context("reading the applied migrations")?
+    {
+        Schema::Current => Ok(()),
+        Schema::Behind { pending } => bail!(
+            "the database schema is out of date ({pending} pending); run `kibotos migrate` first"
+        ),
+        Schema::Ahead { newest } => {
+            tracing::warn!(
+                newest,
+                "the database has migrations this binary does not know; going on anyway"
+            );
+            Ok(())
+        }
+    }
+}
+
+async fn create_user(args: CreateUserArgs) -> anyhow::Result<()> {
+    let password = read_password()?;
+    let db = connect_current(&args.db.database_url).await?;
     let request = SignupRequest {
         username: args.username,
         email: args.email,
@@ -381,9 +415,7 @@ async fn create_user(args: CreateUserArgs) -> anyhow::Result<()> {
 }
 
 async fn create_runner(args: CreateRunnerArgs) -> anyhow::Result<()> {
-    let db = kibotos_db::connect(&args.db.database_url)
-        .await
-        .context("connecting to database")?;
+    let db = connect_current(&args.db.database_url).await?;
     let created = api::create_runner(&db, &args.name, None).await;
     db.close().await;
     let (runner, token) = created?;
@@ -456,6 +488,56 @@ mod tests {
             unreachable!("serve parses as serve");
         };
         Ok(args.webhook_allow)
+    }
+
+    #[sqlx::test]
+    async fn serve_refuses_a_database_with_pending_migrations(db: PgPool) {
+        let err = migrated(&db).await.unwrap_err();
+        assert!(
+            err.to_string().ends_with("run `kibotos migrate` first"),
+            "{err:#}"
+        );
+        assert_eq!(err.chain().count(), 1, "one line: {err:#}");
+        kibotos_db::migrate(&db).await.unwrap();
+        migrated(&db).await.unwrap();
+    }
+
+    #[sqlx::test]
+    async fn serve_runs_on_a_schema_ahead_of_the_binary_so_rollback_works(db: PgPool) {
+        kibotos_db::migrate(&db).await.unwrap();
+        sqlx::query(
+            "insert into _sqlx_migrations (version, description, success, checksum, execution_time)
+            values (99990101000000, 'from a newer release', true, '\\x00', 0)",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        migrated(&db).await.unwrap();
+    }
+
+    #[sqlx::test]
+    async fn the_cli_commands_that_write_refuse_a_database_with_pending_migrations(db: PgPool) {
+        let base = std::env::var("DATABASE_URL").unwrap();
+        let database_url = format!(
+            "{}/{}",
+            base.rsplit_once('/').unwrap().0,
+            db.connect_options().get_database().unwrap()
+        );
+        let runner = || {
+            create_runner(CreateRunnerArgs {
+                db: DbArgs {
+                    database_url: database_url.clone(),
+                },
+                name: "r1".into(),
+            })
+        };
+        let err = runner().await.unwrap_err();
+        assert!(
+            err.to_string().ends_with("run `kibotos migrate` first"),
+            "{err:#}"
+        );
+        kibotos_db::migrate(&db).await.unwrap();
+        runner().await.unwrap();
     }
 
     #[test]

@@ -161,6 +161,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid url (scheme, user info, query, http off this machine, Bitbucket before 7.0, clone links on another address), token (empty, too long, spaces, rejected with 401), project (format, personal ~ key, unreadable, missing) or repo (missing)",
 						"content": {
@@ -549,6 +569,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid name",
 						"content": {
@@ -716,8 +756,38 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid login: longer than 254 characters",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"429": {
-						"description": "rate_limited, with Retry-After",
+						"description": "rate_limited, with Retry-After; failures count per client address and account",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -842,6 +912,26 @@
 					},
 					"409": {
 						"description": "username_taken or email_taken",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1059,6 +1149,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid name (rules or reserved), display_name or description",
 						"content": {
@@ -1158,6 +1268,26 @@
 					},
 					"404": {
 						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1365,6 +1495,26 @@
 					},
 					"409": {
 						"description": "last_owner: the organization would have no owner",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1647,6 +1797,26 @@
 					},
 					"409": {
 						"description": "team_exists",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1944,6 +2114,26 @@
 					},
 					"409": {
 						"description": "team_exists",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -2270,6 +2460,26 @@
 					},
 					"404": {
 						"description": "not_found: the organization, the team, or no such repository in the organization",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -2628,7 +2838,27 @@
 						}
 					},
 					"409": {
-						"description": "repo_exists",
+						"description": "repo_exists; or path_occupied: a folder with commits is already on the server's disk at that path",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -2925,6 +3155,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid description or merge_checks (required_approvals 0 to 5)",
 						"content": {
@@ -3148,6 +3398,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid matcher (empty, whitespace or NUL, over 255 characters, not a branch name, or the repository has 100), or exempt (unknown, cannot read, over 50)",
 						"content": {
@@ -3259,6 +3529,26 @@
 					},
 					"404": {
 						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -3624,6 +3914,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid matcher or exempt",
 						"content": {
@@ -3753,6 +4063,114 @@
 				},
 				"security": [
 					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/branches/{branch}": {
+			"delete": {
+				"tags": ["history"],
+				"operationId": "delete_branch",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "branch",
+						"in": "path",
+						"description": "Branch name, with / encoded as %2F",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Deleted as a push that deletes it would: open pull requests from or into it are declined and push webhooks are queued"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below developer, or the token lacks repo:write; or csrf_required; branch_permission: a branch permission you are not exempt from forbids deleting it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository; unknown_ref: no such branch",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "default_branch: the default branch can't be deleted; branch_moved: the branch moved while it was being deleted, nothing was deleted",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
 					{
 						"session": []
 					},
@@ -3947,6 +4365,26 @@
 					},
 					"404": {
 						"description": "not_found: the repository or the user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -4735,6 +5173,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid source or target (the repository has 50 conditions), reviewers (empty, unknown, cannot read, over 20) or required_approvals (over the reviewers)",
 						"content": {
@@ -4958,6 +5416,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid source, target, reviewers or required_approvals",
 						"content": {
@@ -5163,6 +5641,26 @@
 					},
 					"404": {
 						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -5386,6 +5884,26 @@
 					},
 					"404": {
 						"description": "not_found: the repository or the webhook",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -6153,6 +6671,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid title, body, labels, assignees or milestone",
 						"content": {
@@ -6374,6 +6912,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid title, body, labels, assignees or milestone",
 						"content": {
@@ -6492,6 +7050,26 @@
 					},
 					"404": {
 						"description": "not_found: the repository or the issue",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -6735,6 +7313,26 @@
 					},
 					"404": {
 						"description": "not_found: the repository, the issue, or a comment of this issue",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -7448,6 +8046,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid_key, weak_key or invalid title",
 						"content": {
@@ -7761,6 +8379,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid name, color or description",
 						"content": {
@@ -7994,6 +8632,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid name, color or description",
 						"content": {
@@ -8102,6 +8760,26 @@
 					},
 					"404": {
 						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -8433,6 +9111,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid title or description",
 						"content": {
@@ -8666,6 +9364,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid title or description",
 						"content": {
@@ -8888,6 +9606,26 @@
 					},
 					"404": {
 						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -9493,6 +10231,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid title, body, source (missing, or no commits ahead of target), target, or reviewers (the author, cannot read, over 20)",
 						"content": {
@@ -9724,6 +10482,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid title, body, target or reviewers; reviewers also when it drops a reviewer who marked needs work and you are below admin",
 						"content": {
@@ -9939,6 +10717,26 @@
 					},
 					"404": {
 						"description": "not_found: the repository or the pull request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -10200,6 +10998,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid body",
 						"content": {
@@ -10328,6 +11146,36 @@
 					},
 					"404": {
 						"description": "not_found: the repository, the pull request, or a comment of it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "not_open: the pull request is merged or declined",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -10802,6 +11650,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid message",
 						"content": {
@@ -11064,6 +11932,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"500": {
 						"description": "internal",
 						"content": {
@@ -11165,6 +12053,16 @@
 					},
 					"404": {
 						"description": "not_found: the repository, the pull request, or a task of it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "not_open: the pull request is merged or declined",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -11289,6 +12187,36 @@
 					},
 					"404": {
 						"description": "not_found: the repository, the pull request, or a task of it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "not_open: the pull request is merged or declined",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -11728,7 +12656,27 @@
 						}
 					},
 					"409": {
-						"description": "repo_exists: the target already has a repository by that name",
+						"description": "repo_exists: the target already has a repository by that name; or path_occupied: a folder with commits is already on the server's disk at the new path",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -11914,6 +12862,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"500": {
 						"description": "internal",
 						"content": {
@@ -12019,6 +12987,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"500": {
 						"description": "internal",
 						"content": {
@@ -12116,6 +13104,26 @@
 					},
 					"409": {
 						"description": "job_canceled or lease_lost: stop the job",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -12486,6 +13494,26 @@
 							}
 						}
 					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
 					"422": {
 						"description": "invalid display_name or email",
 						"content": {
@@ -12625,6 +13653,26 @@
 					},
 					"409": {
 						"description": "key_taken: the key belongs to an account already",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -12848,6 +13896,26 @@
 					},
 					"403": {
 						"description": "bad_credentials (current password wrong), or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -13152,6 +14220,26 @@
 					},
 					"409": {
 						"description": "token_name_taken",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"413": {
+						"description": "payload_too_large: the body is over 2 MiB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"415": {
+						"description": "unsupported_media_type: Content-Type must be application/json",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -13753,7 +14841,8 @@
 					"side": {
 						"$ref": "#/components/schemas/Side"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Annotation": {
 				"type": "object",
@@ -14008,7 +15097,8 @@
 					"role": {
 						"$ref": "#/components/schemas/Role"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Comment": {
 				"type": "object",
@@ -14063,7 +15153,8 @@
 					"body": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"CommitDetail": {
 				"allOf": [
@@ -14495,7 +15586,8 @@
 					"title": {
 						"type": ["string", "null"]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Diff": {
 				"type": "object",
@@ -14931,7 +16023,8 @@
 						"$ref": "#/components/schemas/Role",
 						"description": "reporter, developer or maintainer"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Heartbeat": {
 				"type": "object",
@@ -15244,7 +16337,8 @@
 						"type": "string",
 						"description": "The Bitbucket base URL: https://, or http:// to this machine only"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"ImportStatus": {
 				"type": "string",
@@ -15332,7 +16426,8 @@
 					"title": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"IssueState": {
 				"type": "string",
@@ -15446,7 +16541,8 @@
 					"title": {
 						"type": ["string", "null"]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"ItemCounts": {
 				"type": "object",
@@ -15643,7 +16739,8 @@
 					"title": {
 						"type": ["string", "null"]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Label": {
 				"type": "object",
@@ -15698,7 +16795,8 @@
 					"name": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"LabelUpdateRequest": {
 				"type": "object",
@@ -15712,7 +16810,8 @@
 					"name": {
 						"type": ["string", "null"]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Lease": {
 				"type": "object",
@@ -15735,8 +16834,12 @@
 					},
 					{
 						"type": "object",
-						"required": ["restrictions", "pipeline"],
+						"required": ["restrictions", "pipeline", "can_delete"],
 						"properties": {
+							"can_delete": {
+								"type": "boolean",
+								"description": "Whether you may delete it: you can push, it is not the default branch, and no branch\npermission you are not exempt from forbids it"
+							},
 							"pipeline": {
 								"oneOf": [
 									{
@@ -15853,7 +16956,8 @@
 					"password": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"MarkdownRequest": {
 				"type": "object",
@@ -15862,7 +16966,8 @@
 					"text": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Matcher": {
 				"oneOf": [
@@ -16008,7 +17113,8 @@
 					"resolved_tasks": {
 						"type": "boolean"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"MergeState": {
 				"type": "object",
@@ -16144,7 +17250,8 @@
 					"title": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"MilestoneState": {
 				"type": "string",
@@ -16174,7 +17281,8 @@
 					"title": {
 						"type": ["string", "null"]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Org": {
 				"type": "object",
@@ -16208,7 +17316,8 @@
 					"name": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"OrgUpdateRequest": {
 				"type": "object",
@@ -16219,7 +17328,8 @@
 					"display_name": {
 						"type": ["string", "null"]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Owner": {
 				"type": "object",
@@ -16268,7 +17378,8 @@
 					"new_password": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Patch": {
 				"oneOf": [
@@ -16481,7 +17592,8 @@
 					"email": {
 						"type": ["string", "null"]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Pull": {
 				"allOf": [
@@ -16701,7 +17813,8 @@
 						"format": "int64",
 						"description": "Id of a top-level comment of this pull request to reply to"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"PullCommits": {
 				"type": "object",
@@ -16737,7 +17850,8 @@
 					"strategy": {
 						"$ref": "#/components/schemas/Strategy"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"PullPage": {
 				"type": "object",
@@ -16792,7 +17906,8 @@
 					"title": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"PullState": {
 				"type": "string",
@@ -16887,7 +18002,8 @@
 					"title": {
 						"type": ["string", "null"]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Readme": {
 				"type": "object",
@@ -17092,7 +18208,8 @@
 							}
 						]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"RepoUpdateRequest": {
 				"type": "object",
@@ -17121,7 +18238,8 @@
 							}
 						]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Restriction": {
 				"type": "object",
@@ -17166,7 +18284,8 @@
 						},
 						"description": "Every restriction id of the repository, once, in the new order"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"RestrictionRequest": {
 				"type": "object",
@@ -17185,7 +18304,8 @@
 					"matcher": {
 						"$ref": "#/components/schemas/Matcher"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"RestrictionUpdateRequest": {
 				"type": "object",
@@ -17217,7 +18337,8 @@
 							}
 						]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"ReviewRequest": {
 				"type": "object",
@@ -17226,7 +18347,8 @@
 					"state": {
 						"$ref": "#/components/schemas/ReviewState"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"ReviewState": {
 				"type": "string",
@@ -17310,7 +18432,8 @@
 						"$ref": "#/components/schemas/Matcher",
 						"description": "Branches the pull request goes into"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"ReviewerConditionUpdateRequest": {
 				"type": "object",
@@ -17348,7 +18471,8 @@
 							}
 						]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Role": {
 				"type": "string",
@@ -17361,7 +18485,8 @@
 					"role": {
 						"$ref": "#/components/schemas/Role"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"RunRequest": {
 				"type": "object",
@@ -17375,7 +18500,8 @@
 						"format": "int64",
 						"description": "Run on this open pull request's head"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Runner": {
 				"type": "object",
@@ -17415,7 +18541,8 @@
 						"type": "string",
 						"description": "Lowercase letters, digits, `.`, `_` and `-`, at most 63, starting with a letter or digit"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Scope": {
 				"type": "string",
@@ -17504,7 +18631,8 @@
 					"username": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"SshKey": {
 				"type": "object",
@@ -17680,7 +18808,8 @@
 					"body": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"TaskState": {
 				"type": "string",
@@ -17704,7 +18833,8 @@
 							}
 						]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Team": {
 				"type": "object",
@@ -17784,7 +18914,8 @@
 					"name": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"TeamRole": {
 				"type": "string",
@@ -17799,7 +18930,8 @@
 					"name": {
 						"type": ["string", "null"]
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Timeline": {
 				"type": "object",
@@ -17902,7 +19034,8 @@
 							"$ref": "#/components/schemas/Scope"
 						}
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"TransferRequest": {
 				"type": "object",
@@ -17912,7 +19045,8 @@
 						"type": "string",
 						"description": "You, or an organization where you are maintainer or owner"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"Trigger": {
 				"type": "string",
@@ -18034,7 +19168,8 @@
 					"url": {
 						"type": "string"
 					}
-				}
+				},
+				"additionalProperties": false
 			},
 			"WebhookUpdateRequest": {
 				"type": "object",
@@ -18055,7 +19190,8 @@
 					"url": {
 						"type": ["string", "null"]
 					}
-				}
+				},
+				"additionalProperties": false
 			}
 		},
 		"securitySchemes": {

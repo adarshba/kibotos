@@ -69,6 +69,7 @@
 	repo={data.repo.name}
 	pull={data.pull}
 	files={data.diff.changed}
+	branches={data.branches}
 />
 
 {@render children()}

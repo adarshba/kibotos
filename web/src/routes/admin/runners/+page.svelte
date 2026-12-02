@@ -14,6 +14,7 @@
 	let name = $state('');
 	let created: CreatedRunner | undefined = $state();
 	let deleting: number | undefined = $state();
+	let cancelled: number | undefined = $state();
 
 	const create = async () => {
 		created = undefined;
@@ -140,7 +141,7 @@
 										<button
 											type="button"
 											class="button button-quiet py-1"
-											onclick={() => (deleting = undefined)}
+											onclick={() => ([cancelled, deleting] = [deleting, undefined])}
 										>
 											Cancel
 										</button>
@@ -149,6 +150,11 @@
 									<button
 										type="button"
 										class="button button-quiet py-1"
+										{@attach (node: HTMLElement) => {
+											if (cancelled !== runner.id) return;
+											cancelled = undefined;
+											node.focus();
+										}}
 										onclick={() => (deleting = runner.id)}
 									>
 										Delete<span class="sr-only"> {runner.name}</span>

@@ -92,9 +92,11 @@ test('creating a name that is already taken explains the conflict', async ({ pag
 
 	await page.goto('/new');
 	await page.getByLabel('Name').fill(name);
-	await page.getByRole('button', { name: 'Create repository' }).click();
+	await page.getByRole('button', { name: 'Create repository' }).focus();
+	await page.keyboard.press('Enter');
 	await expect(page.getByText('You already have a repository with that name.')).toBeVisible();
 	await expect(page.getByLabel('Name')).toHaveAttribute('aria-invalid', 'true');
+	await expect(page.getByLabel('Name')).toBeFocused();
 });
 
 test('the API page documents create_repo and its body schema without leaving the origin', async ({
@@ -110,7 +112,7 @@ test('the API page documents create_repo and its body schema without leaving the
 	await expect(page).toHaveURL('/help/api');
 	const operation = page.getByRole('listitem').filter({ hasText: 'create_repo' });
 	await operation.locator('summary').click();
-	await expect(operation.getByText('application/json')).toBeVisible();
+	await expect(operation.getByText('application/json', { exact: true })).toBeVisible();
 	await operation.getByRole('link', { name: 'RepoRequest' }).first().click();
 	const schema = page.locator('#schema-RepoRequest');
 	await expect(schema).toHaveAttribute('open', '');

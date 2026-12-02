@@ -1,11 +1,11 @@
 use std::collections::{HashMap, VecDeque};
 use std::fmt::Write as _;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
-use axum::extract::{FromRequestParts, OptionalFromRequestParts, Request};
+use axum::extract::{ConnectInfo, FromRequestParts, OptionalFromRequestParts, Request};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, Method, header};
 use axum::middleware::Next;
@@ -14,6 +14,7 @@ use axum_extra::extract::CookieJar;
 use axum_extra::extract::cookie::{Cookie, SameSite};
 use axum_extra::headers::authorization::Basic;
 use axum_extra::headers::{Authorization, HeaderMapExt};
+use ipnet::IpNet;
 use kibotos_core::{Action, Scope, permits};
 use kibotos_db::repos::RepoAccess;
 use kibotos_db::runners::Agent;
@@ -62,6 +63,9 @@ pub struct Session {
     pub id: i64,
     pub user: User,
 }
+
+#[derive(Debug, Clone, Copy)]
+pub struct ClientIp(pub IpAddr);
 
 impl Auth {
     pub fn require(&self, action: Action) -> Result<(), AppError> {
@@ -185,6 +189,50 @@ impl OptionalFromRequestParts<AppState> for Auth {
     ) -> Result<Option<Self>, AppError> {
         authenticate(&parts.headers, state).await
     }
+}
+
+impl FromRequestParts<AppState> for ClientIp {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
+        let ConnectInfo(peer) = ConnectInfo::<SocketAddr>::from_request_parts(parts, state)
+            .await
+            .map_err(AppError::internal)?;
+        Ok(Self(client(
+            peer.ip(),
+            &parts.headers,
+            &state.trusted_proxies,
+        )))
+    }
+}
+
+fn client(peer: IpAddr, headers: &HeaderMap, trusted: &[IpNet]) -> IpAddr {
+    let trusts = |ip: &IpAddr| trusted.iter().any(|net| net.contains(ip));
+    if !trusts(&peer) {
+        return peer;
+    }
+    let hops: Vec<&str> = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .map(str::trim)
+        .collect();
+    let mut found = peer;
+    for hop in hops.into_iter().rev() {
+        let Some(ip) = hop
+            .parse::<IpAddr>()
+            .ok()
+            .or_else(|| hop.parse::<SocketAddr>().ok().map(|addr| addr.ip()))
+        else {
+            break;
+        };
+        found = ip;
+        if !trusts(&ip) {
+            break;
+        }
+    }
+    found
 }
 
 impl FromRequestParts<AppState> for Session {
@@ -348,7 +396,20 @@ impl Passwords {
     }
 }
 
-pub type LimitKey = (IpAddr, String);
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Subject {
+    Account { user: i64, email: bool },
+    Unknown([u8; 32]),
+    Password(i64),
+}
+
+impl Subject {
+    pub fn unknown(folded: &str) -> Self {
+        Self::Unknown(Sha256::digest(folded.as_bytes()).into())
+    }
+}
+
+pub type LimitKey = (IpAddr, Subject);
 
 #[derive(Default)]
 pub struct Limiter {
@@ -372,11 +433,8 @@ impl Limiter {
 
     fn attempt_at(&self, key: &LimitKey, now: Instant) -> Result<(), AppError> {
         let mut failures = self.lock();
-        if failures.len() >= LIMITER_SWEEP_AT {
-            failures.retain(|_, times| {
-                prune(times, now);
-                !times.is_empty()
-            });
+        if failures.len() >= LIMITER_SWEEP_AT && !failures.contains_key(key) {
+            make_room(&mut failures, now);
         }
         let times = failures.entry(key.clone()).or_default();
         prune(times, now);
@@ -392,6 +450,31 @@ impl Limiter {
         }
         times.push_back(now);
         Ok(())
+    }
+}
+
+fn make_room(failures: &mut HashMap<LimitKey, VecDeque<Instant>>, now: Instant) {
+    failures.retain(|_, times| {
+        prune(times, now);
+        !times.is_empty()
+    });
+    if failures.len() < LIMITER_SWEEP_AT {
+        return;
+    }
+    let mut held: HashMap<IpAddr, usize> = HashMap::new();
+    for (ip, _) in failures.keys() {
+        *held.entry(*ip).or_default() += 1;
+    }
+    let Some((&heaviest, _)) = held.iter().max_by_key(|&(_, count)| count) else {
+        return;
+    };
+    let victim = failures
+        .iter()
+        .filter(|((ip, _), _)| *ip == heaviest)
+        .min_by_key(|(_, times)| (times.len() >= MAX_FAILURES, times.back().copied()))
+        .map(|(victim, _)| victim.clone());
+    if let Some(victim) = victim {
+        failures.remove(&victim);
     }
 }
 
@@ -411,7 +494,7 @@ mod tests {
     use super::*;
 
     fn key(login: &str) -> LimitKey {
-        (IpAddr::V4(Ipv4Addr::LOCALHOST), login.to_owned())
+        (IpAddr::V4(Ipv4Addr::LOCALHOST), Subject::unknown(login))
     }
 
     #[test]
@@ -502,5 +585,105 @@ mod tests {
             .attempt_at(&key("fresh"), start + FAILURE_WINDOW)
             .unwrap();
         assert_eq!(limiter.lock().len(), 1);
+    }
+
+    fn key_from(ip: Ipv4Addr, login: &str) -> LimitKey {
+        (IpAddr::V4(ip), Subject::unknown(login))
+    }
+
+    fn fill(limiter: &Limiter, ip: Ipv4Addr, count: usize, start: Instant) {
+        for n in 0..count {
+            let at = start + Duration::from_millis(n as u64);
+            limiter
+                .attempt_at(&key_from(ip, &n.to_string()), at)
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn a_full_limiter_evicts_the_heaviest_addresss_stalest_key_to_admit_a_new_one() {
+        let limiter = Limiter::default();
+        let start = Instant::now();
+        let other = Ipv4Addr::new(192, 0, 2, 7);
+        limiter
+            .attempt_at(&key_from(other, "quiet"), start)
+            .unwrap();
+        fill(&limiter, Ipv4Addr::LOCALHOST, LIMITER_SWEEP_AT - 1, start);
+        let later = start + Duration::from_secs(60);
+        limiter.attempt_at(&key("fresh"), later).unwrap();
+        let failures = limiter.lock();
+        assert_eq!(failures.len(), LIMITER_SWEEP_AT);
+        assert!(failures.contains_key(&key("fresh")));
+        assert!(!failures.contains_key(&key("0")));
+        assert!(failures.contains_key(&key("1")));
+        assert!(failures.contains_key(&key_from(other, "quiet")));
+    }
+
+    #[test]
+    fn one_address_flooding_new_logins_cannot_clear_its_own_lockout() {
+        let limiter = Limiter::default();
+        let start = Instant::now();
+        for _ in 0..MAX_FAILURES {
+            limiter.attempt_at(&key("bob"), start).unwrap();
+        }
+        assert!(limiter.attempt_at(&key("bob"), start).is_err());
+        let flood = start + Duration::from_secs(1);
+        fill(&limiter, Ipv4Addr::LOCALHOST, 2 * LIMITER_SWEEP_AT, flood);
+        assert!(
+            limiter
+                .attempt_at(&key("bob"), flood + Duration::from_mins(1))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn one_address_flooding_cannot_clear_another_addresss_lockout() {
+        let limiter = Limiter::default();
+        let start = Instant::now();
+        let victim = Ipv4Addr::new(192, 0, 2, 7);
+        for _ in 0..MAX_FAILURES {
+            limiter.attempt_at(&key_from(victim, "bob"), start).unwrap();
+        }
+        fill(&limiter, Ipv4Addr::LOCALHOST, 2 * LIMITER_SWEEP_AT, start);
+        assert!(
+            limiter
+                .attempt_at(&key_from(victim, "bob"), start + Duration::from_mins(1))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn the_client_is_the_rightmost_address_no_trusted_proxy_vouches_for() {
+        let trusted: Vec<IpNet> = vec!["10.0.0.0/8".parse().unwrap()];
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        let forwarded = |value: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert("x-forwarded-for", value.parse().unwrap());
+            headers
+        };
+        let none = HeaderMap::new();
+        for (peer, headers, expected) in [
+            ("203.0.113.9", forwarded("198.51.100.7"), "203.0.113.9"),
+            ("10.0.0.2", none.clone(), "10.0.0.2"),
+            ("10.0.0.2", forwarded("198.51.100.7"), "198.51.100.7"),
+            (
+                "10.0.0.2",
+                forwarded("192.0.2.1, 198.51.100.7, 10.0.0.3"),
+                "198.51.100.7",
+            ),
+            ("10.0.0.2", forwarded("10.0.0.4, 10.0.0.3"), "10.0.0.4"),
+            (
+                "10.0.0.2",
+                forwarded("192.0.2.1, junk, 10.0.0.3"),
+                "10.0.0.3",
+            ),
+            ("10.0.0.2", forwarded("[2001:db8::1]:443"), "2001:db8::1"),
+        ] {
+            assert_eq!(
+                client(ip(peer), &headers, &trusted),
+                ip(expected),
+                "{peer} {headers:?}"
+            );
+        }
     }
 }

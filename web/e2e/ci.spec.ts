@@ -304,6 +304,50 @@ test('Run pipeline keeps the picked branch while the list polls a running pipeli
 	expect(await started.json()).toMatchObject({ ref: 'refs/heads/busy', trigger: 'manual' });
 });
 
+test('a failed poll leaves a running pipeline, its list and its job log on screen', async () => {
+	alices.branch('flaky');
+	alices.ci(config({ pause: { script: ['echo waiting', 'sleep 8', 'echo resumed'] } }), 'Pause');
+	alices.push('flaky');
+	const flaky = await latest(alice, 'refs/heads/flaky');
+	const { page } = alice;
+	const failNextPoll = (path: string, status: number) =>
+		new Promise<void>((served) => {
+			let failed = false;
+			void page.route(
+				(url) => url.pathname === apiPath(path),
+				async (route) => {
+					if (failed) return route.fallback();
+					failed = true;
+					await route.fulfill({
+						status,
+						json: { error: { code: 'unavailable', message: 'restarting' } }
+					});
+					served();
+				}
+			);
+		});
+	const errorPage = page.getByRole('heading', { level: 1, name: /^50\d$/ });
+
+	await page.goto(repoPath('/pipelines'));
+	const link = page.getByRole('link', { name: `Pipeline #${flaky.id}` });
+	await expect(link).toBeVisible();
+	await failNextPoll('/pipelines', 502);
+	await expect(link).toBeVisible();
+	await expect(errorPage).toHaveCount(0);
+
+	await link.click();
+	await expect(statusOf(page, `Pipeline #${flaky.id}`)).toBeVisible();
+	await job(page, 'pause').getByRole('link', { name: 'pause', exact: true }).click();
+	const log = page.getByRole('region', { name: 'Job output' });
+	await expect(log).toContainText('waiting', { timeout: 30_000 });
+	await failNextPoll(`/pipelines/${flaky.id}`, 503);
+	await expect(log).toBeVisible();
+	await expect(log).toContainText('resumed', { timeout: 30_000 });
+	await expect(statusOf(page, 'pause')).toHaveText('Succeeded', { timeout: 30_000 });
+	await expect(errorPage).toHaveCount(0);
+	await page.unrouteAll();
+});
+
 test('the site admin manages runners; others get 403 or a not-found page, outsiders 404', async ({
 	browser
 }) => {

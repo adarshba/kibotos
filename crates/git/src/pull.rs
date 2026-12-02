@@ -9,6 +9,19 @@ const MAX_CONFLICTS: usize = 50;
 const EXCERPT: u32 = 3;
 const REFLOG: &str = "kibotos: pull request";
 
+fn find_exact<'repo>(
+    repo: &'repo Repository,
+    refname: &str,
+) -> Result<Option<git2::Reference<'repo>>, git2::Error> {
+    for reference in repo.references_glob(refname)? {
+        let reference = reference?;
+        if reference.name_bytes() == refname.as_bytes() {
+            return Ok(Some(reference));
+        }
+    }
+    Ok(None)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tips {
     pub source: Option<Sha>,
@@ -228,6 +241,22 @@ impl Store {
         .await?
     }
 
+    pub async fn branch_tip(
+        &self,
+        owner: &str,
+        name: &str,
+        branch: &str,
+    ) -> Result<Option<Sha>, Error> {
+        let path = self.path(owner, name)?;
+        let branch = format!("refs/heads/{branch}");
+        task::spawn_blocking(move || {
+            let repo = open(&path)?;
+            let reference = find_exact(&repo, &branch)?;
+            Ok(reference.and_then(|reference| reference.target().map(Sha::of)))
+        })
+        .await?
+    }
+
     pub async fn delete_branch(
         &self,
         owner: &str,
@@ -239,10 +268,8 @@ impl Store {
         let (branch, expected) = (format!("refs/heads/{branch}"), expected.clone());
         task::spawn_blocking(move || {
             let repo = open(&path)?;
-            let mut reference = match repo.find_reference(&branch) {
-                Ok(reference) => reference,
-                Err(err) if err.code() == ErrorCode::NotFound => return Ok(false),
-                Err(err) => return Err(err.into()),
+            let Some(mut reference) = find_exact(&repo, &branch)? else {
+                return Ok(false);
             };
             if reference.target() != Some(expected.oid()?) {
                 return Ok(false);
@@ -836,6 +863,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn branch_tips_are_the_unpeeled_target_or_none() {
+        let fork = fork().await;
+        let store = &fork.sandbox.store;
+        let repo = &fork.sandbox.repo;
+        let who = Signature::now("T", "t@example.com").unwrap();
+        let tag = repo
+            .tag_annotation_create(
+                "v1",
+                &repo.find_object(fork.head, None).unwrap(),
+                &who,
+                "v1",
+            )
+            .unwrap();
+        repo.reference("refs/heads/tagged", tag, false, "test")
+            .unwrap();
+        let tip = |branch: &'static str| store.branch_tip("alice", "kibotos", branch);
+        assert_eq!(tip("feature").await.unwrap(), Some(sha(fork.head)));
+        assert_eq!(tip("tagged").await.unwrap(), Some(sha(tag)));
+        for missing in ["gone", "a..b", "x.lock", ""] {
+            assert_eq!(tip(missing).await.unwrap(), None, "{missing:?}");
+        }
+        assert!(
+            store
+                .delete_branch("alice", "kibotos", "tagged", &sha(tag))
+                .await
+                .unwrap()
+        );
+    }
+
+    #[tokio::test]
     async fn delete_branch_only_removes_the_expected_tip() {
         let fork = fork().await;
         let store = &fork.sandbox.store;
@@ -868,6 +925,39 @@ mod tests {
                 .delete_branch("alice", "kibotos", "feature", &sha(fork.head))
                 .await
                 .unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_branch_is_found_and_deleted_only_by_its_exact_name() {
+        let fork = fork().await;
+        let store = &fork.sandbox.store;
+        let tip = sha(fork.head);
+        assert_eq!(
+            store
+                .branch_tip("alice", "kibotos", "feature")
+                .await
+                .unwrap(),
+            Some(tip.clone())
+        );
+        assert_eq!(
+            store
+                .branch_tip("alice", "kibotos", "FEATURE")
+                .await
+                .unwrap(),
+            None
+        );
+        assert!(
+            !store
+                .delete_branch("alice", "kibotos", "FEATURE", &tip)
+                .await
+                .unwrap()
+        );
+        assert!(
+            fork.sandbox
+                .repo
+                .find_reference("refs/heads/feature")
+                .is_ok()
         );
     }
 
