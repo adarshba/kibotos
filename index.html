@@ -110,21 +110,24 @@
   <p class="lede">A self-hosted git forge that does not hate you. One Rust binary, one database, real git on disk.</p>
   <p>Repositories, code review, issues and CI, without the marketplace, the chatbot and the seventeen dashboards. Git already did the hard part. A forge should stay out of its way.</p>
   <p>The name is Greek: <i lang="el">κιβωτός</i>, a chest. You put things in it you don’t want to lose. Your code, for instance.</p>
-  <p>Nothing runs yet. There is a plan, and you can read it.</p>
+  <p>It runs. One Rust binary next to PostgreSQL 18, with the code in bare git repositories on disk. Build it from source or with Docker Compose; there is no registry image or prebuilt binary yet.</p>
 
-  <h2>The plan, oldest first</h2>
-  <ol class="log">
-    <li class="head"><b>Foundation.</b> <span>Workspace, auth, repo create, the layout shell. Working on it.</span></li>
-    <li><b>Git hosting.</b> <span>Clone and push over HTTP, file tree, blob view.</span></li>
-    <li><b>History.</b> <span>Log, diffs, branches, README on the front page.</span></li>
-    <li><b>Collaboration.</b> <span>Issues, then pull requests that actually merge.</span></li>
-    <li><b>CI.</b> <span>A <code>.ci.yml</code>, jobs in containers, logs streamed live.</span></li>
-    <li><b>Platform.</b> <span>Orgs, teams, tokens, webhooks, SSH.</span></li>
-    <li><b>Delivery.</b> <span>Docker image, backups, docs, a demo you can poke.</span></li>
-  </ol>
+  <h2>What it does</h2>
+  <ul class="log">
+    <li class="head"><b>Hosting.</b> <span>Clone and push over HTTP and SSH, file tree, commits, diffs, branches, tags.</span></li>
+    <li><b>Pull requests.</b> <span>Inline review, approvals, tasks, default reviewers. Merge, squash or fast-forward.</span></li>
+    <li><b>Rules.</b> <span>Branch permissions enforced in the git hooks, and merge checks for approvals, CI and open tasks.</span></li>
+    <li><b>Issues.</b> <span>Labels, milestones, assignees and <code>#123</code> references.</span></li>
+    <li><b>CI.</b> <span>A <code>.kibotos-ci.yml</code>, jobs in containers, logs streamed live.</span></li>
+    <li><b>Platform.</b> <span>Orgs, teams, tokens, SSH and deploy keys, signed webhooks, search and an OpenAPI document.</span></li>
+    <li><b>Import.</b> <span>Bitbucket Data Center projects with their pull requests. Tested against a mock, not yet a live server.</span></li>
+  </ul>
+
+  <h2>Try it</h2>
+  <p>The <a href="https://github.com/adarshba/kibotos/blob/main/README.md#install">README</a> has the install steps for Docker Compose and for the binary.</p>
 
   <h2>Want to help?</h2>
-  <p>Send small patches with a commit message that says why. Read the <a href="https://github.com/adarshba/kibotos/blob/main/plans/product-spec.md">product spec</a> first, then <a href="https://github.com/adarshba/kibotos">open an issue</a> and argue for your idea.</p>
+  <p>Send small patches with a commit message that says why. Read <a href="https://github.com/adarshba/kibotos/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> first, then <a href="https://github.com/adarshba/kibotos">open an issue</a> and argue for your idea.</p>
 
   <footer>kibotos is open source and lives on <a href="https://github.com/adarshba/kibotos">GitHub</a>.</footer>
 </main>

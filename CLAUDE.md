@@ -2,7 +2,6 @@
 
 Read `plans/architecture.md` before changing code; it wins over `plans/product-spec.md`. Progress lives in `tasks/todo.md`.
 
-- Browser checks use the Firefox MCP (`mcp__firefox__*`, Firefox Developer Edition on Marionette port 2828). The user also allows `chrome-devtools` (2026-12-02) when it only touches this project's own local servers; say which browser you used. Firefox takes one Marionette client at a time, so only one agent drives it at once; others use Playwright's Firefox.
 - Never call git2 `Repository::is_empty()`: libgit2 compares HEAD with the host's `init.defaultBranch` (`master` when unset), so it passes on a dev machine and fails on CI. Check for references instead. Run git tests with a clean `HOME` to catch host-config leaks.
-- Subagents run `model: "opus"`, `effort: "high"`; never fable.
-- Dev Postgres for agents: `postgres://kibotos:kibotos@127.0.0.1:55433/kibotos`, a native Homebrew Postgres 18 (data `~/.local/share/kibotos/pg18`, start with `pg_ctl -D ~/.local/share/kibotos/pg18 -o "-p 55433 -k /tmp -c listen_addresses=127.0.0.1" -l ~/.local/share/kibotos/pg18.log start`). Leave the Podman VM and its containers alone.
+- Tests need a Postgres 18. `make setup` starts one in Podman on `127.0.0.1:55432`; to use your own, set `DATABASE_URL` and `KIBOTOS_DATABASE_URL`.
+- Browser checks run the Playwright suite on Firefox (`make e2e`).
