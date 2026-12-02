@@ -17,7 +17,7 @@ pub const PUSH_LIMIT: i64 = 20;
 macro_rules! summary_columns {
     () => {
         "p.id, p.author_id, p.number, p.title, p.state, p.draft, au.name as author,
-        p.source_branch as source, p.target_branch as target,
+        p.external_author, p.source_branch as source, p.target_branch as target,
         coalesce((
             select json_agg(json_build_object('username', o.name, 'state', r.state,
                 'commit_sha', r.commit_sha, 'updated_at', r.updated_at) order by o.name)
@@ -78,6 +78,9 @@ pub struct PullSummary {
     pub draft: bool,
     #[schema(required = true)]
     pub author: Option<String>,
+    /// Who wrote it on Bitbucket, when no kibotos user matched
+    #[schema(required = true)]
+    pub external_author: Option<String>,
     pub source: String,
     pub target: String,
     #[sqlx(json)]
@@ -573,7 +576,7 @@ pub async fn record(
 
 pub async fn events(pool: &PgPool, repo_id: i64, pr_id: i64) -> Result<Vec<EventItem>, Error> {
     let events = sqlx::query_as(
-        "select e.id, o.name as actor, e.created_at, e.event
+        "select e.id, o.name as actor, e.external_actor, e.created_at, e.event
         from pr_events e left join owners o on o.id = e.actor_id
         where e.repo_id = $1 and e.pr_id = $2
         order by e.created_at, e.id",

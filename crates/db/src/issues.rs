@@ -171,6 +171,9 @@ pub struct EventItem {
     pub id: i64,
     #[schema(required = true)]
     pub actor: Option<String>,
+    /// Who did it on Bitbucket, when no kibotos user matched
+    #[schema(required = true)]
+    pub external_actor: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[sqlx(json)]
@@ -192,7 +195,7 @@ impl FromRow<'_, PgRow> for TimelineItem {
     }
 }
 
-fn trim<T>(rows: &mut Vec<T>, size: i64) -> bool {
+pub(crate) fn trim<T>(rows: &mut Vec<T>, size: i64) -> bool {
     let size = usize::try_from(size).unwrap_or(usize::MAX);
     let more = rows.len() > size;
     rows.truncate(size);
@@ -646,12 +649,13 @@ pub async fn timeline(
     let mut items: Vec<TimelineItem> = sqlx::query_as(
         "select * from (
             select 'comment' as kind, c.id, c.author_id, o.name as author, null::text as actor,
-                c.body, case when c.updated_at <> c.created_at then c.updated_at end as edited_at,
+                null::text as external_actor, c.body,
+                case when c.updated_at <> c.created_at then c.updated_at end as edited_at,
                 null::jsonb as event, c.created_at
             from issue_comments c left join owners o on o.id = c.author_id
             where c.issue_id = $2
             union all
-            select 'event', e.id, null, null, o.name, null, null, e.event, e.created_at
+            select 'event', e.id, null, null, o.name, null, null, null, e.event, e.created_at
             from issue_events e left join owners o on o.id = e.actor_id
             where e.repo_id = $1 and e.issue_id = $2
         ) t

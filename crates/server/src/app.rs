@@ -13,6 +13,7 @@ use crate::auth::{Limiter, Passwords};
 use crate::ci::{Hub, Streams};
 use crate::error::AppError;
 use crate::hook::HookEnv;
+use crate::import::Imports;
 use crate::outbound::Outbound;
 use crate::{api, web};
 
@@ -39,6 +40,7 @@ pub struct AppState {
     pub streams: Streams,
     pub hooks: Outbound,
     pub images: Outbound,
+    pub imports: Imports,
     image_key: Arc<OnceCell<Arc<[u8]>>>,
 }
 
@@ -70,6 +72,7 @@ impl AppState {
             streams: Streams::default(),
             hooks: Outbound::new(Vec::new()),
             images: Outbound::new(Vec::new()),
+            imports: Imports::default(),
             image_key: Arc::default(),
         }
     }

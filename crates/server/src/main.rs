@@ -5,6 +5,7 @@ mod ci;
 mod error;
 mod git_http;
 mod hook;
+mod import;
 mod outbound;
 mod pull;
 mod render;
@@ -52,6 +53,8 @@ enum Command {
     Admin(AdminCommand),
     #[command(subcommand)]
     RunnerToken(RunnerTokenCommand),
+    #[command(subcommand)]
+    Import(ImportCommand),
     #[command(hide = true)]
     Hook(HookArgs),
 }
@@ -66,6 +69,57 @@ enum AdminCommand {
 enum RunnerTokenCommand {
     /// Register a CI runner and print its token once
     Create(CreateRunnerArgs),
+}
+
+#[derive(Subcommand)]
+enum ImportCommand {
+    /// Import a Bitbucket Data Center project; prints a report and exits 1 if anything failed
+    Bitbucket(BitbucketArgs),
+}
+
+#[derive(Args)]
+struct BitbucketArgs {
+    #[command(flatten)]
+    db: DbArgs,
+    #[arg(long, env = "KIBOTOS_DATA_DIR", default_value = "./data")]
+    data_dir: PathBuf,
+    /// Bitbucket base URL, such as `https://bitbucket.example.com`
+    #[arg(long)]
+    url: String,
+    /// File holding a Bitbucket HTTP access token; must not be readable by group or others
+    #[arg(long)]
+    token_file: PathBuf,
+    /// Bitbucket project key
+    #[arg(long)]
+    project: String,
+    /// Import only this repository slug
+    #[arg(long)]
+    repo: Option<String>,
+    #[command(flatten)]
+    limits: ImportLimits,
+}
+
+#[derive(Args, Clone, Copy)]
+struct ImportLimits {
+    /// Seconds one repository's git fetch may take during an import
+    #[arg(long, env = "KIBOTOS_IMPORT_GIT_TIMEOUT", value_parser = seconds, default_value = "1800")]
+    import_git_timeout: Duration,
+    /// Bytes one imported repository may hold on disk
+    #[arg(long, env = "KIBOTOS_IMPORT_MAX_REPO_BYTES", default_value_t = 4 << 30)]
+    import_max_repo_bytes: u64,
+}
+
+impl From<ImportLimits> for kibotos_import::Limits {
+    fn from(limits: ImportLimits) -> Self {
+        Self {
+            git_timeout: limits.import_git_timeout,
+            max_repo_bytes: limits.import_max_repo_bytes,
+        }
+    }
+}
+
+fn seconds(raw: &str) -> Result<Duration, std::num::ParseIntError> {
+    raw.parse().map(Duration::from_secs)
 }
 
 #[derive(Args)]
@@ -120,6 +174,8 @@ struct ServeArgs {
         hide_default_value = true
     )]
     webhook_allow: Arc<[IpNet]>,
+    #[command(flatten)]
+    limits: ImportLimits,
 }
 
 fn networks(raw: &str) -> Result<Arc<[IpNet]>, ipnet::AddrParseError> {
@@ -140,6 +196,9 @@ async fn main() -> anyhow::Result<ExitCode> {
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .with_writer(std::io::stderr)
         .init();
+    if let Command::Import(ImportCommand::Bitbucket(args)) = command {
+        return import_bitbucket(args).await;
+    }
 
     match command {
         Command::Serve(args) => serve(args).await,
@@ -150,7 +209,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         }
         Command::Admin(AdminCommand::CreateUser(args)) => create_user(args).await,
         Command::RunnerToken(RunnerTokenCommand::Create(args)) => create_runner(args).await,
-        Command::Hook(_) => unreachable!("hooks return above"),
+        Command::Hook(_) | Command::Import(_) => unreachable!("hooks and imports return above"),
     }
     .map(|()| ExitCode::SUCCESS)
 }
@@ -202,18 +261,15 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         ssh_addr.port(),
     );
     state.hooks = outbound::Outbound::new(args.webhook_allow);
+    state.imports.limits = args.limits.into();
+    let imports = state.imports.clone();
 
     let stop = CancellationToken::new();
     let sessions = TaskTracker::new();
-    tokio::spawn({
-        let stop = stop.clone();
-        async move {
-            signalled.await;
-            stop.cancel();
-        }
-    });
+    cancel_on(signalled, &stop);
     state.hub.start(db.clone(), stop.clone());
     tokio::spawn(ci::reap(db.clone(), stop.clone()));
+    tokio::spawn(import::reap(db.clone(), stop.clone()));
     let deliveries = webhook::worker(db.clone(), state.hooks.clone(), stop.clone());
     tokio::spawn(deliveries);
     let ssh = tokio::spawn(ssh::serve(
@@ -241,9 +297,12 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         }
     }
     sessions.close();
+    imports.stop.cancel();
+    imports.tracker.close();
     let drained = tokio::time::timeout(DRAIN, async {
         let (served, _) = tokio::join!(http, ssh);
         sessions.wait().await;
+        imports.tracker.wait().await;
         served
     })
     .await;
@@ -255,6 +314,40 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     db.close().await;
     tracing::info!("stopped");
     Ok(())
+}
+
+async fn import_bitbucket(args: BitbucketArgs) -> anyhow::Result<ExitCode> {
+    kibotos_git::version()
+        .await
+        .context("running `git --version`; the importer needs git on PATH")?;
+    let db = kibotos_db::connect(&args.db.database_url)
+        .await
+        .context("connecting to database")?;
+    let store = Store::open(&args.data_dir)
+        .await
+        .with_context(|| format!("opening data dir {}", args.data_dir.display()))?;
+    let stop = CancellationToken::new();
+    let signalled = shutdown()?;
+    cancel_on(signalled, &stop);
+    let engine = kibotos_import::Engine {
+        db: db.clone(),
+        store,
+        slots: Arc::new(tokio::sync::Semaphore::new(2)),
+        limits: args.limits.into(),
+    };
+    let done = import::cli(
+        engine,
+        import::Cli {
+            url: &args.url,
+            token_file: &args.token_file,
+            project: &args.project,
+            repo: args.repo.as_deref(),
+        },
+        stop,
+    )
+    .await;
+    db.close().await;
+    done
 }
 
 async fn migrate(args: DbArgs) -> anyhow::Result<()> {
@@ -313,6 +406,14 @@ fn read_password() -> anyhow::Result<String> {
     Ok(line.trim_end_matches(['\r', '\n']).to_owned())
 }
 
+fn cancel_on(signalled: impl Future<Output = ()> + Send + 'static, stop: &CancellationToken) {
+    let cancel = stop.clone().drop_guard();
+    tokio::spawn(async move {
+        signalled.await;
+        drop(cancel);
+    });
+}
+
 #[cfg(unix)]
 fn shutdown() -> anyhow::Result<impl Future<Output = ()>> {
     use tokio::signal::unix::{SignalKind, signal};
@@ -355,6 +456,49 @@ mod tests {
             unreachable!("serve parses as serve");
         };
         Ok(args.webhook_allow)
+    }
+
+    #[test]
+    fn import_limits_parse_from_seconds_and_bytes() {
+        let cli = Cli::try_parse_from([
+            "kibotos",
+            "import",
+            "bitbucket",
+            "--database-url",
+            "postgres://localhost/kibotos",
+            "--url",
+            "https://bitbucket.example.com",
+            "--token-file",
+            "token",
+            "--project",
+            "PRJ",
+            "--import-git-timeout",
+            "90",
+            "--import-max-repo-bytes",
+            "1024",
+        ])
+        .unwrap();
+        let Command::Import(ImportCommand::Bitbucket(args)) = cli.command else {
+            unreachable!("import parses as import");
+        };
+        let limits = kibotos_import::Limits::from(args.limits);
+        assert_eq!(limits.git_timeout, Duration::from_secs(90));
+        assert_eq!(limits.max_repo_bytes, 1024);
+        assert_eq!(args.repo, None);
+        let defaults = Cli::try_parse_from([
+            "kibotos",
+            "serve",
+            "--database-url",
+            "postgres://localhost/kibotos",
+        ])
+        .unwrap();
+        let Command::Serve(args) = defaults.command else {
+            unreachable!("serve parses as serve");
+        };
+        assert_eq!(
+            kibotos_import::Limits::from(args.limits),
+            kibotos_import::Limits::default()
+        );
     }
 
     #[test]

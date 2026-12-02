@@ -46,6 +46,9 @@ pub struct Task {
     comment_id: Option<i64>,
     #[schema(required = true)]
     author: Option<String>,
+    /// Who wrote it on Bitbucket, when no kibotos user matched
+    #[schema(required = true)]
+    external_author: Option<String>,
     body: String,
     state: TaskState,
     #[schema(required = true)]
@@ -62,6 +65,9 @@ pub struct PullComment {
     id: i64,
     #[schema(required = true)]
     author: Option<String>,
+    /// Who wrote it on Bitbucket, when no kibotos user matched
+    #[schema(required = true)]
+    external_author: Option<String>,
     body: String,
     html: String,
     #[schema(required = true)]
@@ -146,6 +152,7 @@ impl Viewer<'_> {
             id: task.id,
             comment_id: task.comment_id,
             author: task.author,
+            external_author: task.external_author,
             body: task.body,
             state: task.state,
             resolved_by: task.resolved_by,
@@ -274,6 +281,7 @@ async fn threads(
                 && can(viewer.auth, viewer.access, own, Act::DeleteComment),
             tasks,
             author: comment.author,
+            external_author: comment.external_author,
             body: comment.body,
             html,
             created_at: comment.created_at,

@@ -48,6 +48,10 @@ pub enum AppError {
     BadSignature,
     #[error("the image could not be loaded")]
     Upstream,
+    #[error(
+        "Bitbucket could not be reached at that URL; check it and that this server can reach it"
+    )]
+    BitbucketUnreachable,
     #[error("internal error")]
     Internal(#[source] Source),
 }
@@ -93,7 +97,7 @@ impl AppError {
             AppError::UnsupportedMedia(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             AppError::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             AppError::Unavailable(_) | AppError::TooManyStreams => StatusCode::SERVICE_UNAVAILABLE,
-            AppError::Upstream => StatusCode::BAD_GATEWAY,
+            AppError::Upstream | AppError::BitbucketUnreachable => StatusCode::BAD_GATEWAY,
             AppError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -115,6 +119,7 @@ impl AppError {
             AppError::TooManyStreams => "too_many_streams",
             AppError::BadSignature => "bad_signature",
             AppError::Upstream => "upstream",
+            AppError::BitbucketUnreachable => "bitbucket_unreachable",
             AppError::Internal(_) => "internal",
         }
     }
@@ -142,6 +147,8 @@ impl From<kibotos_db::Error> for AppError {
             Error::LastOwner => "last_owner",
             Error::TeamExists => "team_exists",
             Error::HookDisabled => "webhook_disabled",
+            Error::ImportRunning => "import_running",
+            Error::NotRunning => "not_running",
             Error::Sqlx(_) | Error::Migrate(_) => return AppError::internal(err),
         };
         AppError::Conflict {

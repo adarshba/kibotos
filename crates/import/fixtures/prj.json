@@ -1,0 +1,963 @@
+{
+ "/rest/api/1.0/application-properties": {
+  "version": "8.19.1",
+  "buildNumber": "8019001",
+  "buildDate": "1700000000000",
+  "displayName": "Bitbucket"
+ },
+ "/rest/api/1.0/projects/PRJ": {
+  "id": 1,
+  "key": "PRJ",
+  "name": "Platform",
+  "description": "Platform services",
+  "public": false,
+  "type": "NORMAL"
+ },
+ "/rest/api/1.0/projects/PRJ/permissions/users": {
+  "page": [
+   {
+    "user": {
+     "id": 11,
+     "name": "alice",
+     "slug": "alice",
+     "displayName": "Alice Adams",
+     "emailAddress": "alice@example.com",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "permission": "PROJECT_ADMIN"
+   },
+   {
+    "user": {
+     "id": 13,
+     "name": "jane",
+     "slug": "jane",
+     "displayName": "Jane Citizen",
+     "emailAddress": "jane@corp.example",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "permission": "PROJECT_WRITE"
+   }
+  ]
+ },
+ "/rest/api/1.0/projects/PRJ/permissions/groups": {
+  "page": [
+   {
+    "group": {
+     "name": "developers"
+    },
+    "permission": "PROJECT_WRITE"
+   }
+  ]
+ },
+ "/rest/branch-permissions/2.0/projects/PRJ/restrictions": {
+  "page": [
+   {
+    "id": 1,
+    "type": "no-deletes",
+    "matcher": {
+     "id": "refs/heads/main",
+     "displayId": "main",
+     "type": {
+      "id": "BRANCH",
+      "name": "Branch"
+     },
+     "active": true
+    },
+    "users": [],
+    "groups": [],
+    "accessKeys": []
+   }
+  ]
+ },
+ "/rest/default-reviewers/1.0/projects/PRJ/conditions": [],
+ "/rest/api/1.0/projects/PRJ/repos": {
+  "page": [
+   {
+    "id": 101,
+    "slug": "app",
+    "name": "App",
+    "description": "The main application",
+    "scmId": "git",
+    "state": "AVAILABLE",
+    "statusMessage": "Available",
+    "forkable": true,
+    "public": false,
+    "archived": false,
+    "project": {
+     "id": 1,
+     "key": "PRJ",
+     "name": "Platform"
+    },
+    "links": {
+     "clone": [
+      {
+       "href": "{{base}}/scm/prj/app.git",
+       "name": "http"
+      },
+      {
+       "href": "ssh://git@localhost:7999/prj/app.git",
+       "name": "ssh"
+      }
+     ],
+     "self": [
+      {
+       "href": "{{base}}/projects/PRJ/repos/app/browse"
+      }
+     ]
+    }
+   },
+   {
+    "id": 102,
+    "slug": "lib",
+    "name": "Lib",
+    "description": "Shared code",
+    "scmId": "git",
+    "state": "AVAILABLE",
+    "statusMessage": "Available",
+    "forkable": true,
+    "public": true,
+    "archived": false,
+    "project": {
+     "id": 1,
+     "key": "PRJ",
+     "name": "Platform"
+    },
+    "links": {
+     "clone": [
+      {
+       "href": "{{base}}/scm/prj/lib.git",
+       "name": "http"
+      },
+      {
+       "href": "ssh://git@localhost:7999/prj/lib.git",
+       "name": "ssh"
+      }
+     ],
+     "self": [
+      {
+       "href": "{{base}}/projects/PRJ/repos/lib/browse"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "/rest/api/1.0/projects/PRJ/repos/app": {
+  "id": 101,
+  "slug": "app",
+  "name": "App",
+  "description": "The main application",
+  "scmId": "git",
+  "state": "AVAILABLE",
+  "statusMessage": "Available",
+  "forkable": true,
+  "public": false,
+  "archived": false,
+  "project": {
+   "id": 1,
+   "key": "PRJ",
+   "name": "Platform"
+  },
+  "links": {
+   "clone": [
+    {
+     "href": "{{base}}/scm/prj/app.git",
+     "name": "http"
+    },
+    {
+     "href": "ssh://git@localhost:7999/prj/app.git",
+     "name": "ssh"
+    }
+   ],
+   "self": [
+    {
+     "href": "{{base}}/projects/PRJ/repos/app/browse"
+    }
+   ]
+  }
+ },
+ "/rest/api/1.0/projects/PRJ/repos/lib": {
+  "id": 102,
+  "slug": "lib",
+  "name": "Lib",
+  "description": "Shared code",
+  "scmId": "git",
+  "state": "AVAILABLE",
+  "statusMessage": "Available",
+  "forkable": true,
+  "public": true,
+  "archived": false,
+  "project": {
+   "id": 1,
+   "key": "PRJ",
+   "name": "Platform"
+  },
+  "links": {
+   "clone": [
+    {
+     "href": "{{base}}/scm/prj/lib.git",
+     "name": "http"
+    },
+    {
+     "href": "ssh://git@localhost:7999/prj/lib.git",
+     "name": "ssh"
+    }
+   ],
+   "self": [
+    {
+     "href": "{{base}}/projects/PRJ/repos/lib/browse"
+    }
+   ]
+  }
+ },
+ "/rest/api/1.0/projects/PRJ/repos/app/branches/default": {
+  "id": "refs/heads/main",
+  "displayId": "main",
+  "type": "BRANCH",
+  "isDefault": true
+ },
+ "/rest/api/1.0/projects/PRJ/repos/lib/branches/default": {
+  "id": "refs/heads/main",
+  "displayId": "main",
+  "type": "BRANCH",
+  "isDefault": true
+ },
+ "/rest/api/1.0/projects/PRJ/repos/app/settings/pull-requests": {
+  "requiredApprovers": {
+   "enabled": true,
+   "count": "1"
+  },
+  "requiredAllTasksComplete": true,
+  "requiredSuccessfulBuilds": {
+   "enabled": true,
+   "count": "1"
+  },
+  "requiredAllApprovers": false,
+  "mergeConfig": {}
+ },
+ "/rest/api/1.0/projects/PRJ/repos/lib/settings/pull-requests": {
+  "requiredAllTasksComplete": false,
+  "requiredAllApprovers": false
+ },
+ "/rest/api/1.0/projects/PRJ/repos/app/permissions/users": {
+  "page": [
+   {
+    "user": {
+     "id": 12,
+     "name": "bob",
+     "slug": "bob",
+     "displayName": "Bob Brown",
+     "emailAddress": "bob@corp.example",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "permission": "REPO_WRITE"
+   }
+  ]
+ },
+ "/rest/api/1.0/projects/PRJ/repos/app/permissions/groups": {
+  "page": []
+ },
+ "/rest/api/1.0/projects/PRJ/repos/lib/permissions/users": {
+  "page": []
+ },
+ "/rest/api/1.0/projects/PRJ/repos/lib/permissions/groups": {
+  "page": []
+ },
+ "/rest/branch-permissions/2.0/projects/PRJ/repos/app/restrictions": {
+  "page": [
+   {
+    "id": 2,
+    "type": "read-only",
+    "matcher": {
+     "id": "release/*",
+     "displayId": "release/*",
+     "type": {
+      "id": "PATTERN",
+      "name": "Pattern"
+     },
+     "active": true
+    },
+    "users": [
+     {
+      "id": 12,
+      "name": "bob",
+      "slug": "bob",
+      "displayName": "Bob Brown",
+      "emailAddress": "bob@corp.example",
+      "active": true,
+      "type": "NORMAL"
+     }
+    ],
+    "groups": [
+     "release-managers"
+    ],
+    "accessKeys": []
+   },
+   {
+    "id": 3,
+    "type": "fast-forward-only",
+    "matcher": {
+     "id": "production",
+     "displayId": "Production",
+     "type": {
+      "id": "MODEL_BRANCH",
+      "name": "Branching model branch"
+     },
+     "active": true
+    },
+    "users": [],
+    "groups": [],
+    "accessKeys": []
+   }
+  ]
+ },
+ "/rest/branch-permissions/2.0/projects/PRJ/repos/lib/restrictions": {
+  "page": []
+ },
+ "/rest/default-reviewers/1.0/projects/PRJ/repos/app/conditions": [
+  {
+   "id": 1,
+   "scope": {
+    "type": "REPOSITORY",
+    "resourceId": 101
+   },
+   "sourceRefMatcher": {
+    "id": "ANY_REF_MATCHER_ID",
+    "displayId": "ANY_REF_MATCHER_ID",
+    "type": {
+     "id": "ANY_REF",
+     "name": "Any branch"
+    },
+    "active": true
+   },
+   "targetRefMatcher": {
+    "id": "refs/heads/main",
+    "displayId": "main",
+    "type": {
+     "id": "BRANCH",
+     "name": "Branch"
+    },
+    "active": true
+   },
+   "reviewers": [
+    {
+     "id": 12,
+     "name": "bob",
+     "slug": "bob",
+     "displayName": "Bob Brown",
+     "emailAddress": "bob@corp.example",
+     "active": true,
+     "type": "NORMAL"
+    }
+   ],
+   "reviewerGroups": [],
+   "requiredApprovals": 1
+  }
+ ],
+ "/rest/default-reviewers/1.0/projects/PRJ/repos/lib/conditions": [],
+ "/rest/api/1.0/projects/PRJ/repos/app/pull-requests": {
+  "page": [
+   {
+    "id": 3,
+    "version": 1,
+    "title": "Add a fork file",
+    "description": "From my fork.",
+    "state": "OPEN",
+    "open": true,
+    "closed": false,
+    "draft": false,
+    "createdDate": 1700002000000,
+    "updatedDate": 1700002500000,
+    "fromRef": {
+     "id": "refs/heads/topic",
+     "displayId": "topic",
+     "latestCommit": "{{app:fork}}",
+     "type": "BRANCH",
+     "repository": {
+      "id": 201,
+      "slug": "app-fork",
+      "project": {
+       "key": "~JANE"
+      }
+     }
+    },
+    "toRef": {
+     "id": "refs/heads/main",
+     "displayId": "main",
+     "latestCommit": "{{app:main2}}",
+     "type": "BRANCH",
+     "repository": {
+      "id": 101,
+      "slug": "app",
+      "project": {
+       "key": "PRJ"
+      }
+     }
+    },
+    "author": {
+     "user": {
+      "id": 13,
+      "name": "jane",
+      "slug": "jane",
+      "displayName": "Jane Citizen",
+      "emailAddress": "jane@corp.example",
+      "active": true,
+      "type": "NORMAL"
+     },
+     "role": "AUTHOR",
+     "approved": false,
+     "status": "UNAPPROVED"
+    },
+    "reviewers": [],
+    "participants": [
+     {
+      "user": {
+       "id": 12,
+       "name": "bob",
+       "slug": "bob",
+       "displayName": "Bob Brown",
+       "emailAddress": "bob@corp.example",
+       "active": true,
+       "type": "NORMAL"
+      },
+      "role": "PARTICIPANT",
+      "approved": true,
+      "status": "APPROVED"
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "version": 5,
+    "title": "Fix the crash on start",
+    "description": "",
+    "state": "MERGED",
+    "open": false,
+    "closed": true,
+    "draft": false,
+    "createdDate": 1700001000000,
+    "updatedDate": 1700001500000,
+    "closedDate": 1700001500000,
+    "fromRef": {
+     "id": "refs/heads/bugfix/crash",
+     "displayId": "bugfix/crash",
+     "latestCommit": "{{app:fix}}",
+     "type": "BRANCH",
+     "repository": {
+      "id": 101,
+      "slug": "app",
+      "project": {
+       "key": "PRJ"
+      }
+     }
+    },
+    "toRef": {
+     "id": "refs/heads/main",
+     "displayId": "main",
+     "latestCommit": "{{app:root}}",
+     "type": "BRANCH",
+     "repository": {
+      "id": 101,
+      "slug": "app",
+      "project": {
+       "key": "PRJ"
+      }
+     }
+    },
+    "author": {
+     "user": {
+      "id": 11,
+      "name": "alice",
+      "slug": "alice",
+      "displayName": "Alice Adams",
+      "emailAddress": "alice@example.com",
+      "active": true,
+      "type": "NORMAL"
+     },
+     "role": "AUTHOR",
+     "approved": false,
+     "status": "UNAPPROVED"
+    },
+    "reviewers": [
+     {
+      "user": {
+       "id": 12,
+       "name": "bob",
+       "slug": "bob",
+       "displayName": "Bob Brown",
+       "emailAddress": "bob@corp.example",
+       "active": true,
+       "type": "NORMAL"
+      },
+      "role": "REVIEWER",
+      "approved": true,
+      "status": "APPROVED",
+      "lastReviewedCommit": "{{app:fix}}"
+     }
+    ],
+    "participants": []
+   },
+   {
+    "id": 1,
+    "version": 3,
+    "title": "Add login",
+    "description": "Adds the login page.",
+    "state": "OPEN",
+    "open": true,
+    "closed": false,
+    "draft": false,
+    "createdDate": 1700000100000,
+    "updatedDate": 1700000900000,
+    "fromRef": {
+     "id": "refs/heads/feature/login",
+     "displayId": "feature/login",
+     "latestCommit": "{{app:feat1}}",
+     "type": "BRANCH",
+     "repository": {
+      "id": 101,
+      "slug": "app",
+      "project": {
+       "key": "PRJ"
+      }
+     }
+    },
+    "toRef": {
+     "id": "refs/heads/main",
+     "displayId": "main",
+     "latestCommit": "{{app:main2}}",
+     "type": "BRANCH",
+     "repository": {
+      "id": 101,
+      "slug": "app",
+      "project": {
+       "key": "PRJ"
+      }
+     }
+    },
+    "author": {
+     "user": {
+      "id": 11,
+      "name": "alice",
+      "slug": "alice",
+      "displayName": "Alice Adams",
+      "emailAddress": "alice@example.com",
+      "active": true,
+      "type": "NORMAL"
+     },
+     "role": "AUTHOR",
+     "approved": false,
+     "status": "UNAPPROVED"
+    },
+    "reviewers": [
+     {
+      "user": {
+       "id": 12,
+       "name": "bob",
+       "slug": "bob",
+       "displayName": "Bob Brown",
+       "emailAddress": "bob@corp.example",
+       "active": true,
+       "type": "NORMAL"
+      },
+      "role": "REVIEWER",
+      "approved": true,
+      "status": "APPROVED",
+      "lastReviewedCommit": "{{app:feat1}}"
+     },
+     {
+      "user": {
+       "id": 13,
+       "name": "jane",
+       "slug": "jane",
+       "displayName": "Jane Citizen",
+       "emailAddress": "jane@corp.example",
+       "active": true,
+       "type": "NORMAL"
+      },
+      "role": "REVIEWER",
+      "approved": false,
+      "status": "UNAPPROVED"
+     }
+    ],
+    "participants": []
+   }
+  ]
+ },
+ "/rest/api/1.0/projects/PRJ/repos/lib/pull-requests": {
+  "page": []
+ },
+ "/rest/api/1.0/projects/PRJ/repos/app/pull-requests/1/activities": {
+  "page": [
+   {
+    "id": 1006,
+    "createdDate": 1700000800000,
+    "user": {
+     "id": 11,
+     "name": "alice",
+     "slug": "alice",
+     "displayName": "Alice Adams",
+     "emailAddress": "alice@example.com",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "action": "RESCOPED"
+   },
+   {
+    "id": 1005,
+    "createdDate": 1700000700000,
+    "user": {
+     "id": 12,
+     "name": "bob",
+     "slug": "bob",
+     "displayName": "Bob Brown",
+     "emailAddress": "bob@corp.example",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "action": "APPROVED"
+   },
+   {
+    "id": 1004,
+    "createdDate": 1700000600000,
+    "user": {
+     "id": 11,
+     "name": "alice",
+     "slug": "alice",
+     "displayName": "Alice Adams",
+     "emailAddress": "alice@example.com",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "action": "COMMENTED",
+    "commentAction": "ADDED",
+    "comment": {
+     "id": 106,
+     "version": 0,
+     "text": "Update the docs",
+     "author": {
+      "id": 11,
+      "name": "alice",
+      "slug": "alice",
+      "displayName": "Alice Adams",
+      "emailAddress": "alice@example.com",
+      "active": true,
+      "type": "NORMAL"
+     },
+     "createdDate": 1700000600000,
+     "updatedDate": 1700000650000,
+     "severity": "BLOCKER",
+     "state": "RESOLVED",
+     "comments": [],
+     "resolvedDate": 1700000650000,
+     "resolver": {
+      "id": 11,
+      "name": "alice",
+      "slug": "alice",
+      "displayName": "Alice Adams",
+      "emailAddress": "alice@example.com",
+      "active": true,
+      "type": "NORMAL"
+     }
+    }
+   },
+   {
+    "id": 1003,
+    "createdDate": 1700000500000,
+    "user": {
+     "id": 12,
+     "name": "bob",
+     "slug": "bob",
+     "displayName": "Bob Brown",
+     "emailAddress": "bob@corp.example",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "action": "COMMENTED",
+    "commentAction": "ADDED",
+    "commentAnchor": {
+     "path": "README.md",
+     "srcPath": "README.md",
+     "line": 2,
+     "lineType": "REMOVED",
+     "fileType": "FROM",
+     "fromHash": "{{app:root}}",
+     "toHash": "{{app:feat1}}",
+     "diffType": "EFFECTIVE"
+    },
+    "comment": {
+     "id": 105,
+     "version": 0,
+     "text": "Keep this line?",
+     "author": {
+      "id": 12,
+      "name": "bob",
+      "slug": "bob",
+      "displayName": "Bob Brown",
+      "emailAddress": "bob@corp.example",
+      "active": true,
+      "type": "NORMAL"
+     },
+     "createdDate": 1700000500000,
+     "updatedDate": 1700000500000,
+     "severity": "NORMAL",
+     "state": "OPEN",
+     "comments": [],
+     "anchor": {
+      "path": "README.md",
+      "srcPath": "README.md",
+      "line": 2,
+      "lineType": "REMOVED",
+      "fileType": "FROM",
+      "fromHash": "{{app:root}}",
+      "toHash": "{{app:feat1}}",
+      "diffType": "EFFECTIVE"
+     }
+    }
+   },
+   {
+    "id": 1002,
+    "createdDate": 1700000200000,
+    "user": {
+     "id": 13,
+     "name": "jane",
+     "slug": "jane",
+     "displayName": "Jane Citizen",
+     "emailAddress": "jane@corp.example",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "action": "COMMENTED",
+    "commentAction": "ADDED",
+    "comment": {
+     "id": 101,
+     "version": 0,
+     "text": "Why this change?",
+     "author": {
+      "id": 13,
+      "name": "jane",
+      "slug": "jane",
+      "displayName": "Jane Citizen",
+      "emailAddress": "jane@corp.example",
+      "active": true,
+      "type": "NORMAL"
+     },
+     "createdDate": 1700000200000,
+     "updatedDate": 1700000200000,
+     "severity": "NORMAL",
+     "state": "OPEN",
+     "comments": [
+      {
+       "id": 102,
+       "version": 0,
+       "text": "Because the old page broke.",
+       "author": {
+        "id": 11,
+        "name": "alice",
+        "slug": "alice",
+        "displayName": "Alice Adams",
+        "emailAddress": "alice@example.com",
+        "active": true,
+        "type": "NORMAL"
+       },
+       "createdDate": 1700000300000,
+       "updatedDate": 1700000300000,
+       "severity": "NORMAL",
+       "state": "OPEN",
+       "comments": [
+        {
+         "id": 103,
+         "version": 0,
+         "text": "Makes sense.",
+         "author": {
+          "id": 13,
+          "name": "jane",
+          "slug": "jane",
+          "displayName": "Jane Citizen",
+          "emailAddress": "jane@corp.example",
+          "active": true,
+          "type": "NORMAL"
+         },
+         "createdDate": 1700000350000,
+         "updatedDate": 1700000350000,
+         "severity": "NORMAL",
+         "state": "OPEN",
+         "comments": []
+        }
+       ]
+      },
+      {
+       "id": 104,
+       "version": 0,
+       "text": "Add a test for the redirect",
+       "author": {
+        "id": 12,
+        "name": "bob",
+        "slug": "bob",
+        "displayName": "Bob Brown",
+        "emailAddress": "bob@corp.example",
+        "active": true,
+        "type": "NORMAL"
+       },
+       "createdDate": 1700000400000,
+       "updatedDate": 1700000400000,
+       "severity": "BLOCKER",
+       "state": "OPEN",
+       "comments": []
+      }
+     ]
+    }
+   },
+   {
+    "id": 1001,
+    "createdDate": 1700000100000,
+    "user": {
+     "id": 11,
+     "name": "alice",
+     "slug": "alice",
+     "displayName": "Alice Adams",
+     "emailAddress": "alice@example.com",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "action": "OPENED"
+   }
+  ]
+ },
+ "/rest/api/1.0/projects/PRJ/repos/app/pull-requests/2/activities": {
+  "page": [
+   {
+    "id": 2004,
+    "createdDate": 1700001500000,
+    "user": {
+     "id": 12,
+     "name": "bob",
+     "slug": "bob",
+     "displayName": "Bob Brown",
+     "emailAddress": "bob@corp.example",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "action": "MERGED",
+    "commit": {
+     "id": "{{app:merge}}",
+     "displayId": "merge"
+    }
+   },
+   {
+    "id": 2003,
+    "createdDate": 1700001400000,
+    "user": {
+     "id": 12,
+     "name": "bob",
+     "slug": "bob",
+     "displayName": "Bob Brown",
+     "emailAddress": "bob@corp.example",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "action": "APPROVED"
+   },
+   {
+    "id": 2002,
+    "createdDate": 1700001100000,
+    "user": {},
+    "action": "COMMENTED",
+    "commentAction": "ADDED",
+    "comment": {
+     "id": 201,
+     "version": 0,
+     "text": "LGTM from a former teammate",
+     "author": {},
+     "createdDate": 1700001100000,
+     "updatedDate": 1700001100000,
+     "severity": "NORMAL",
+     "state": "OPEN",
+     "comments": []
+    }
+   },
+   {
+    "id": 2001,
+    "createdDate": 1700001000000,
+    "user": {
+     "id": 11,
+     "name": "alice",
+     "slug": "alice",
+     "displayName": "Alice Adams",
+     "emailAddress": "alice@example.com",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "action": "OPENED"
+   }
+  ]
+ },
+ "/rest/api/1.0/projects/PRJ/repos/app/pull-requests/3/activities": {
+  "page": [
+   {
+    "id": 3002,
+    "createdDate": 1700002100000,
+    "user": {
+     "id": 11,
+     "name": "alice",
+     "slug": "alice",
+     "displayName": "Alice Adams",
+     "emailAddress": "alice@example.com",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "action": "COMMENTED",
+    "commentAction": "ADDED",
+    "commentAnchor": {
+     "path": "fork.txt",
+     "fileType": "TO",
+     "fromHash": "{{app:root}}",
+     "toHash": "{{app:fork}}",
+     "diffType": "EFFECTIVE"
+    },
+    "comment": {
+     "id": 301,
+     "version": 0,
+     "text": "Please split this file",
+     "author": {
+      "id": 11,
+      "name": "alice",
+      "slug": "alice",
+      "displayName": "Alice Adams",
+      "emailAddress": "alice@example.com",
+      "active": true,
+      "type": "NORMAL"
+     },
+     "createdDate": 1700002100000,
+     "updatedDate": 1700002100000,
+     "severity": "NORMAL",
+     "state": "OPEN",
+     "comments": [],
+     "anchor": {
+      "path": "fork.txt",
+      "fileType": "TO",
+      "fromHash": "{{app:root}}",
+      "toHash": "{{app:fork}}",
+      "diffType": "EFFECTIVE"
+     }
+    }
+   },
+   {
+    "id": 3001,
+    "createdDate": 1700002000000,
+    "user": {
+     "id": 13,
+     "name": "jane",
+     "slug": "jane",
+     "displayName": "Jane Citizen",
+     "emailAddress": "jane@corp.example",
+     "active": true,
+     "type": "NORMAL"
+    },
+    "action": "OPENED"
+   }
+  ]
+ }
+}

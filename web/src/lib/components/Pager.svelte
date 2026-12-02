@@ -1,7 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
 
-	let { current, more }: { current: number; more: boolean } = $props();
+	let {
+		current,
+		more,
+		labels = ['Newer', 'Older']
+	}: { current: number; more: boolean; labels?: readonly [string, string] } = $props();
 
 	const at = (number: number) => {
 		const url = new URL(page.url.href);
@@ -15,12 +19,12 @@
 {#if current > 1 || more}
 	<nav aria-label="Pages" class="mt-4 flex justify-between gap-4">
 		{#if current > 1}
-			<a href={at(current - 1)} rel="prev" class="button button-quiet">Newer</a>
+			<a href={at(current - 1)} rel="prev" class="button button-quiet">{labels[0]}</a>
 		{:else}
 			<span></span>
 		{/if}
 		{#if more}
-			<a href={at(current + 1)} rel="next" class="button button-quiet">Older</a>
+			<a href={at(current + 1)} rel="next" class="button button-quiet">{labels[1]}</a>
 		{/if}
 	</nav>
 {/if}

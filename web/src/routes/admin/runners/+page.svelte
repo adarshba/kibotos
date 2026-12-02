@@ -34,9 +34,9 @@
 	<title>Runners – kibotos</title>
 </svelte:head>
 
-<div class="mx-auto flex max-w-3xl flex-col gap-10 px-4 py-8 sm:px-6">
+<div class="flex flex-col gap-10">
 	<section aria-labelledby="create-heading">
-		<h1 id="create-heading" class="mb-1 text-2xl font-bold">Runners</h1>
+		<h2 id="create-heading" class="mb-1 text-2xl font-bold">Runners</h2>
 		<p class="mb-4 text-muted">
 			A runner claims queued CI jobs and runs them in containers. It authenticates with a runner
 			token, which can only claim jobs and report on them.
@@ -45,7 +45,7 @@
 		{#if created}
 			{@const env = `KIBOTOS_SERVER_URL=${page.url.origin}\nKIBOTOS_RUNNER_TOKEN=${created.token}`}
 			<div class="mb-6 rounded-md border border-ok bg-surface p-4 sm:p-6" role="status">
-				<h2 class="font-sans font-semibold text-ok">Runner “{created.runner.name}” created</h2>
+				<h3 class="font-sans font-semibold text-ok">Runner “{created.runner.name}” created</h3>
 				<p class="mt-1 mb-3 text-sm">Copy its token now. You won’t be able to see it again.</p>
 				<div class="flex items-stretch overflow-hidden rounded-md border border-line">
 					<input
@@ -95,7 +95,7 @@
 	</section>
 
 	<section aria-labelledby="list-heading">
-		<h2 id="list-heading" class="mb-4 text-xl font-semibold">Registered runners</h2>
+		<h3 id="list-heading" class="mb-4 text-xl font-semibold">Registered runners</h3>
 		{#if data.runners.length}
 			<ul class="divide-y divide-line rounded-md border border-line bg-surface">
 				{#each data.runners as runner (runner.id)}

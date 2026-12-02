@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
 	import { commitHref, issueHref } from '#lib/api.ts';
+	import Attribution from '#lib/components/Attribution.svelte';
 	import CommentThread from '#lib/components/CommentThread.svelte';
 	import LabelChip from '#lib/components/LabelChip.svelte';
 	import { STRATEGIES } from '#lib/constants.ts';
@@ -28,19 +28,6 @@
 		STRATEGIES.find((option) => option.strategy === chosen)?.label.toLowerCase() ?? chosen;
 </script>
 
-{#snippet person(name: string | null)}
-	{#if name}
-		<a
-			href={resolve('/[owner]', { owner: name })}
-			class="rounded-sm font-semibold text-ink hover:underline"
-		>
-			{name}
-		</a>
-	{:else}
-		<span class="font-semibold">A deleted user</span>
-	{/if}
-{/snippet}
-
 <ol class="flex flex-col gap-4" aria-label="Activity">
 	{#each items as item (`${item.kind}-${item.id}`)}
 		{#if item.kind === 'comment'}
@@ -53,7 +40,7 @@
 				class="flex flex-wrap items-center gap-x-1.5 gap-y-1 px-4 text-sm wrap-anywhere text-muted"
 			>
 				<span class="mr-1 size-2 shrink-0 rounded-full bg-line" aria-hidden="true"></span>
-				{@render person(item.actor)}
+				<Attribution name={item.actor} external={item.external_actor} />
 				{#if event.kind === 'closed'}
 					closed this
 				{:else if event.kind === 'reopened'}
@@ -63,9 +50,9 @@
 				{:else if event.kind === 'unlabelled'}
 					removed <LabelChip label={event} /> label
 				{:else if event.kind === 'assigned'}
-					assigned {@render person(event.user)}
+					assigned <Attribution name={event.user} />
 				{:else if event.kind === 'unassigned'}
-					unassigned {@render person(event.user)}
+					unassigned <Attribution name={event.user} />
 				{:else if event.kind === 'milestoned'}
 					{#if event.from && event.to}
 						moved this from milestone <strong class="text-text">{event.from}</strong> to
@@ -92,9 +79,9 @@
 						{event.to.slice(0, 7)}
 					</a>
 				{:else if event.kind === 'reviewer_added'}
-					added {@render person(event.user)} as a reviewer
+					added <Attribution name={event.user} /> as a reviewer
 				{:else if event.kind === 'reviewer_removed'}
-					removed {@render person(event.user)} as a reviewer
+					removed <Attribution name={event.user} /> as a reviewer
 				{:else if event.kind === 'approved'}
 					<strong class="text-ok">approved</strong> this
 				{:else if event.kind === 'unapproved'}

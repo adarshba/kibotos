@@ -32,6 +32,7 @@ check: web
 	cd web && bun run check && bun run lint && bun run test
 
 e2e: build
+	cargo build --release --locked -p kibotos-import --example mock_bitbucket --features mock
 	cd web && bun run test:e2e
 
 db-up:

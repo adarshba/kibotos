@@ -147,6 +147,11 @@
 									Runners
 								</a>
 							</li>
+							<li>
+								<a href={resolve('/admin/imports')} class="block px-4 py-2 hover:bg-band">
+									Imports
+								</a>
+							</li>
 						{/if}
 						<li class="border-t border-line">
 							<button

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { api, branchRev, pipelineHref, pullHref, treeHref } from '#lib/api.ts';
+	import Attribution from '#lib/components/Attribution.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import PipelineStatus from '#lib/components/PipelineStatus.svelte';
@@ -117,16 +117,7 @@
 			/>
 		{/if}
 		<span class="min-w-0 break-words">
-			{#if pull.author}
-				<a
-					href={resolve('/[owner]', { owner: pull.author })}
-					class="rounded-sm font-semibold text-ink hover:underline"
-				>
-					{pull.author}
-				</a>
-			{:else}
-				A deleted user
-			{/if}
+			<Attribution name={pull.author} external={pull.external_author} />
 			wants to merge
 			<a href={treeHref(owner, repo, branchRev(pull.source))} class={branch}>{pull.source}</a>
 			into

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
 	import { ApiError } from '#lib/api.ts';
+	import Attribution from '#lib/components/Attribution.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Html from '#lib/components/Html.svelte';
@@ -74,19 +74,6 @@
 	const link = 'rounded-sm text-ink hover:underline';
 </script>
 
-{#snippet person(name: string | null)}
-	{#if name}
-		<a
-			href={resolve('/[owner]', { owner: name })}
-			class="rounded-sm font-semibold text-ink hover:underline"
-		>
-			{name}
-		</a>
-	{:else}
-		<span class="font-semibold">A deleted user</span>
-	{/if}
-{/snippet}
-
 {#snippet editor(current: Draft)}
 	<Form submit={() => submit(current)} class="flex flex-col gap-3 px-4 py-3">
 		{#snippet children(pending)}
@@ -138,6 +125,15 @@
 		>
 			{item.body}
 		</label>
+		<span class="shrink-0 text-xs text-muted">
+			by
+			<Attribution
+				name={item.author}
+				external={item.external_author}
+				deleted="a deleted user"
+				class="text-ink"
+			/>
+		</span>
 		{#if item.state === 'resolved' && item.resolved_by}
 			<span class="shrink-0 text-xs text-muted">resolved by {item.resolved_by}</span>
 		{/if}
@@ -164,7 +160,7 @@
 			]}
 		>
 			<p class="min-w-0 break-words text-muted">
-				{@render person(current.author)}
+				<Attribution name={current.author} external={current.external_author} />
 				{top ? 'commented' : 'replied'}
 				<a href="#comment-{current.id}" class="rounded-sm hover:underline">
 					<time datetime={current.created_at}>{relativeTime(current.created_at)}</time>
@@ -287,7 +283,9 @@
 		<div class="flex flex-wrap gap-3 border-t border-line px-4 py-2 text-sm">
 			{#if actions.reply}
 				<button type="button" class={link} onclick={() => open('reply', note.id)}>
-					Reply<span class="sr-only"> to {note.author ?? 'this comment'}</span>
+					Reply<span class="sr-only">
+						to {note.author ?? note.external_author ?? 'this comment'}
+					</span>
 				</button>
 			{/if}
 			{#if actions.addTask}

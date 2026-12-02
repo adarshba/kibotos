@@ -1,5 +1,14 @@
-import { HTTP_METHODS } from '#lib/constants.ts';
-import type { CommitSummary, Endpoint, OpenApiDocument, Remote, Repo, Segment } from '#lib/types';
+import { HTTP_METHODS, IMPORT_COUNTS } from '#lib/constants.ts';
+import type {
+	CommitSummary,
+	Endpoint,
+	ImportItem,
+	ImportJob,
+	OpenApiDocument,
+	Remote,
+	Repo,
+	Segment
+} from '#lib/types';
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
@@ -134,3 +143,12 @@ export const headerLines = (headers: Record<string, string>) =>
 	Object.entries(headers)
 		.map(([name, value]) => `${name}: ${value}`)
 		.join('\n');
+
+export const importCounts = (counts: ImportItem['counts']) =>
+	IMPORT_COUNTS.flatMap(([key, noun]) => {
+		const count = counts[key];
+		return count ? [`${count} ${noun}${count === 1 ? '' : 's'}`] : [];
+	}).join(' · ');
+
+export const starter = ({ via, created_by }: Pick<ImportJob, 'via' | 'created_by'>) =>
+	via === 'cli' ? 'from the command line' : `by ${created_by ?? 'a deleted user'}`;

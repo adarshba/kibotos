@@ -10,6 +10,413 @@
 		"version": "0.1.0"
 	},
 	"paths": {
+		"/api/v1/admin/imports": {
+			"get": {
+				"tags": ["imports"],
+				"operationId": "list_imports",
+				"parameters": [
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Imports, newest first, 25 a page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ImportPage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not a site admin, or a token without the admin scope",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["imports"],
+				"operationId": "create_import",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ImportRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"202": {
+						"description": "Bitbucket answered the preflight; the import runs in the background",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ImportJob"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not a site admin, or a token without the admin scope; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "import_running: this project from this server is importing now",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid url (scheme, user info, query, http off this machine, Bitbucket before 7.0, clone links on another address), token (empty, too long, spaces, rejected with 401), project (format, personal ~ key, unreadable, missing) or repo (missing)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"502": {
+						"description": "bitbucket_unreachable: no usable answer from that URL",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/admin/imports/{id}": {
+			"get": {
+				"tags": ["imports"],
+				"operationId": "show_import",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Import id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					},
+					{
+						"name": "status",
+						"in": "query",
+						"description": "pending, imported, updated, unchanged, skipped or failed; every item when left out",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "page",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"format": "int64",
+							"minimum": 1
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The import, its item counts by status, and its items in the order they were found, 100 a page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ImportDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not a site admin, or a token without the admin scope",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid status or page",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/admin/imports/{id}/cancel": {
+			"post": {
+				"tags": ["imports"],
+				"operationId": "cancel_import",
+				"parameters": [
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Import id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"202": {
+						"description": "Cancel requested; the import stops after its current item",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ImportJob"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: not a site admin, or a token without the admin scope; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "not_running: the import has ended",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
 		"/api/v1/admin/runners": {
 			"get": {
 				"tags": ["admin"],
@@ -14453,7 +14860,7 @@
 			},
 			"EventItem": {
 				"type": "object",
-				"required": ["id", "actor", "created_at", "event"],
+				"required": ["id", "actor", "external_actor", "created_at", "event"],
 				"properties": {
 					"actor": {
 						"type": ["string", "null"]
@@ -14464,6 +14871,10 @@
 					},
 					"event": {
 						"$ref": "#/components/schemas/Event"
+					},
+					"external_actor": {
+						"type": ["string", "null"],
+						"description": "Who did it on Bitbucket, when no kibotos user matched"
 					},
 					"id": {
 						"type": "integer",
@@ -14669,6 +15080,180 @@
 					}
 				}
 			},
+			"ImportDetail": {
+				"type": "object",
+				"required": ["job", "counts", "items", "more"],
+				"properties": {
+					"counts": {
+						"$ref": "#/components/schemas/StatusCounts"
+					},
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ImportItem"
+						}
+					},
+					"job": {
+						"$ref": "#/components/schemas/ImportJob"
+					},
+					"more": {
+						"type": "boolean"
+					}
+				}
+			},
+			"ImportItem": {
+				"type": "object",
+				"required": ["kind", "key", "status", "reason", "counts", "target", "updated_at"],
+				"properties": {
+					"counts": {
+						"$ref": "#/components/schemas/ItemCounts"
+					},
+					"key": {
+						"type": "string",
+						"description": "`PRJ`, `PRJ/app`, `PRJ/app#12`, or `PRJ/app#*` when listing the repository's pull requests failed"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/ItemKind"
+					},
+					"reason": {
+						"type": ["string", "null"]
+					},
+					"status": {
+						"$ref": "#/components/schemas/ItemStatus"
+					},
+					"target": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/ItemTarget"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"updated_at": {
+						"type": "string",
+						"format": "date-time"
+					}
+				}
+			},
+			"ImportJob": {
+				"type": "object",
+				"required": [
+					"id",
+					"url",
+					"project",
+					"repo",
+					"via",
+					"status",
+					"error",
+					"created_by",
+					"created_at",
+					"finished_at",
+					"progress"
+				],
+				"properties": {
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"created_by": {
+						"type": ["string", "null"],
+						"description": "Username of the admin who started it; null from the CLI"
+					},
+					"error": {
+						"type": ["string", "null"]
+					},
+					"finished_at": {
+						"type": ["string", "null"],
+						"format": "date-time"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"progress": {
+						"$ref": "#/components/schemas/ImportProgress"
+					},
+					"project": {
+						"type": "string",
+						"description": "The Bitbucket project key"
+					},
+					"repo": {
+						"type": ["string", "null"],
+						"description": "The one repository slug imported, or null for the whole project"
+					},
+					"status": {
+						"$ref": "#/components/schemas/ImportStatus"
+					},
+					"url": {
+						"type": "string",
+						"description": "The Bitbucket base URL"
+					},
+					"via": {
+						"$ref": "#/components/schemas/ImportVia"
+					}
+				}
+			},
+			"ImportPage": {
+				"type": "object",
+				"required": ["imports", "more"],
+				"properties": {
+					"imports": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ImportJob"
+						}
+					},
+					"more": {
+						"type": "boolean"
+					}
+				}
+			},
+			"ImportProgress": {
+				"type": "object",
+				"required": ["done", "total"],
+				"properties": {
+					"done": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"total": {
+						"type": "integer",
+						"format": "int64"
+					}
+				}
+			},
+			"ImportRequest": {
+				"type": "object",
+				"required": ["url", "token", "project"],
+				"properties": {
+					"project": {
+						"type": "string",
+						"description": "The Bitbucket project key, such as PRJ"
+					},
+					"repo": {
+						"type": ["string", "null"],
+						"description": "One repository slug to import instead of the whole project"
+					},
+					"token": {
+						"type": "string",
+						"description": "A Bitbucket HTTP access token; kept in memory for this import only"
+					},
+					"url": {
+						"type": "string",
+						"description": "The Bitbucket base URL: https://, or http:// to this machine only"
+					}
+				}
+			},
+			"ImportStatus": {
+				"type": "string",
+				"enum": ["running", "succeeded", "failed", "canceled", "interrupted"]
+			},
+			"ImportVia": {
+				"type": "string",
+				"enum": ["api", "cli"]
+			},
 			"Issue": {
 				"allOf": [
 					{
@@ -14862,6 +15447,113 @@
 						"type": ["string", "null"]
 					}
 				}
+			},
+			"ItemCounts": {
+				"type": "object",
+				"properties": {
+					"comments": {
+						"type": ["integer", "null"],
+						"format": "int64"
+					},
+					"events": {
+						"type": ["integer", "null"],
+						"format": "int64"
+					},
+					"reviews": {
+						"type": ["integer", "null"],
+						"format": "int64"
+					},
+					"tasks": {
+						"type": ["integer", "null"],
+						"format": "int64"
+					}
+				}
+			},
+			"ItemKind": {
+				"type": "string",
+				"enum": [
+					"project",
+					"repo",
+					"git",
+					"merge_checks",
+					"permissions",
+					"branch_permissions",
+					"default_reviewers",
+					"pull"
+				]
+			},
+			"ItemStatus": {
+				"type": "string",
+				"enum": ["pending", "imported", "updated", "unchanged", "skipped", "failed"]
+			},
+			"ItemTarget": {
+				"oneOf": [
+					{
+						"type": "object",
+						"required": ["org", "page"],
+						"properties": {
+							"org": {
+								"type": "string"
+							},
+							"page": {
+								"type": "string",
+								"enum": ["org"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["owner", "repo", "page"],
+						"properties": {
+							"owner": {
+								"type": "string"
+							},
+							"page": {
+								"type": "string",
+								"enum": ["repo"]
+							},
+							"repo": {
+								"type": "string"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["owner", "repo", "page"],
+						"properties": {
+							"owner": {
+								"type": "string"
+							},
+							"page": {
+								"type": "string",
+								"enum": ["settings"]
+							},
+							"repo": {
+								"type": "string"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["owner", "repo", "number", "page"],
+						"properties": {
+							"number": {
+								"type": "integer",
+								"format": "int64"
+							},
+							"owner": {
+								"type": "string"
+							},
+							"page": {
+								"type": "string",
+								"enum": ["pull"]
+							},
+							"repo": {
+								"type": "string"
+							}
+						}
+					}
+				]
 			},
 			"Job": {
 				"type": "object",
@@ -15918,6 +16610,7 @@
 				"required": [
 					"id",
 					"author",
+					"external_author",
 					"body",
 					"html",
 					"anchor",
@@ -15958,6 +16651,10 @@
 					"edited_at": {
 						"type": ["string", "null"],
 						"format": "date-time"
+					},
+					"external_author": {
+						"type": ["string", "null"],
+						"description": "Who wrote it on Bitbucket, when no kibotos user matched"
 					},
 					"html": {
 						"type": "string"
@@ -16109,6 +16806,7 @@
 					"state",
 					"draft",
 					"author",
+					"external_author",
 					"source",
 					"target",
 					"reviewers",
@@ -16131,6 +16829,10 @@
 					},
 					"draft": {
 						"type": "boolean"
+					},
+					"external_author": {
+						"type": ["string", "null"],
+						"description": "Who wrote it on Bitbucket, when no kibotos user matched"
 					},
 					"number": {
 						"type": "integer",
@@ -16835,6 +17537,36 @@
 				"type": "string",
 				"enum": ["added", "modified", "deleted", "renamed"]
 			},
+			"StatusCounts": {
+				"type": "object",
+				"required": ["pending", "imported", "updated", "unchanged", "skipped", "failed"],
+				"properties": {
+					"failed": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"imported": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"pending": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"skipped": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"unchanged": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"updated": {
+						"type": "integer",
+						"format": "int64"
+					}
+				}
+			},
 			"Strategy": {
 				"type": "string",
 				"enum": ["merge", "squash", "fast_forward"]
@@ -16882,6 +17614,7 @@
 					"id",
 					"comment_id",
 					"author",
+					"external_author",
 					"body",
 					"state",
 					"resolved_by",
@@ -16905,6 +17638,10 @@
 					"comment_id": {
 						"type": ["integer", "null"],
 						"format": "int64"
+					},
+					"external_author": {
+						"type": ["string", "null"],
+						"description": "Who wrote it on Bitbucket, when no kibotos user matched"
 					},
 					"id": {
 						"type": "integer",

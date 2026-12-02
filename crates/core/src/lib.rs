@@ -1,6 +1,7 @@
 mod access;
 mod branch;
 pub mod ci;
+pub mod import;
 mod issue;
 mod name;
 pub mod outbound;

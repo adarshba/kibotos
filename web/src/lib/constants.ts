@@ -6,6 +6,9 @@ import type {
 	FormState,
 	HookEvent,
 	HttpMethod,
+	ImportItemKind,
+	ImportItemStatus,
+	ImportStatus,
 	JobStatus,
 	MatcherKind,
 	PullState,
@@ -205,6 +208,51 @@ export const LOG_PAGE = 1000;
 
 export const PIPELINE_POLL_MS = 2000;
 
+export const IMPORT_POLL_MS = 2000;
+
+export const IMPORT_STATES = {
+	running: { label: 'Running', tone: 'busy' },
+	succeeded: { label: 'Succeeded', tone: 'ok' },
+	failed: { label: 'Failed', tone: 'bad' },
+	canceled: { label: 'Canceled', tone: 'off' },
+	interrupted: { label: 'Interrupted', tone: 'bad' },
+	pending: { label: 'Pending', tone: 'idle' },
+	imported: { label: 'Imported', tone: 'ok' },
+	updated: { label: 'Updated', tone: 'ok' },
+	unchanged: { label: 'Unchanged', tone: 'off' },
+	skipped: { label: 'Skipped', tone: 'warn' }
+} as const satisfies Record<
+	ImportStatus | ImportItemStatus,
+	{ label: string; tone: 'idle' | 'busy' | 'ok' | 'bad' | 'off' | 'warn' }
+>;
+
+export const IMPORT_ITEM_STATES = [
+	'pending',
+	'imported',
+	'updated',
+	'unchanged',
+	'skipped',
+	'failed'
+] as const satisfies readonly ImportItemStatus[];
+
+export const IMPORT_ITEM_KINDS = {
+	project: 'Project',
+	repo: 'Repository',
+	git: 'Git history',
+	merge_checks: 'Merge checks',
+	permissions: 'Permissions',
+	branch_permissions: 'Branch permissions',
+	default_reviewers: 'Default reviewers',
+	pull: 'Pull request'
+} as const satisfies Record<ImportItemKind, string>;
+
+export const IMPORT_COUNTS = [
+	['comments', 'comment'],
+	['tasks', 'task'],
+	['reviews', 'review'],
+	['events', 'event']
+] as const;
+
 export const ERRORS: Readonly<Partial<Record<string, Failure>>> = {
 	bad_credentials: { message: 'That username or password is wrong.' },
 	signup_closed: { message: 'Sign-up is closed. Ask an administrator to create your account.' },
@@ -260,6 +308,14 @@ export const ERRORS: Readonly<Partial<Record<string, Failure>>> = {
 	},
 	team_exists: { message: 'This organization already has a team with that name.', field: 'name' },
 	webhook_disabled: { message: 'This webhook is turned off. Turn it on to send deliveries.' },
+	import_running: {
+		message: 'An import of this project from that server is already running. Open it below.'
+	},
+	not_running: { message: 'This import has already stopped.' },
+	bitbucket_unreachable: {
+		message: 'kibotos can’t reach Bitbucket at that address. Check the URL and try again.',
+		field: 'url'
+	},
 	forbidden: { message: 'You don’t have permission to do that.' },
 	csrf_required: { message: 'The request was blocked. Reload the page and try again.' }
 };

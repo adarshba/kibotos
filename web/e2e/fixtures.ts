@@ -20,6 +20,12 @@ export const SSH_BIND = '127.0.0.1:38122';
 
 export const RECEIVER = 'http://127.0.0.1:38150';
 
+export const BITBUCKET = {
+	url: 'http://127.0.0.1:38160',
+	token: 'BBDC-e2e-0f3c9a7d51b24e68a1c5d7e9b3f80264',
+	project: 'PRJ'
+};
+
 export const received = async (path: string) => {
 	const response = await fetch(`${RECEIVER}/_received`);
 	const hits = (await response.json()) as {

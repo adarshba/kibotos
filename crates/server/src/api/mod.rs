@@ -5,6 +5,7 @@ mod deploy_keys;
 mod files;
 mod history;
 mod images;
+mod imports;
 mod issues;
 mod keys;
 mod labels;
@@ -313,6 +314,9 @@ fn platform() -> OpenApiRouter<AppState> {
         .routes(routes!(deploy_keys::delete))
         .routes(routes!(search::search))
         .routes(routes!(images::image))
+        .routes(routes!(imports::list, imports::create))
+        .routes(routes!(imports::show))
+        .routes(routes!(imports::cancel))
 }
 
 pub fn openapi() -> OpenApi {
@@ -808,6 +812,8 @@ mod tests {
         "DELETE /api/v1/user/keys/{id}",
         "DELETE /api/v1/user/sessions",
         "DELETE /api/v1/user/tokens/{id}",
+        "GET /api/v1/admin/imports",
+        "GET /api/v1/admin/imports/{id}",
         "GET /api/v1/admin/runners",
         "GET /api/v1/image",
         "GET /api/v1/meta",
@@ -872,6 +878,8 @@ mod tests {
         "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}",
         "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}/tasks/{id}",
         "PATCH /api/v1/user",
+        "POST /api/v1/admin/imports",
+        "POST /api/v1/admin/imports/{id}/cancel",
         "POST /api/v1/admin/runners",
         "POST /api/v1/auth/login",
         "POST /api/v1/auth/logout",

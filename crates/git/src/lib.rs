@@ -2,6 +2,7 @@ mod browse;
 mod diff;
 mod history;
 mod hooks;
+mod import;
 mod pull;
 mod service;
 
@@ -23,6 +24,7 @@ pub use self::history::{
     Stats, Tag,
 };
 pub use self::hooks::{adopt_head, head_commit, is_ancestor};
+pub use self::import::{Limits, Pin};
 pub use self::pull::{MergeRequest, Placed, Push, Signer, Snapshot, Tips};
 pub use self::service::{Mode, Service, version};
 
@@ -56,6 +58,12 @@ pub enum Error {
     RefMoved,
     #[error("git merge-base failed: {0}")]
     MergeBase(String),
+    #[error("git fetch failed: {0}")]
+    Fetch(String),
+    #[error("the repository grew past {0} bytes")]
+    TooLarge(u64),
+    #[error("git fetch ran longer than {} s", .0.as_secs())]
+    TimedOut(std::time::Duration),
 }
 
 #[derive(Debug, Clone)]

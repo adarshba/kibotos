@@ -77,12 +77,14 @@ jobs:
           name: web-build
           path: web/build
       - run: cargo build --release --locked
+      - run: cargo build --release --locked -p kibotos-import --example mock_bitbucket --features mock
       - uses: actions/upload-artifact@v7
         with:
           name: kibotos-linux-x86_64
           path: |
             target/release/kibotos
             target/release/kibotos-runner
+            target/release/examples/mock_bitbucket
           if-no-files-found: error
 
   e2e:
@@ -117,7 +119,7 @@ jobs:
         with:
           name: kibotos-linux-x86_64
           path: target/release
-      - run: chmod +x "$KIBOTOS_BIN" "$(dirname "$KIBOTOS_BIN")/kibotos-runner"
+      - run: chmod +x "$KIBOTOS_BIN" "$(dirname "$KIBOTOS_BIN")/kibotos-runner" "$(dirname "$KIBOTOS_BIN")/examples/mock_bitbucket"
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps firefox
       - run: bun run test:e2e

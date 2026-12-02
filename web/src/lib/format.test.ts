@@ -9,11 +9,13 @@ import {
 	endpointsByTag,
 	headerLines,
 	httpLabel,
+	importCounts,
 	labelText,
 	marks,
 	refName,
 	relativeTime,
-	remoteUrl
+	remoteUrl,
+	starter
 } from './format.ts';
 
 describe('compactCount', () => {
@@ -212,5 +214,22 @@ describe('OpenAPI', () => {
 			['other', ['get meta']],
 			['repos', ['get list_repos', 'post create_repo']]
 		]);
+	});
+});
+
+describe('importCounts', () => {
+	test('lists what an item brought over, singular or plural, and leaves out zeros', () => {
+		expect(importCounts({ comments: 3, tasks: 1, reviews: 0, events: 2 })).toBe(
+			'3 comments · 1 task · 2 events'
+		);
+		expect(importCounts({})).toBe('');
+	});
+});
+
+describe('starter', () => {
+	test('names who started an import, and a CLI run by where it ran', () => {
+		expect(starter({ via: 'api', created_by: 'root' })).toBe('by root');
+		expect(starter({ via: 'api', created_by: null })).toBe('by a deleted user');
+		expect(starter({ via: 'cli', created_by: null })).toBe('from the command line');
 	});
 });

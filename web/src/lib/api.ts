@@ -3,6 +3,7 @@ import { goto, refreshAll } from '$app/navigation';
 import { resolve } from '$app/paths';
 import {
 	ERRORS,
+	IMPORT_ITEM_STATES,
 	ISSUE_SEARCH_LIMIT,
 	JOB_STATES,
 	LOG_PAGE,
@@ -30,6 +31,12 @@ import type {
 	Diff,
 	ErrorBody,
 	GrantRequest,
+	ImportDetail,
+	ImportItemTarget,
+	ImportJob,
+	ImportPage,
+	ImportQuery,
+	ImportRequest,
 	Issue,
 	IssuePage,
 	IssueQuery,
@@ -287,6 +294,39 @@ export const pipelineHref = (owner: string, repo: string, id: number, job?: numb
 				id,
 				job
 			});
+
+export const importQuery = (url: URL): ImportQuery => {
+	const status = url.searchParams.get('status');
+	return {
+		status: IMPORT_ITEM_STATES.find((option) => option === status),
+		page: pageOf(url)
+	};
+};
+
+export const importHref = (id: number, query: Partial<ImportQuery> = {}) => {
+	const params = search({ ...query, page: query.page === 1 ? undefined : query.page });
+	return params.size
+		? resolve(`/admin/imports/[id=integer]?${params}`, { id })
+		: resolve('/admin/imports/[id=integer]', { id });
+};
+
+export const rerunHref = ({ url, project, repo }: Pick<ImportJob, 'url' | 'project' | 'repo'>) =>
+	resolve(`/admin/imports?${search({ url, project, repo: repo ?? undefined })}#new-import`);
+
+export const targetHref = (target: ImportItemTarget) => {
+	switch (target.page) {
+		case 'org':
+			return resolve('/[owner]', { owner: target.org });
+		case 'repo':
+			return resolve('/[owner]/[repo]', target);
+		case 'settings':
+			return resolve('/[owner]/[repo]/settings', target);
+		case 'pull':
+			return pullHref(target.owner, target.repo, target.number);
+		default:
+			return target satisfies never;
+	}
+};
 
 export const searchQuery = (url: URL): SearchQuery => {
 	const type = url.searchParams.get('type');
@@ -654,6 +694,12 @@ export const api = {
 	createRunner: (body: RunnerRequest) =>
 		send('POST', '/admin/runners', body).then(read<CreatedRunner>),
 	deleteRunner: (id: number) => send('DELETE', `/admin/runners/${id}`).then(done),
+	imports: (page: number, from: Origin) =>
+		get<ImportPage>(`/admin/imports?${search({ page })}`, from),
+	createImport: (body: ImportRequest) => send('POST', '/admin/imports', body).then(read<ImportJob>),
+	importJob: (id: number, query: ImportQuery, from: Origin) =>
+		get<ImportDetail>(`/admin/imports/${id}?${search(query)}`, from),
+	cancelImport: (id: number) => send('POST', `/admin/imports/${id}/cancel`).then(read<ImportJob>),
 	owner: (name: string) => call('GET', `/owners/${encodeURIComponent(name)}`).then(read<Owner>),
 	myOrgs: () => call('GET', '/user/orgs').then(read<Membership[]>),
 	createOrg: (body: OrgRequest) => send('POST', '/orgs', body).then(read<Org>),

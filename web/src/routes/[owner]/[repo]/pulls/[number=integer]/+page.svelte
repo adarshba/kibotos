@@ -2,6 +2,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, commitHref, loginHref, pullHref, pullNoteActions } from '#lib/api.ts';
+	import Attribution from '#lib/components/Attribution.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Html from '#lib/components/Html.svelte';
@@ -55,7 +56,12 @@
 				class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-band px-4 py-2 text-sm"
 			>
 				<p class="text-muted">
-					<span class="font-semibold text-text">{pull.author ?? 'A deleted user'}</span>
+					<Attribution
+						name={pull.author}
+						external={pull.external_author}
+						plain
+						class="font-semibold text-text"
+					/>
 					opened <time datetime={pull.created_at}>{relativeTime(pull.created_at)}</time>
 				</p>
 				{#if pull.can.edit && !rewrite}

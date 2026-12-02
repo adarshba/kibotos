@@ -1,5 +1,6 @@
 pub mod branch_permissions;
 pub mod default_reviewers;
+pub mod imports;
 pub mod issues;
 pub mod jobs;
 pub mod labels;
@@ -65,6 +66,10 @@ pub enum Error {
     TeamExists,
     #[error("the webhook is disabled; activate it first")]
     HookDisabled,
+    #[error("an import of this project from this server is already running")]
+    ImportRunning,
+    #[error("the import is not running")]
+    NotRunning,
     #[error(transparent)]
     Sqlx(#[from] sqlx::Error),
     #[error(transparent)]

@@ -9,7 +9,7 @@ use crate::{Error, webhooks};
 
 macro_rules! comment_columns {
     () => {
-        "c.id, c.parent_id, c.author_id, o.name as author, c.body, c.path, c.line, c.side,
+        "c.id, c.parent_id, c.author_id, o.name as author, c.external_author, c.body, c.path, c.line, c.side,
         c.commit_sha, c.created_at,
         case when c.updated_at <> c.created_at then c.updated_at end as edited_at"
     };
@@ -17,7 +17,7 @@ macro_rules! comment_columns {
 
 macro_rules! task_columns {
     () => {
-        "t.id, t.comment_id, t.author_id, o.name as author, t.body, t.state,
+        "t.id, t.comment_id, t.author_id, o.name as author, t.external_author, t.body, t.state,
         rb.name as resolved_by, t.resolved_at"
     };
 }
@@ -34,6 +34,7 @@ pub struct Comment {
     pub parent_id: Option<i64>,
     pub author_id: Option<i64>,
     pub author: Option<String>,
+    pub external_author: Option<String>,
     pub body: String,
     pub path: Option<String>,
     pub line: Option<i32>,
@@ -69,6 +70,7 @@ pub struct Task {
     pub comment_id: Option<i64>,
     pub author_id: Option<i64>,
     pub author: Option<String>,
+    pub external_author: Option<String>,
     pub body: String,
     #[sqlx(try_from = "String")]
     pub state: TaskState,

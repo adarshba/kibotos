@@ -24,6 +24,7 @@ ipnet.workspace = true
 kibotos-core.workspace = true
 kibotos-db.workspace = true
 kibotos-git.workspace = true
+kibotos-import.workspace = true
 percent-encoding.workspace = true
 pulldown-cmark.workspace = true
 rand.workspace = true
@@ -50,6 +51,7 @@ utoipa-axum.workspace = true
 
 [dev-dependencies]
 git2.workspace = true
+kibotos-import = { workspace = true, features = ["mock"] }
 tower = { workspace = true, features = ["util"] }
 
 [lints]

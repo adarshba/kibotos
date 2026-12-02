@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { pullHref, pullsHref } from '#lib/api.ts';
+	import Attribution from '#lib/components/Attribution.svelte';
 	import PullState from '#lib/components/PullState.svelte';
 	import { REVIEW_STATES } from '#lib/constants.ts';
 	import { relativeTime } from '#lib/format.ts';
@@ -37,16 +38,13 @@
 						<span class="font-mono break-all">{pull.target}</span>
 						· opened <time datetime={pull.created_at}>{relativeTime(pull.created_at)}</time>
 						by
-						{#if pull.author}
-							<a
-								href={pullsHref(owner, repo, { author: pull.author, state: 'all' })}
-								class="rounded-sm hover:text-ink hover:underline"
-							>
-								{pull.author}
-							</a>
-						{:else}
-							a deleted user
-						{/if}
+						<Attribution
+							name={pull.author}
+							external={pull.external_author}
+							href={(author: string) => pullsHref(owner, repo, { author, state: 'all' })}
+							deleted="a deleted user"
+							class="hover:text-ink"
+						/>
 					</p>
 				</div>
 			</div>

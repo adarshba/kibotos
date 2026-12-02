@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+	'/api/v1/admin/imports': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_imports'];
+		put?: never;
+		post: operations['create_import'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/admin/imports/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['show_import'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/admin/imports/{id}/cancel': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post: operations['cancel_import'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/admin/runners': {
 		parameters: {
 			query?: never;
@@ -1933,6 +1981,8 @@ export interface components {
 			/** Format: date-time */
 			created_at: string;
 			event: components['schemas']['Event'];
+			/** @description Who did it on Bitbucket, when no kibotos user matched */
+			external_actor: string | null;
 			/** Format: int64 */
 			id: number;
 		};
@@ -2011,6 +2061,67 @@ export interface components {
 			/** Format: int32 */
 			old_start: number;
 		};
+		ImportDetail: {
+			counts: components['schemas']['StatusCounts'];
+			items: components['schemas']['ImportItem'][];
+			job: components['schemas']['ImportJob'];
+			more: boolean;
+		};
+		ImportItem: {
+			counts: components['schemas']['ItemCounts'];
+			/** @description `PRJ`, `PRJ/app`, `PRJ/app#12`, or `PRJ/app#*` when listing the repository's pull requests failed */
+			key: string;
+			kind: components['schemas']['ItemKind'];
+			reason: string | null;
+			status: components['schemas']['ItemStatus'];
+			target: components['schemas']['ItemTarget'] | null;
+			/** Format: date-time */
+			updated_at: string;
+		};
+		ImportJob: {
+			/** Format: date-time */
+			created_at: string;
+			/** @description Username of the admin who started it; null from the CLI */
+			created_by: string | null;
+			error: string | null;
+			/** Format: date-time */
+			finished_at: string | null;
+			/** Format: int64 */
+			id: number;
+			progress: components['schemas']['ImportProgress'];
+			/** @description The Bitbucket project key */
+			project: string;
+			/** @description The one repository slug imported, or null for the whole project */
+			repo: string | null;
+			status: components['schemas']['ImportStatus'];
+			/** @description The Bitbucket base URL */
+			url: string;
+			via: components['schemas']['ImportVia'];
+		};
+		ImportPage: {
+			imports: components['schemas']['ImportJob'][];
+			more: boolean;
+		};
+		ImportProgress: {
+			/** Format: int64 */
+			done: number;
+			/** Format: int64 */
+			total: number;
+		};
+		ImportRequest: {
+			/** @description The Bitbucket project key, such as PRJ */
+			project: string;
+			/** @description One repository slug to import instead of the whole project */
+			repo?: string | null;
+			/** @description A Bitbucket HTTP access token; kept in memory for this import only */
+			token: string;
+			/** @description The Bitbucket base URL: https://, or http:// to this machine only */
+			url: string;
+		};
+		/** @enum {string} */
+		ImportStatus: 'running' | 'succeeded' | 'failed' | 'canceled' | 'interrupted';
+		/** @enum {string} */
+		ImportVia: 'api' | 'cli';
 		Issue: components['schemas']['IssueSummary'] & {
 			body: string;
 			can: components['schemas']['Can'];
@@ -2072,6 +2183,54 @@ export interface components {
 			state?: components['schemas']['IssueState'] | null;
 			title?: string | null;
 		};
+		ItemCounts: {
+			/** Format: int64 */
+			comments?: number | null;
+			/** Format: int64 */
+			events?: number | null;
+			/** Format: int64 */
+			reviews?: number | null;
+			/** Format: int64 */
+			tasks?: number | null;
+		};
+		/** @enum {string} */
+		ItemKind:
+			| 'project'
+			| 'repo'
+			| 'git'
+			| 'merge_checks'
+			| 'permissions'
+			| 'branch_permissions'
+			| 'default_reviewers'
+			| 'pull';
+		/** @enum {string} */
+		ItemStatus: 'pending' | 'imported' | 'updated' | 'unchanged' | 'skipped' | 'failed';
+		ItemTarget:
+			| {
+					org: string;
+					/** @enum {string} */
+					page: 'org';
+			  }
+			| {
+					owner: string;
+					/** @enum {string} */
+					page: 'repo';
+					repo: string;
+			  }
+			| {
+					owner: string;
+					/** @enum {string} */
+					page: 'settings';
+					repo: string;
+			  }
+			| {
+					/** Format: int64 */
+					number: number;
+					owner: string;
+					/** @enum {string} */
+					page: 'pull';
+					repo: string;
+			  };
 		Job: {
 			/**
 			 * Format: int32
@@ -2434,6 +2593,8 @@ export interface components {
 			created_at: string;
 			/** Format: date-time */
 			edited_at: string | null;
+			/** @description Who wrote it on Bitbucket, when no kibotos user matched */
+			external_author: string | null;
 			html: string;
 			/** Format: int64 */
 			id: number;
@@ -2491,6 +2652,8 @@ export interface components {
 			/** Format: date-time */
 			created_at: string;
 			draft: boolean;
+			/** @description Who wrote it on Bitbucket, when no kibotos user matched */
+			external_author: string | null;
 			/** Format: int64 */
 			number: number;
 			reviewers: components['schemas']['Reviewer'][];
@@ -2727,6 +2890,20 @@ export interface components {
 		};
 		/** @enum {string} */
 		Status: 'added' | 'modified' | 'deleted' | 'renamed';
+		StatusCounts: {
+			/** Format: int64 */
+			failed: number;
+			/** Format: int64 */
+			imported: number;
+			/** Format: int64 */
+			pending: number;
+			/** Format: int64 */
+			skipped: number;
+			/** Format: int64 */
+			unchanged: number;
+			/** Format: int64 */
+			updated: number;
+		};
 		/** @enum {string} */
 		Strategy: 'merge' | 'squash' | 'fast_forward';
 		Tag: {
@@ -2745,6 +2922,8 @@ export interface components {
 			can_resolve: boolean;
 			/** Format: int64 */
 			comment_id: number | null;
+			/** @description Who wrote it on Bitbucket, when no kibotos user matched */
+			external_author: string | null;
 			/** Format: int64 */
 			id: number;
 			/** Format: date-time */
@@ -2891,6 +3070,318 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	list_imports: {
+		parameters: {
+			query?: {
+				page?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Imports, newest first, 25 a page */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ImportPage'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not a site admin, or a token without the admin scope */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid page */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_import: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ImportRequest'];
+			};
+		};
+		responses: {
+			/** @description Bitbucket answered the preflight; the import runs in the background */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ImportJob'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not a site admin, or a token without the admin scope; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description import_running: this project from this server is importing now */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid url (scheme, user info, query, http off this machine, Bitbucket before 7.0, clone links on another address), token (empty, too long, spaces, rejected with 401), project (format, personal ~ key, unreadable, missing) or repo (missing) */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description bitbucket_unreachable: no usable answer from that URL */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	show_import: {
+		parameters: {
+			query?: {
+				/** @description pending, imported, updated, unchanged, skipped or failed; every item when left out */
+				status?: string;
+				page?: number;
+			};
+			header?: never;
+			path: {
+				/** @description Import id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The import, its item counts by status, and its items in the order they were found, 100 a page */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ImportDetail'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not a site admin, or a token without the admin scope */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid status or page */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	cancel_import: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Import id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Cancel requested; the import stops after its current item */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ImportJob'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: not a site admin, or a token without the admin scope; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_running: the import has ended */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
 	list_runners: {
 		parameters: {
 			query?: never;

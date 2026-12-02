@@ -24,6 +24,8 @@ const {
 	commitHref,
 	commitsHref,
 	compareHref,
+	importHref,
+	importQuery,
 	issueHref,
 	issueQuery,
 	issuesHref,
@@ -37,11 +39,13 @@ const {
 	pullsHref,
 	rawHref,
 	refChoices,
+	rerunHref,
 	safeNext,
 	searchHref,
 	searchQuery,
 	streamedChunk,
 	streamedStatus,
+	targetHref,
 	tidyMatcher,
 	treeHref
 } = await import('./api.ts');
@@ -605,6 +609,98 @@ describe('pipelines', () => {
 		expect(streamedStatus('succeeded')).toBeUndefined();
 		expect(streamedStatus('{"status":"exploded"}')).toBeUndefined();
 		expect(streamedStatus('{"status":"toString"}')).toBeUndefined();
+	});
+});
+
+describe('imports', () => {
+	test('import calls use their own methods and paths, and the token goes only in the start body', async () => {
+		reply = () => Response.json({});
+		await api.imports(2, here);
+		await api.createImport({ url: 'https://bb.test', token: 'BBDC-secret', project: 'PRJ' });
+		await api.importJob(7, { status: 'skipped', page: 1 }, here);
+		await api.importJob(7, { page: 3 }, here);
+		await api.cancelImport(7);
+		expect(
+			requests.map(({ method, url }) => `${method} ${new URL(url).pathname}${new URL(url).search}`)
+		).toEqual([
+			'GET /api/v1/admin/imports?page=2',
+			'POST /api/v1/admin/imports',
+			'GET /api/v1/admin/imports/7?status=skipped&page=1',
+			'GET /api/v1/admin/imports/7?page=3',
+			'POST /api/v1/admin/imports/7/cancel'
+		]);
+		expect(await requests[1]?.json()).toEqual({
+			url: 'https://bb.test',
+			token: 'BBDC-secret',
+			project: 'PRJ'
+		});
+		expect(requests[4]?.headers.get('x-kibotos-csrf')).toBe('1');
+		expect(requests.filter(({ url }) => url.includes('BBDC-secret'))).toEqual([]);
+	});
+
+	test('the report filter keeps known statuses only and page one stays out of links', () => {
+		expect(
+			importQuery(new URL('http://kibotos.test/admin/imports/7?status=failed&page=2'))
+		).toEqual({ status: 'failed', page: 2 });
+		expect(importQuery(new URL('http://kibotos.test/admin/imports/7?status=oops'))).toEqual({
+			status: undefined,
+			page: 1
+		});
+		expect(importHref(7)).toBe('/admin/imports/7');
+		expect(importHref(7, { status: 'skipped', page: 1 })).toBe('/admin/imports/7?status=skipped');
+	});
+
+	test('run again carries the server, project and repository but never a token', () => {
+		const link = new URL(
+			rerunHref({ url: 'https://bb.test/bitbucket', project: 'PRJ', repo: 'app' }),
+			'http://kibotos.test'
+		);
+		expect(link.pathname).toBe('/admin/imports');
+		expect(link.hash).toBe('#new-import');
+		expect([...link.searchParams]).toEqual([
+			['url', 'https://bb.test/bitbucket'],
+			['project', 'PRJ'],
+			['repo', 'app']
+		]);
+		expect([
+			...new URL(
+				rerunHref({ url: 'https://bb.test', project: 'PRJ', repo: null }),
+				'http://kibotos.test'
+			).searchParams.keys()
+		]).toEqual(['url', 'project']);
+	});
+
+	test('each imported item links to the kibotos page it landed on', () => {
+		expect(targetHref({ page: 'org', org: 'prj' })).toBe('/prj');
+		expect(targetHref({ page: 'repo', owner: 'prj', repo: 'app' })).toBe('/prj/app');
+		expect(targetHref({ page: 'settings', owner: 'prj', repo: 'app' })).toBe('/prj/app/settings');
+		expect(targetHref({ page: 'pull', owner: 'prj', repo: 'app', number: 12 })).toBe(
+			'/prj/app/pulls/12'
+		);
+	});
+
+	test('a rejected token lands on the token field and a running import says so', async () => {
+		failWith(422, {
+			code: 'invalid',
+			message: 'Bitbucket rejected this token (401)',
+			field: 'token'
+		});
+		const rejected = await caught(
+			api.createImport({ url: 'https://bb.test', token: 'wrong', project: 'PRJ' })
+		);
+		expect(rejected.field).toBe('token');
+		expect(rejected.message).toBe('Bitbucket rejected this token (401)');
+		failWith(409, { code: 'import_running', message: 'running' });
+		expect(
+			(await caught(api.createImport({ url: 'https://bb.test', token: 't', project: 'PRJ' })))
+				.message
+		).toContain('already running');
+		failWith(502, { code: 'bitbucket_unreachable', message: 'unreachable' });
+		expect(
+			(await caught(api.createImport({ url: 'https://bb.test', token: 't', project: 'PRJ' }))).field
+		).toBe('url');
+		failWith(409, { code: 'not_running', message: 'not running' });
+		expect((await caught(api.cancelImport(7))).message).toBe('This import has already stopped.');
 	});
 });
 

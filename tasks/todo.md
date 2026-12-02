@@ -27,7 +27,7 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
 - [x] 6. Branch permissions and default reviewers, enforced in hooks
 - [x] 7. CI: `.kibotos-ci.yml`, queue, runner (docker executor, opt-in process executor), live logs, PR status
 - [x] 8. Platform: orgs, teams, webhooks, deploy keys, OpenAPI page, search
-- [ ] 9. Bitbucket DC importer
+- [x] 9. Bitbucket DC importer: projects, repos, PRs with comments, tasks, reviews, branch rules; admin UI + CLI
 - [ ] 10. Delivery: container image, compose, backup docs, full Playwright Firefox e2e, final review
 
 ## Deferred
@@ -45,3 +45,7 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
   honouring `no_deletes`/`read_only`, the default-branch guard and PR decline (phase 6 left it out as non-trivial).
 - CI checkouts have no `.git`, jobs share no artifacts or caches, images pull without registry auth, and pipelines
   are never pruned. Any runner runs any repo's jobs, and the queue is FIFO across repos (phase 7 accepted these).
+- Bitbucket import keeps `attachment:` links and `@"user"` mentions as plain text, and reports group grants,
+  `reviewerGroups` and restriction groups instead of mapping them to teams (phase 9 accepted these).
+- Import progress reads "2 of 2 items done" at 100% early in a run because the total grows as items are
+  found; show it as indeterminate while running. A token rejection doesn't move focus back to the token field.

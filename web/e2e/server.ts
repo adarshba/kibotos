@@ -1,10 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { FullConfig } from '@playwright/test';
-import { ADMIN, RECEIVER, SSH_BIND } from './fixtures.ts';
+import { ADMIN, BITBUCKET, RECEIVER, SSH_BIND } from './fixtures.ts';
 
 const run = (command: string, args: string[], env: NodeJS.ProcessEnv = {}, input?: string) => {
 	const done = spawnSync(command, args, {
@@ -44,17 +44,21 @@ const receive = async () => {
 	return server;
 };
 
-const waitUntilReady = async (url: string, server: ReturnType<typeof spawn>) => {
+const waitUntilReady = async (
+	url: string,
+	server: ReturnType<typeof spawn>,
+	headers: HeadersInit = {}
+) => {
 	for (let attempt = 0; attempt < 300; attempt++) {
-		if (server.exitCode !== null) throw new Error(`kibotos serve exited with ${server.exitCode}`);
-		const ready = await fetch(url).then(
+		if (server.exitCode !== null) throw new Error(`${url} server exited with ${server.exitCode}`);
+		const ready = await fetch(url, { headers }).then(
 			(response) => response.ok,
 			() => false
 		);
 		if (ready) return;
 		await new Promise((wake) => setTimeout(wake, 100));
 	}
-	throw new Error(`kibotos did not answer ${url} within 30 seconds`);
+	throw new Error(`nothing answered ${url} within 30 seconds`);
 };
 
 export default async (config: FullConfig) => {
@@ -62,6 +66,13 @@ export default async (config: FullConfig) => {
 		process.env.KIBOTOS_BIN ?? path.join(import.meta.dirname, '../../target/release/kibotos')
 	);
 	const runnerBin = path.join(path.dirname(bin), 'kibotos-runner');
+	const mockBin = path.join(path.dirname(bin), 'examples', 'mock_bitbucket');
+	const missing = [bin, runnerBin, mockBin].filter((file) => !existsSync(file));
+	if (missing.length > 0) {
+		throw new Error(
+			`${missing.join(', ')} not found; run \`make e2e\`, which builds the release binaries and the Bitbucket mock`
+		);
+	}
 	const database = new URL(
 		process.env.DATABASE_URL ?? 'postgres://kibotos:kibotos@127.0.0.1:55432/kibotos'
 	);
@@ -81,6 +92,7 @@ export default async (config: FullConfig) => {
 	run('createdb', [`--maintenance-db=${maintenance}`, name]);
 	let server: ReturnType<typeof spawn> | undefined;
 	let runner: ReturnType<typeof spawn> | undefined;
+	let bitbucket: ReturnType<typeof spawn> | undefined;
 	const receiver = await receive();
 	const stop = async (child: ReturnType<typeof spawn> | undefined) => {
 		if (!child || child.exitCode !== null) return;
@@ -90,6 +102,7 @@ export default async (config: FullConfig) => {
 	};
 	const teardown = async () => {
 		await stop(runner);
+		await stop(bitbucket);
 		await stop(server);
 		await new Promise((closed) => receiver.close(closed));
 		run('dropdb', [`--maintenance-db=${maintenance}`, '--force', '--if-exists', name]);
@@ -104,6 +117,13 @@ export default async (config: FullConfig) => {
 			env,
 			`${ADMIN.password}\n`
 		);
+		bitbucket = spawn(mockBin, [new URL(BITBUCKET.url).host], {
+			env: { ...process.env, KIBOTOS_MOCK_TOKEN: BITBUCKET.token },
+			stdio: 'inherit'
+		});
+		await waitUntilReady(`${BITBUCKET.url}/rest/api/1.0/application-properties`, bitbucket, {
+			authorization: `Bearer ${BITBUCKET.token}`
+		});
 		server = spawn(bin, ['serve'], { env: { ...process.env, ...env }, stdio: 'inherit' });
 		await waitUntilReady(`http://${env.KIBOTOS_BIND}/readyz`, server);
 		const token = run(bin, ['runner-token', 'create', '--name', 'e2e'], env).trimEnd();

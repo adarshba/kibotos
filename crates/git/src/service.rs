@@ -48,7 +48,7 @@ impl Service {
 pub(crate) fn git() -> Command {
     let mut command = Command::new("git");
     command
-        .args(["-c", "receive.fsckObjects=true"])
+        .args(["-c", "transfer.fsckObjects=true"])
         .env_clear()
         .envs(std::env::var_os("PATH").map(|path| ("PATH", path)))
         .env("GIT_CONFIG_NOSYSTEM", "1")

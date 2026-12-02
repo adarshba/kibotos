@@ -13,6 +13,7 @@ publish = false
 kibotos-core = { path = "crates/core" }
 kibotos-db = { path = "crates/db" }
 kibotos-git = { path = "crates/git" }
+kibotos-import = { path = "crates/import" }
 ammonia = "4.2.5"
 anyhow = "1.0.105"
 argon2 = "0.6.0"
@@ -51,6 +52,7 @@ tokio-util = { version = "0.7.20", features = ["io", "rt"] }
 tower = "0.5.3"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+url = "2.5.9"
 utoipa = { version = "6.0.0", features = ["time"] }
 utoipa-axum = "0.3.0"
 

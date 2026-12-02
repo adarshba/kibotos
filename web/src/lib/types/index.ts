@@ -93,7 +93,7 @@ export type TaskState = Schemas['TaskState'];
 export type MergeChecks = Required<Schemas['MergeChecks']>;
 export type Reviewer = Schemas['Reviewer'];
 export type PullSummary = Schemas['PullSummary'];
-export type PullPage = Schemas['PullPage'];
+export type PullPage = Omit<Schemas['PullPage'], 'pulls'> & { pulls: PullSummary[] };
 export type PullCommits = Schemas['PullCommits'];
 export type Task = Schemas['Task'];
 export type Event = Schemas['Event'];
@@ -124,10 +124,11 @@ export type Branch = Schemas['ListedBranch'];
 export type BranchPage = Omit<Schemas['BranchPage'], 'branches'> & { branches: Branch[] };
 
 export type Anchor = Omit<Schemas['Anchor'], 'excerpt'> & { excerpt: SafeHtml[] };
-export type PullComment = Omit<Schemas['PullComment'], 'html' | 'anchor' | 'replies'> & {
+export type PullComment = Omit<Schemas['PullComment'], 'html' | 'anchor' | 'replies' | 'tasks'> & {
 	html: SafeHtml;
 	anchor: Anchor | null;
 	replies: PullComment[];
+	tasks: Task[];
 };
 export type Pull = Sanitised<Schemas['Pull']>;
 export type MergedPull = Sanitised<Schemas['MergedPull']>;
@@ -135,8 +136,9 @@ export type Compare = Omit<Schemas['Compare'], 'diff'> & { diff: Diff };
 export type ActivityItem = (PullComment & { kind: 'comment' }) | (EventItem & { kind: 'event' });
 export type Activity = Omit<Schemas['Activity'], 'items'> & { items: ActivityItem[] };
 
-export type Note = Omit<PullComment, 'anchor' | 'tasks' | 'replies'> &
-	Partial<Pick<PullComment, 'anchor' | 'tasks' | 'replies'>>;
+type Threaded = 'anchor' | 'tasks' | 'replies' | 'external_author';
+
+export type Note = Omit<PullComment, Threaded> & Partial<Pick<PullComment, Threaded>>;
 
 export type NoteActions = {
 	edit: (id: number, body: string) => Promise<unknown>;
@@ -193,6 +195,17 @@ export type CreatedWebhook = Schemas['CreatedWebhook'];
 export type DeployKey = Schemas['DeployKey'];
 export type DeployKeyRequest = Schemas['DeployKeyRequest'];
 
+export type ImportStatus = Schemas['ImportStatus'];
+export type ImportVia = Schemas['ImportVia'];
+export type ImportJob = Schemas['ImportJob'];
+export type ImportPage = Schemas['ImportPage'];
+export type ImportRequest = Schemas['ImportRequest'];
+export type ImportItemKind = Schemas['ItemKind'];
+export type ImportItemStatus = Schemas['ItemStatus'];
+export type ImportItemTarget = Schemas['ItemTarget'];
+export type ImportItem = Schemas['ImportItem'];
+export type ImportDetail = Schemas['ImportDetail'];
+
 export type SearchType = Schemas['SearchType'];
 export type Segment = Schemas['Segment'];
 export type Hit = Schemas['Hit'];
@@ -208,6 +221,8 @@ export type PullQuery = {
 };
 
 export type PipelineQuery = { ref?: string; page: number };
+
+export type ImportQuery = { status?: ImportItemStatus; page: number };
 
 export type SearchQuery = { q: string; type: SearchType; repo?: string; page: number };
 
