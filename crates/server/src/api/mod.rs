@@ -1,4 +1,6 @@
 mod account;
+mod branch_permissions;
+mod default_reviewers;
 mod files;
 mod history;
 mod issues;
@@ -9,6 +11,7 @@ mod repos;
 mod reviews;
 mod tokens;
 
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
 use axum::Router;
@@ -16,7 +19,9 @@ use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
+use kibotos_db::repos::Reader;
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::openapi::{ContentBuilder, OpenApi, Ref, ResponseBuilder};
 use utoipa::{IntoParams, OpenApi as _};
@@ -108,6 +113,45 @@ fn check_required(field: &'static str, value: &str, max: usize) -> Result<(), Ap
     check_len(field, value, max)
 }
 
+const MAX_USERNAME: usize = 63;
+
+async fn users(
+    conn: &mut PgConnection,
+    repo_id: i64,
+    field: &'static str,
+    names: &[String],
+    held: &[String],
+    max: usize,
+) -> Result<Vec<Reader>, AppError> {
+    for name in names {
+        check_len(field, name, MAX_USERNAME)?;
+    }
+    let (kept, added): (Vec<String>, Vec<String>) = names
+        .iter()
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .partition(|name| held.contains(name));
+    if !added.is_empty() && kept.len() + added.len() > max {
+        return Err(AppError::invalid(
+            field,
+            format!("{field} takes at most {max} users"),
+        ));
+    }
+    let mut users = kibotos_db::repos::readers(&mut *conn, repo_id, &added).await?;
+    if let Some(missing) = added
+        .iter()
+        .find(|name| !users.iter().any(|user| &user.username == *name))
+    {
+        return Err(AppError::invalid(
+            field,
+            format!("{missing} is not a user who can read this repository"),
+        ));
+    }
+    users.extend(kibotos_db::repos::named(conn, &kept).await?);
+    Ok(users)
+}
+
 fn state_filter<T: FromStr>(value: Option<&str>, open: T) -> Result<Option<T>, AppError> {
     match value {
         None => Ok(Some(open)),
@@ -179,6 +223,21 @@ pub fn routes() -> (Router<AppState>, OpenApi) {
         .routes(routes!(history::commit))
         .routes(routes!(history::branches))
         .routes(routes!(history::tags))
+        .routes(routes!(
+            branch_permissions::list,
+            branch_permissions::create
+        ))
+        .routes(routes!(
+            branch_permissions::update,
+            branch_permissions::delete
+        ))
+        .routes(routes!(branch_permissions::reorder))
+        .routes(routes!(branch_permissions::preview))
+        .routes(routes!(default_reviewers::list, default_reviewers::create))
+        .routes(routes!(
+            default_reviewers::update,
+            default_reviewers::delete
+        ))
         .routes(routes!(pulls::compare))
         .routes(routes!(pulls::list, pulls::create))
         .routes(routes!(pulls::show, pulls::update))
@@ -642,6 +701,88 @@ mod tests {
         assert_eq!(ids.len(), count, "duplicate operationId in {ids:?}");
     }
 
+    const ROUTES: &[&str] = &[
+        "DELETE /api/v1/repos/{owner}/{name}",
+        "DELETE /api/v1/repos/{owner}/{name}/branch-permissions/{id}",
+        "DELETE /api/v1/repos/{owner}/{name}/collaborators/{username}",
+        "DELETE /api/v1/repos/{owner}/{name}/default-reviewers/{id}",
+        "DELETE /api/v1/repos/{owner}/{name}/issues/{number}/comments/{id}",
+        "DELETE /api/v1/repos/{owner}/{name}/labels/{id}",
+        "DELETE /api/v1/repos/{owner}/{name}/milestones/{id}",
+        "DELETE /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}",
+        "DELETE /api/v1/repos/{owner}/{name}/pulls/{number}/tasks/{id}",
+        "DELETE /api/v1/user/keys/{id}",
+        "DELETE /api/v1/user/sessions",
+        "DELETE /api/v1/user/tokens/{id}",
+        "GET /api/v1/meta",
+        "GET /api/v1/repos",
+        "GET /api/v1/repos/{owner}/{name}",
+        "GET /api/v1/repos/{owner}/{name}/branch-permissions",
+        "GET /api/v1/repos/{owner}/{name}/branch-permissions/preview",
+        "GET /api/v1/repos/{owner}/{name}/branches",
+        "GET /api/v1/repos/{owner}/{name}/commits",
+        "GET /api/v1/repos/{owner}/{name}/commits/{sha}",
+        "GET /api/v1/repos/{owner}/{name}/compare",
+        "GET /api/v1/repos/{owner}/{name}/contents",
+        "GET /api/v1/repos/{owner}/{name}/default-reviewers",
+        "GET /api/v1/repos/{owner}/{name}/issues",
+        "GET /api/v1/repos/{owner}/{name}/issues/{number}",
+        "GET /api/v1/repos/{owner}/{name}/issues/{number}/timeline",
+        "GET /api/v1/repos/{owner}/{name}/labels",
+        "GET /api/v1/repos/{owner}/{name}/members",
+        "GET /api/v1/repos/{owner}/{name}/milestones",
+        "GET /api/v1/repos/{owner}/{name}/pulls",
+        "GET /api/v1/repos/{owner}/{name}/pulls/{number}",
+        "GET /api/v1/repos/{owner}/{name}/pulls/{number}/activity",
+        "GET /api/v1/repos/{owner}/{name}/pulls/{number}/commits",
+        "GET /api/v1/repos/{owner}/{name}/pulls/{number}/diff",
+        "GET /api/v1/repos/{owner}/{name}/raw",
+        "GET /api/v1/repos/{owner}/{name}/refs",
+        "GET /api/v1/repos/{owner}/{name}/tags",
+        "GET /api/v1/user",
+        "GET /api/v1/user/keys",
+        "GET /api/v1/user/repos",
+        "GET /api/v1/user/tokens",
+        "GET /api/v1/users/{username}",
+        "GET /{owner}/{repo}/info/refs",
+        "PATCH /api/v1/repos/{owner}/{name}",
+        "PATCH /api/v1/repos/{owner}/{name}/branch-permissions/{id}",
+        "PATCH /api/v1/repos/{owner}/{name}/default-reviewers/{id}",
+        "PATCH /api/v1/repos/{owner}/{name}/issues/{number}",
+        "PATCH /api/v1/repos/{owner}/{name}/issues/{number}/comments/{id}",
+        "PATCH /api/v1/repos/{owner}/{name}/labels/{id}",
+        "PATCH /api/v1/repos/{owner}/{name}/milestones/{id}",
+        "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}",
+        "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}",
+        "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}/tasks/{id}",
+        "PATCH /api/v1/user",
+        "POST /api/v1/auth/login",
+        "POST /api/v1/auth/logout",
+        "POST /api/v1/auth/signup",
+        "POST /api/v1/repos",
+        "POST /api/v1/repos/{owner}/{name}/branch-permissions",
+        "POST /api/v1/repos/{owner}/{name}/default-reviewers",
+        "POST /api/v1/repos/{owner}/{name}/issues",
+        "POST /api/v1/repos/{owner}/{name}/issues/{number}/comments",
+        "POST /api/v1/repos/{owner}/{name}/labels",
+        "POST /api/v1/repos/{owner}/{name}/markdown",
+        "POST /api/v1/repos/{owner}/{name}/milestones",
+        "POST /api/v1/repos/{owner}/{name}/pulls",
+        "POST /api/v1/repos/{owner}/{name}/pulls/{number}/comments",
+        "POST /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}/tasks",
+        "POST /api/v1/repos/{owner}/{name}/pulls/{number}/decline",
+        "POST /api/v1/repos/{owner}/{name}/pulls/{number}/merge",
+        "POST /api/v1/repos/{owner}/{name}/pulls/{number}/reopen",
+        "POST /api/v1/user/keys",
+        "POST /api/v1/user/tokens",
+        "POST /{owner}/{repo}/git-receive-pack",
+        "POST /{owner}/{repo}/git-upload-pack",
+        "PUT /api/v1/repos/{owner}/{name}/branch-permissions/order",
+        "PUT /api/v1/repos/{owner}/{name}/collaborators/{username}",
+        "PUT /api/v1/repos/{owner}/{name}/pulls/{number}/review",
+        "PUT /api/v1/user/password",
+    ];
+
     #[test]
     fn spec_lists_every_route_with_its_errors() {
         let spec = serde_json::to_value(openapi()).unwrap();
@@ -656,80 +797,7 @@ mod tests {
             })
             .collect();
         routes.sort();
-        assert_eq!(
-            routes,
-            [
-                "DELETE /api/v1/repos/{owner}/{name}",
-                "DELETE /api/v1/repos/{owner}/{name}/collaborators/{username}",
-                "DELETE /api/v1/repos/{owner}/{name}/issues/{number}/comments/{id}",
-                "DELETE /api/v1/repos/{owner}/{name}/labels/{id}",
-                "DELETE /api/v1/repos/{owner}/{name}/milestones/{id}",
-                "DELETE /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}",
-                "DELETE /api/v1/repos/{owner}/{name}/pulls/{number}/tasks/{id}",
-                "DELETE /api/v1/user/keys/{id}",
-                "DELETE /api/v1/user/sessions",
-                "DELETE /api/v1/user/tokens/{id}",
-                "GET /api/v1/meta",
-                "GET /api/v1/repos",
-                "GET /api/v1/repos/{owner}/{name}",
-                "GET /api/v1/repos/{owner}/{name}/branches",
-                "GET /api/v1/repos/{owner}/{name}/commits",
-                "GET /api/v1/repos/{owner}/{name}/commits/{sha}",
-                "GET /api/v1/repos/{owner}/{name}/compare",
-                "GET /api/v1/repos/{owner}/{name}/contents",
-                "GET /api/v1/repos/{owner}/{name}/issues",
-                "GET /api/v1/repos/{owner}/{name}/issues/{number}",
-                "GET /api/v1/repos/{owner}/{name}/issues/{number}/timeline",
-                "GET /api/v1/repos/{owner}/{name}/labels",
-                "GET /api/v1/repos/{owner}/{name}/members",
-                "GET /api/v1/repos/{owner}/{name}/milestones",
-                "GET /api/v1/repos/{owner}/{name}/pulls",
-                "GET /api/v1/repos/{owner}/{name}/pulls/{number}",
-                "GET /api/v1/repos/{owner}/{name}/pulls/{number}/activity",
-                "GET /api/v1/repos/{owner}/{name}/pulls/{number}/commits",
-                "GET /api/v1/repos/{owner}/{name}/pulls/{number}/diff",
-                "GET /api/v1/repos/{owner}/{name}/raw",
-                "GET /api/v1/repos/{owner}/{name}/refs",
-                "GET /api/v1/repos/{owner}/{name}/tags",
-                "GET /api/v1/user",
-                "GET /api/v1/user/keys",
-                "GET /api/v1/user/repos",
-                "GET /api/v1/user/tokens",
-                "GET /api/v1/users/{username}",
-                "GET /{owner}/{repo}/info/refs",
-                "PATCH /api/v1/repos/{owner}/{name}",
-                "PATCH /api/v1/repos/{owner}/{name}/issues/{number}",
-                "PATCH /api/v1/repos/{owner}/{name}/issues/{number}/comments/{id}",
-                "PATCH /api/v1/repos/{owner}/{name}/labels/{id}",
-                "PATCH /api/v1/repos/{owner}/{name}/milestones/{id}",
-                "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}",
-                "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}",
-                "PATCH /api/v1/repos/{owner}/{name}/pulls/{number}/tasks/{id}",
-                "PATCH /api/v1/user",
-                "POST /api/v1/auth/login",
-                "POST /api/v1/auth/logout",
-                "POST /api/v1/auth/signup",
-                "POST /api/v1/repos",
-                "POST /api/v1/repos/{owner}/{name}/issues",
-                "POST /api/v1/repos/{owner}/{name}/issues/{number}/comments",
-                "POST /api/v1/repos/{owner}/{name}/labels",
-                "POST /api/v1/repos/{owner}/{name}/markdown",
-                "POST /api/v1/repos/{owner}/{name}/milestones",
-                "POST /api/v1/repos/{owner}/{name}/pulls",
-                "POST /api/v1/repos/{owner}/{name}/pulls/{number}/comments",
-                "POST /api/v1/repos/{owner}/{name}/pulls/{number}/comments/{id}/tasks",
-                "POST /api/v1/repos/{owner}/{name}/pulls/{number}/decline",
-                "POST /api/v1/repos/{owner}/{name}/pulls/{number}/merge",
-                "POST /api/v1/repos/{owner}/{name}/pulls/{number}/reopen",
-                "POST /api/v1/user/keys",
-                "POST /api/v1/user/tokens",
-                "POST /{owner}/{repo}/git-receive-pack",
-                "POST /{owner}/{repo}/git-upload-pack",
-                "PUT /api/v1/repos/{owner}/{name}/collaborators/{username}",
-                "PUT /api/v1/repos/{owner}/{name}/pulls/{number}/review",
-                "PUT /api/v1/user/password",
-            ]
-        );
+        assert_eq!(routes, ROUTES);
         let login = &spec["paths"]["/api/v1/auth/login"]["post"]["responses"];
         for status in ["200", "400", "401", "403", "429", "500"] {
             assert!(login[status].is_object(), "login {status}");

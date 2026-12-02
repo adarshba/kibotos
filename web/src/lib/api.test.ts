@@ -34,6 +34,7 @@ const {
 	rawHref,
 	refChoices,
 	safeNext,
+	tidyMatcher,
 	treeHref
 } = await import('./api.ts');
 
@@ -411,6 +412,51 @@ describe('pull requests', () => {
 		expect(await api.pull('mira', 'dotfiles', 3).catch(notFound)).toBeUndefined();
 		failWith(403, { code: 'forbidden', message: 'no' });
 		expect((await caught(api.pull('mira', 'dotfiles', 3).catch(notFound))).status).toBe(403);
+	});
+});
+
+describe('branch permissions', () => {
+	test('the preview asks by matcher kind and sends a value only for names and patterns', async () => {
+		reply = () => Response.json({ branches: [], tags: [], more: false });
+		await api.previewMatcher('mira', 'dotfiles', { kind: 'any' });
+		await api.previewMatcher('mira', 'dotfiles', { kind: 'pattern', value: 'release/**' });
+		const [any, pattern] = requests.map((request) => new URL(request.url));
+		expect(any?.pathname).toBe('/api/v1/repos/mira/dotfiles/branch-permissions/preview');
+		expect([...(any?.searchParams ?? [])]).toEqual([['kind', 'any']]);
+		expect(pattern?.searchParams.get('kind')).toBe('pattern');
+		expect(pattern?.searchParams.get('value')).toBe('release/**');
+	});
+
+	test('reordering puts the full id list with the CSRF header', async () => {
+		reply = () => Response.json([]);
+		await api.orderRestrictions('mira', 'dotfiles', { ids: [3, 1, 2] });
+		const [order] = requests;
+		expect(order?.method).toBe('PUT');
+		expect(new URL(order?.url ?? '').pathname).toBe(
+			'/api/v1/repos/mira/dotfiles/branch-permissions/order'
+		);
+		expect(order?.headers.get('x-kibotos-csrf')).toBe('1');
+		expect(await order?.json()).toEqual({ ids: [3, 1, 2] });
+	});
+
+	test('an existing restriction gets a readable conflict message', async () => {
+		failWith(409, { code: 'restriction_exists', message: 'duplicate' });
+		const error = await caught(
+			api.createRestriction('mira', 'dotfiles', {
+				matcher: { kind: 'branch', value: 'main' },
+				kind: 'read_only'
+			})
+		);
+		expect(error.code).toBe('restriction_exists');
+		expect(error.message).toBe('That branch already has this restriction.');
+	});
+
+	test('matcher values are sent without surrounding spaces', () => {
+		expect(tidyMatcher({ kind: 'branch', value: '  main ' })).toEqual({
+			kind: 'branch',
+			value: 'main'
+		});
+		expect(tidyMatcher({ kind: 'any' })).toEqual({ kind: 'any' });
 	});
 });
 

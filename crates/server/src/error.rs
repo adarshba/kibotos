@@ -121,6 +121,7 @@ impl From<kibotos_db::Error> for AppError {
             Error::LabelTaken => "label_taken",
             Error::MilestoneTaken => "milestone_taken",
             Error::PullExists => "pull_exists",
+            Error::RestrictionExists => "restriction_exists",
             Error::Sqlx(_) | Error::Migrate(_) => return AppError::internal(err),
         };
         AppError::Conflict {

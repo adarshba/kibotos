@@ -1,9 +1,14 @@
+use std::collections::BTreeSet;
 use std::error::Error as _;
 
-use kibotos_core::{Check, Event, Facts, PullState, ReviewState, Rules, Strategy, checks};
+use kibotos_core::{
+    Check, Condition, Event, Facts, PullState, Restriction, ReviewState, Rule, Rules, Strategy,
+    applicable, checks, quotas,
+};
 use kibotos_db::pulls::{self, Change, Current, Pull, Snapshot};
-use kibotos_db::repos::Repo;
+use kibotos_db::repos::{self, Reader, Repo};
 use kibotos_db::users::{self, User};
+use kibotos_db::{branch_permissions, default_reviewers};
 use kibotos_git::{MergeRequest, Sha, Signer, Store, Tips};
 use sqlx::{PgConnection, PgPool};
 use tokio::sync::Semaphore;
@@ -120,7 +125,7 @@ async fn catch_up(
 }
 
 #[must_use]
-pub fn facts(pull: &Pull) -> Option<Facts> {
+pub fn facts(pull: &Pull, rules: &[Rule], conditions: &[Condition]) -> Option<Facts> {
     let count = |state| {
         let found = pull
             .summary
@@ -130,13 +135,66 @@ pub fn facts(pull: &Pull) -> Option<Facts> {
             .count();
         u32::try_from(found).unwrap_or(u32::MAX)
     };
+    let approved: Vec<&str> = pull
+        .summary
+        .reviewers
+        .iter()
+        .filter(|reviewer| reviewer.state == ReviewState::Approved)
+        .map(|reviewer| reviewer.username.as_str())
+        .collect();
+    let target = format!("refs/heads/{}", pull.summary.target);
     Some(Facts {
         approvals: count(ReviewState::Approved),
         needs_work: count(ReviewState::NeedsWork),
         open_tasks: u32::try_from(pull.summary.tasks.open).unwrap_or(u32::MAX),
         draft: pull.summary.draft,
         mergeability: pull.mergeability()?,
+        default_reviewers: quotas(
+            conditions,
+            &pull.summary.source,
+            &pull.summary.target,
+            pull.summary.author.as_deref(),
+            &approved,
+        ),
+        target_read_only: applicable(rules, &target).contains(&Restriction::ReadOnly),
     })
+}
+
+pub async fn defaults(
+    conn: &mut PgConnection,
+    repo_id: i64,
+    source: &str,
+    target: &str,
+    author: Option<i64>,
+) -> Result<Vec<Reader>, AppError> {
+    let names: Vec<String> = default_reviewers::conditions(&mut *conn, repo_id)
+        .await?
+        .iter()
+        .filter(|condition| condition.applies(source, target))
+        .flat_map(|condition| condition.reviewers.iter().cloned())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let readers = repos::readers(conn, repo_id, &names).await?;
+    Ok(readers
+        .into_iter()
+        .filter(|reader| Some(reader.id) != author)
+        .collect())
+}
+
+pub async fn add_defaults(
+    conn: &mut PgConnection,
+    repo_id: i64,
+    row: &Current,
+    target: &str,
+    actor: i64,
+) -> Result<(), AppError> {
+    let readers = defaults(&mut *conn, repo_id, &row.source, target, row.author_id).await?;
+    pulls::add_reviewers(conn, repo_id, row.id, actor, &readers).await?;
+    Ok(())
 }
 
 fn signer(user: &User) -> Signer {
@@ -150,11 +208,15 @@ fn signer(user: &User) -> Signer {
     }
 }
 
-fn failed(check: Check) -> String {
+fn failed(check: &Check) -> String {
     match check {
         Check::Approvals { have, need } => format!("{have} of {need} approvals"),
         Check::Tasks { open } => format!("{open} open tasks"),
         Check::NeedsWork { count } => format!("{count} reviewers marked needs work"),
+        Check::DefaultReviewers { have, need, .. } => {
+            format!("{have} of {need} default reviewers approved")
+        }
+        Check::ReadOnly => "the target branch is read-only for you".to_owned(),
         Check::Conflicts => "the merge has conflicts".to_owned(),
         Check::Draft => "the pull request is a draft".to_owned(),
     }
@@ -167,13 +229,18 @@ fn conflict(code: &'static str, message: impl Into<String>) -> AppError {
     }
 }
 
-fn passes(rules: Rules, pull: &Pull) -> Result<(), AppError> {
-    let facts =
-        facts(pull).ok_or_else(|| AppError::internal("an open pull request has no snapshot"))?;
+fn passes(
+    rules: Rules,
+    pull: &Pull,
+    branch_rules: &[Rule],
+    conditions: &[Condition],
+) -> Result<(), AppError> {
+    let facts = facts(pull, branch_rules, conditions)
+        .ok_or_else(|| AppError::internal("an open pull request has no snapshot"))?;
     let blocked: Vec<String> = checks(&rules, &facts)
         .into_iter()
         .filter(|outcome| !outcome.passed)
-        .map(|outcome| failed(outcome.check))
+        .map(|outcome| failed(&outcome.check))
         .collect();
     if blocked.is_empty() {
         Ok(())
@@ -251,10 +318,12 @@ pub async fn merge(
             "the target branch moved; reload and try again",
         ));
     }
+    let branch_rules = branch_permissions::rules(&mut tx, repo.id, Some(merger.id)).await?;
+    let conditions = default_reviewers::conditions(&mut tx, repo.id).await?;
     let pull = pulls::find(db, repo.id, number)
         .await?
         .ok_or(AppError::NotFound)?;
-    passes(rules, &pull)?;
+    passes(rules, &pull, &branch_rules, &conditions)?;
     let author = match (order.strategy, row.author_id) {
         (Strategy::Squash, Some(id)) => users::by_id(db, id)
             .await?
@@ -310,7 +379,7 @@ pub async fn merge(
         "pull request merged"
     );
     let note = if order.delete_source {
-        delete_source(db, store, repo, &row, merger.id, &head).await?
+        delete_source(db, store, repo, &row, merger.id, &head, &branch_rules).await?
     } else {
         None
     };
@@ -327,10 +396,22 @@ async fn delete_source(
     row: &Current,
     merger: i64,
     head: &Sha,
+    rules: &[Rule],
 ) -> Result<Option<String>, AppError> {
     let kept = |reason: &str| Some(format!("{} was kept: {reason}", row.source));
     if row.source == repo.default_branch {
         return Ok(kept("it is the default branch"));
+    }
+    let source = format!("refs/heads/{}", row.source);
+    if let Some(rule) = rules.iter().find(|rule| {
+        !rule.exempt
+            && matches!(rule.kind, Restriction::ReadOnly | Restriction::NoDeletes)
+            && rule.matcher.matches(&source)
+    }) {
+        return Ok(kept(&format!(
+            "branch permission {} prevents deleting it",
+            rule.matcher
+        )));
     }
     let mut tx = db.begin().await?;
     if pulls::other_open_from(&mut tx, repo.id, &row.source, row.id).await? {
@@ -357,6 +438,7 @@ async fn delete_source(
             }
             moved => moved?,
         }
+        add_defaults(&mut tx, repo.id, &stacked, &row.target, merger).await?;
         retargeted.push(stacked.number);
     }
     if !store

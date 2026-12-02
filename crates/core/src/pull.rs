@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::access::wire_enum;
+use crate::branch::Matcher;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -80,24 +81,94 @@ pub struct Rules {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Condition {
+    pub source: Matcher,
+    pub target: Matcher,
+    pub reviewers: Vec<String>,
+    pub required: u8,
+}
+
+impl Condition {
+    #[must_use]
+    pub fn applies(&self, source: &str, target: &str) -> bool {
+        self.source.matches(&format!("refs/heads/{source}"))
+            && self.target.matches(&format!("refs/heads/{target}"))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Quota {
+    pub have: u32,
+    pub need: u32,
+    pub reviewers: Vec<String>,
+}
+
+#[must_use]
+pub fn quotas(
+    conditions: &[Condition],
+    source: &str,
+    target: &str,
+    author: Option<&str>,
+    approved: &[&str],
+) -> Vec<Quota> {
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    conditions
+        .iter()
+        .filter(|condition| condition.applies(source, target))
+        .map(|condition| {
+            let reviewers: Vec<String> = condition
+                .reviewers
+                .iter()
+                .filter(|reviewer| Some(reviewer.as_str()) != author)
+                .cloned()
+                .collect();
+            let have = reviewers
+                .iter()
+                .filter(|reviewer| approved.contains(&reviewer.as_str()))
+                .count();
+            Quota {
+                have: count(have),
+                need: u32::from(condition.required).min(count(reviewers.len())),
+                reviewers,
+            }
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Facts {
     pub approvals: u32,
     pub open_tasks: u32,
     pub needs_work: u32,
     pub draft: bool,
     pub mergeability: Mergeability,
+    pub default_reviewers: Vec<Quota>,
+    pub target_read_only: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Check {
-    Approvals { have: u32, need: u8 },
-    Tasks { open: u32 },
-    NeedsWork { count: u32 },
+    Approvals {
+        have: u32,
+        need: u8,
+    },
+    Tasks {
+        open: u32,
+    },
+    NeedsWork {
+        count: u32,
+    },
+    DefaultReviewers {
+        have: u32,
+        need: u32,
+        reviewers: Vec<String>,
+    },
+    ReadOnly,
     Conflicts,
     Draft,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outcome {
     pub check: Check,
     pub passed: bool,
@@ -105,7 +176,7 @@ pub struct Outcome {
 
 #[must_use]
 pub fn checks(rules: &Rules, facts: &Facts) -> Vec<Outcome> {
-    let mut outcomes = Vec::with_capacity(5);
+    let mut outcomes = Vec::with_capacity(5 + facts.default_reviewers.len());
     if rules.required_approvals > 0 {
         outcomes.push(Outcome {
             check: Check::Approvals {
@@ -129,6 +200,26 @@ pub fn checks(rules: &Rules, facts: &Facts) -> Vec<Outcome> {
                 count: facts.needs_work,
             },
             passed: facts.needs_work == 0,
+        });
+    }
+    for quota in facts
+        .default_reviewers
+        .iter()
+        .filter(|quota| quota.need > 0)
+    {
+        outcomes.push(Outcome {
+            check: Check::DefaultReviewers {
+                have: quota.have,
+                need: quota.need,
+                reviewers: quota.reviewers.clone(),
+            },
+            passed: quota.have >= quota.need,
+        });
+    }
+    if facts.target_read_only {
+        outcomes.push(Outcome {
+            check: Check::ReadOnly,
+            passed: false,
         });
     }
     outcomes.push(Outcome {
@@ -155,6 +246,8 @@ mod tests {
             mergeability: Mergeability::Clean {
                 fast_forward: false,
             },
+            default_reviewers: Vec::new(),
+            target_read_only: false,
         }
     }
 
@@ -288,6 +381,97 @@ mod tests {
         assert_eq!(
             serde_json::to_value(rules).unwrap(),
             serde_json::json!({ "required_approvals": 1, "resolved_tasks": true, "no_needs_work": false })
+        );
+    }
+
+    fn condition(source: Matcher, target: &str, reviewers: &[&str], required: u8) -> Condition {
+        Condition {
+            source,
+            target: Matcher::Branch(target.into()),
+            reviewers: reviewers.iter().map(|name| (*name).to_owned()).collect(),
+            required,
+        }
+    }
+
+    #[test]
+    fn quotas_cap_need_at_the_eligible_reviewers_and_skip_the_author() {
+        let conditions = [
+            condition(Matcher::Any, "main", &["bob", "carol"], 2),
+            condition(
+                Matcher::Pattern("feature/*".into()),
+                "main",
+                &["alice", "dave"],
+                2,
+            ),
+            condition(Matcher::Any, "next", &["erin"], 1),
+            condition(Matcher::Any, "main", &["alice"], 1),
+        ];
+        let quota = |have, need, reviewers: &[&str]| Quota {
+            have,
+            need,
+            reviewers: reviewers.iter().map(|name| (*name).to_owned()).collect(),
+        };
+        assert_eq!(
+            quotas(
+                &conditions,
+                "feature/x",
+                "main",
+                Some("alice"),
+                &["carol", "dave", "erin"]
+            ),
+            [
+                quota(1, 2, &["bob", "carol"]),
+                quota(1, 1, &["dave"]),
+                quota(0, 0, &[]),
+            ]
+        );
+        assert_eq!(
+            quotas(&conditions, "fix", "main", None, &["alice"]),
+            [quota(0, 2, &["bob", "carol"]), quota(1, 1, &["alice"])]
+        );
+        assert_eq!(quotas(&conditions, "fix", "release", None, &[]), []);
+    }
+
+    #[test]
+    fn default_reviewers_and_read_only_targets_add_checks() {
+        let quota = |have, need| Quota {
+            have,
+            need,
+            reviewers: vec!["bob".into(), "carol".into()],
+        };
+        let busy = Facts {
+            default_reviewers: vec![quota(1, 2), quota(0, 0), quota(2, 2)],
+            target_read_only: true,
+            ..facts()
+        };
+        let kinds: Vec<(Check, bool)> = checks(&Rules::default(), &busy)
+            .into_iter()
+            .map(|outcome| (outcome.check, outcome.passed))
+            .collect();
+        let reviewers = vec!["bob".to_owned(), "carol".to_owned()];
+        assert_eq!(
+            kinds,
+            [
+                (
+                    Check::DefaultReviewers {
+                        have: 1,
+                        need: 2,
+                        reviewers: reviewers.clone()
+                    },
+                    false
+                ),
+                (
+                    Check::DefaultReviewers {
+                        have: 2,
+                        need: 2,
+                        reviewers
+                    },
+                    true
+                ),
+                (Check::ReadOnly, false),
+                (Check::Conflicts, true),
+                (Check::Draft, true),
+            ]
         );
     }
 }

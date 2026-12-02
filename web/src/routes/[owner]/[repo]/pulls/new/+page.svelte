@@ -8,6 +8,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import MarkdownEditor from '#lib/components/MarkdownEditor.svelte';
+	import MemberPicker from '#lib/components/MemberPicker.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -48,9 +49,6 @@
 
 	const plural = (count: number, noun: string) =>
 		`${count.toLocaleString('en')} ${noun}${count === 1 ? '' : 's'}`;
-
-	const picker =
-		'flex max-h-64 flex-col gap-1 overflow-y-auto rounded-md border border-line bg-surface p-2';
 </script>
 
 <svelte:head>
@@ -152,23 +150,13 @@
 							{pending ? 'Opening…' : 'Open pull request'}
 						</button>
 					</div>
-					<fieldset class="flex flex-col gap-1 text-sm">
-						<legend class="mb-1 font-semibold">Reviewers</legend>
-						{#if candidates.length}
-							<div class={picker}>
-								{#each candidates as candidate (candidate)}
-									<label class="flex items-center gap-2 break-all">
-										<input type="checkbox" bind:group={reviewers} value={candidate} />
-										{candidate}
-									</label>
-								{/each}
-							</div>
-						{:else}
-							<p class="text-muted">
-								Add collaborators to this repository to ask them for a review.
-							</p>
-						{/if}
-					</fieldset>
+					<MemberPicker
+						name="reviewers"
+						legend="Reviewers"
+						empty="Add collaborators to this repository to ask them for a review."
+						{candidates}
+						bind:selected={reviewers}
+					/>
 				{/snippet}
 			</Form>
 		{/if}

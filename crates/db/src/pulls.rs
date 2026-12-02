@@ -454,6 +454,34 @@ async fn rereview(
     Ok(())
 }
 
+pub async fn add_reviewers(
+    conn: &mut PgConnection,
+    repo_id: i64,
+    pr_id: i64,
+    actor: i64,
+    readers: &[Reader],
+) -> Result<(), Error> {
+    let ids: Vec<i64> = readers.iter().map(|reader| reader.id).collect();
+    let added: Vec<(i64,)> = sqlx::query_as(
+        "insert into pr_reviews (pr_id, reviewer_id)
+        select $1, unnest($2::bigint[])
+        on conflict do nothing
+        returning reviewer_id",
+    )
+    .bind(pr_id)
+    .bind(&ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    let events: Vec<Event> = readers
+        .iter()
+        .filter(|reader| added.iter().any(|(id,)| *id == reader.id))
+        .map(|reader| Event::ReviewerAdded {
+            user: reader.username.clone(),
+        })
+        .collect();
+    record(conn, repo_id, pr_id, Some(actor), &events).await
+}
+
 pub async fn decline(
     conn: &mut PgConnection,
     repo_id: i64,
@@ -1148,6 +1176,67 @@ mod tests {
         .await
         .unwrap_err();
         assert!(matches!(err, Error::PullExists), "{err:?}");
+    }
+
+    #[sqlx::test]
+    async fn add_reviewers_keeps_existing_ones_and_records_only_new_ones(pool: PgPool) {
+        let alice = fixture(&pool, "alice").await;
+        let bob = fixture(&pool, "bob").await;
+        let carol = fixture(&pool, "carol").await;
+        let kibotos = repo(&pool, &alice, "kibotos").await;
+        let number = open(&pool, &kibotos, &alice, "feature", &[bob.id])
+            .await
+            .unwrap();
+        let id = pull(&pool, &kibotos, number).await.summary.id;
+        let mut conn = pool.acquire().await.unwrap();
+        reviews::review(
+            &mut conn,
+            kibotos.id,
+            id,
+            &reader(&bob),
+            ReviewState::Approved,
+            HEAD,
+        )
+        .await
+        .unwrap();
+        add_reviewers(
+            &mut conn,
+            kibotos.id,
+            id,
+            alice.id,
+            &[reader(&bob), reader(&carol)],
+        )
+        .await
+        .unwrap();
+        add_reviewers(&mut conn, kibotos.id, id, alice.id, &[reader(&carol)])
+            .await
+            .unwrap();
+        add_reviewers(&mut conn, kibotos.id, id, alice.id, &[])
+            .await
+            .unwrap();
+        let states: Vec<(String, ReviewState)> = pull(&pool, &kibotos, number)
+            .await
+            .summary
+            .reviewers
+            .into_iter()
+            .map(|reviewer| (reviewer.username, reviewer.state))
+            .collect();
+        assert_eq!(
+            states,
+            [
+                ("bob".to_owned(), ReviewState::Approved),
+                ("carol".to_owned(), ReviewState::Pending)
+            ]
+        );
+        assert_eq!(
+            kinds(&pool, &kibotos, number).await,
+            [
+                Event::Approved,
+                Event::ReviewerAdded {
+                    user: "carol".into()
+                }
+            ]
+        );
     }
 
     #[sqlx::test]

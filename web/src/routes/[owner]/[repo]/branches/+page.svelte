@@ -2,12 +2,19 @@
 	import { branchRev, commitHref, commitsHref, treeHref } from '#lib/api.ts';
 	import Divergence from '#lib/components/Divergence.svelte';
 	import Pager from '#lib/components/Pager.svelte';
+	import { RESTRICTIONS } from '#lib/constants.ts';
 	import { relativeTime } from '#lib/format.ts';
+	import type { RestrictionKind } from '#lib/types';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const { owner, name } = $derived(data.repo);
+
+	const restrictions = (kinds: RestrictionKind[]) =>
+		RESTRICTIONS.filter(({ kind }) => kinds.includes(kind))
+			.map(({ label }) => label)
+			.join(', ');
 
 	const scale = $derived(
 		Math.max(
@@ -42,6 +49,21 @@
 						</a>
 						{#if branch.default}
 							<span class="badge">Default</span>
+						{/if}
+						{#if branch.restrictions.length}
+							{@const rules = restrictions(branch.restrictions)}
+							<span class="inline-flex items-center text-accent" title={rules}>
+								<svg viewBox="0 0 16 16" class="size-4" aria-hidden="true">
+									<rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />
+									<path
+										d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="1.5"
+									/>
+								</svg>
+								<span class="sr-only">Protected: {rules}</span>
+							</span>
 						{/if}
 					</p>
 					<p class="mt-0.5 text-sm break-words text-muted">

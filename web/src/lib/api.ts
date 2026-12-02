@@ -24,6 +24,8 @@ import type {
 	LabelRequest,
 	LabelUpdateRequest,
 	LoginRequest,
+	Matcher,
+	MatcherPreview,
 	MarkdownRequest,
 	Member,
 	MergeRequest,
@@ -52,7 +54,14 @@ import type {
 	RepoDetail,
 	RepoRequest,
 	RepoUpdateRequest,
+	Restriction,
+	RestrictionOrder,
+	RestrictionRequest,
+	RestrictionUpdateRequest,
 	Reviewer,
+	ReviewerCondition,
+	ReviewerConditionRequest,
+	ReviewerConditionUpdateRequest,
 	ReviewRequest,
 	Role,
 	SignupRequest,
@@ -216,6 +225,9 @@ export const compareHref = (
 
 export const atLeast = (role: Role | null, min: Role) =>
 	role !== null && ROLES.indexOf(role) >= ROLES.indexOf(min);
+
+export const tidyMatcher = (matcher: Matcher): Matcher =>
+	matcher.kind === 'any' ? matcher : { kind: matcher.kind, value: matcher.value.trim() };
 
 const isErrorBody = (body: unknown): body is ErrorBody => {
 	if (typeof body !== 'object' || body === null || !('error' in body)) return false;
@@ -453,7 +465,40 @@ export const api = {
 	removeCollaborator: (owner: string, name: string, username: string) =>
 		send('DELETE', `${repoPath(owner, name)}/collaborators/${encodeURIComponent(username)}`).then(
 			done
-		)
+		),
+	restrictions: (owner: string, name: string) =>
+		call('GET', `${repoPath(owner, name)}/branch-permissions`).then(read<Restriction[]>),
+	createRestriction: (owner: string, name: string, body: RestrictionRequest) =>
+		send('POST', `${repoPath(owner, name)}/branch-permissions`, body).then(read<Restriction>),
+	updateRestriction: (owner: string, name: string, id: number, body: RestrictionUpdateRequest) =>
+		send('PATCH', `${repoPath(owner, name)}/branch-permissions/${id}`, body).then(
+			read<Restriction>
+		),
+	deleteRestriction: (owner: string, name: string, id: number) =>
+		send('DELETE', `${repoPath(owner, name)}/branch-permissions/${id}`).then(done),
+	orderRestrictions: (owner: string, name: string, body: RestrictionOrder) =>
+		send('PUT', `${repoPath(owner, name)}/branch-permissions/order`, body).then(
+			read<Restriction[]>
+		),
+	previewMatcher: (owner: string, name: string, matcher: Matcher) =>
+		call('GET', `${repoPath(owner, name)}/branch-permissions/preview?${search(matcher)}`).then(
+			read<MatcherPreview>
+		),
+	reviewerConditions: (owner: string, name: string) =>
+		call('GET', `${repoPath(owner, name)}/default-reviewers`).then(read<ReviewerCondition[]>),
+	createReviewerCondition: (owner: string, name: string, body: ReviewerConditionRequest) =>
+		send('POST', `${repoPath(owner, name)}/default-reviewers`, body).then(read<ReviewerCondition>),
+	updateReviewerCondition: (
+		owner: string,
+		name: string,
+		id: number,
+		body: ReviewerConditionUpdateRequest
+	) =>
+		send('PATCH', `${repoPath(owner, name)}/default-reviewers/${id}`, body).then(
+			read<ReviewerCondition>
+		),
+	deleteReviewerCondition: (owner: string, name: string, id: number) =>
+		send('DELETE', `${repoPath(owner, name)}/default-reviewers/${id}`).then(done)
 };
 
 export const pullNoteActions = (owner: string, name: string, number: number) => {

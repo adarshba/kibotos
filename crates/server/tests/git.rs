@@ -5,7 +5,8 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use kibotos_core::{Event, PullState, Scope, Visibility};
+use kibotos_core::{Event, Matcher, PullState, Restriction, Scope, Visibility};
+use kibotos_db::branch_permissions::{self, NewPermission};
 use kibotos_db::pulls::{self, NewPull};
 use kibotos_db::repos::{self, NewRepo};
 use kibotos_db::ssh_keys::{self, NewKey};
@@ -622,6 +623,215 @@ async fn ssh_push_needs_write_access(db: PgPool) {
     server.ok(
         root.path(),
         &["clone", "git@127.0.0.1:/alice/kibotos.git", "read"],
+    );
+}
+
+async fn protect(
+    db: &PgPool,
+    repo: &repos::Repo,
+    matcher: Matcher,
+    kind: Restriction,
+    exempt: &[i64],
+) -> i64 {
+    let mut conn = db.acquire().await.unwrap();
+    branch_permissions::create(
+        &mut conn,
+        repo.id,
+        NewPermission {
+            matcher: &matcher,
+            kind,
+            exempt,
+        },
+    )
+    .await
+    .unwrap()
+    .id
+}
+
+async fn unprotect(db: &PgPool, repo: &repos::Repo, id: i64) {
+    let mut conn = db.acquire().await.unwrap();
+    assert!(
+        branch_permissions::delete(&mut conn, repo.id, id)
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test]
+async fn branch_permissions_refuse_pushes_over_http_and_ssh(db: PgPool) {
+    let server = start(db).await;
+    let alice = server.user("alice").await;
+    let bob = server.user("bob").await;
+    let carol = server.user("carol").await;
+    let repo = server.repo(&alice, "kibotos").await;
+    for user in [&bob, &carol] {
+        sqlx::query(
+            "insert into collaborators (repo_id, user_id, role) values ($1, $2, 'developer')",
+        )
+        .bind(repo.id)
+        .bind(user.id)
+        .execute(&server.db)
+        .await
+        .unwrap();
+    }
+    let url = |user: &User, token: &str| {
+        server.http_url(Some((&user.username, token)), "alice/kibotos.git")
+    };
+    let alice_url = url(&alice, &server.token(&alice, Scope::RepoWrite).await);
+    let bob_url = url(&bob, &server.token(&bob, Scope::RepoWrite).await);
+    let carol_url = url(&carol, &server.token(&carol, Scope::RepoWrite).await);
+    server.register(&bob, &server.keygen()).await;
+    let ssh_url = server.ssh_url("alice/kibotos.git");
+    let root = tempfile::tempdir().unwrap();
+    let dir = work("work", &root);
+    let commit = |name: &str| {
+        write(&dir, name, name);
+        server.ok(&dir, &["add", "."]);
+        server.ok(&dir, &["commit", "-m", name]);
+    };
+    server.ok(&dir, &["init", "-b", "main"]);
+    commit("a");
+    server.ok(&dir, &["push", &alice_url, "main", "main:release/1"]);
+    let bare = git2::Repository::open_bare(server.bare(&repo)).unwrap();
+    let tip = |name: &str| {
+        bare.find_reference(name)
+            .ok()
+            .and_then(|r| r.target())
+            .map(|oid| oid.to_string())
+    };
+    let head = || {
+        String::from_utf8(server.git(&dir, &["rev-parse", "HEAD"]).stdout)
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+
+    let read_only = protect(
+        &server.db,
+        &repo,
+        Matcher::Branch("main".into()),
+        Restriction::ReadOnly,
+        &[carol.id],
+    )
+    .await;
+    commit("b");
+    let before = tip("refs/heads/main");
+    let refusal = "remote: kibotos: refs/heads/main refused: main is read-only (branch permission \"main\"); ask a repo admin for an exemption";
+    let refused = server.fails(&dir, &["push", &bob_url, "main"]);
+    assert!(refused.contains(refusal), "http: {refused}");
+    let refused = server.fails(&dir, &["push", &ssh_url, "main"]);
+    assert!(refused.contains(refusal), "ssh: {refused}");
+    let refused = server.fails(&dir, &["push", &alice_url, "main"]);
+    assert!(
+        refused.contains(refusal),
+        "owners are not exempt: {refused}"
+    );
+    assert_eq!(tip("refs/heads/main"), before);
+    server.ok(&dir, &["push", &carol_url, "main"]);
+    assert_eq!(tip("refs/heads/main"), Some(head()), "carol is exempt");
+    unprotect(&server.db, &repo, read_only).await;
+
+    protect(
+        &server.db,
+        &repo,
+        Matcher::Pattern("release/*".into()),
+        Restriction::NoDeletes,
+        &[],
+    )
+    .await;
+    let refused = server.fails(&dir, &["push", &bob_url, ":release/1"]);
+    assert!(
+        refused.contains("refs/heads/release/1 refused: release/1 can't be deleted (branch permission \"release/*\")"),
+        "{refused}"
+    );
+    assert!(tip("refs/heads/release/1").is_some());
+
+    protect(
+        &server.db,
+        &repo,
+        Matcher::Any,
+        Restriction::FastForwardOnly,
+        &[],
+    )
+    .await;
+    server.ok(&dir, &["commit", "--amend", "-m", "b rewritten"]);
+    let refused = server.fails(&dir, &["push", "--force", &ssh_url, "main"]);
+    assert!(
+        refused.contains("refs/heads/main refused: main can't be rewritten (branch permission \"any branch\"); pull, then push without --force"),
+        "{refused}"
+    );
+    server.ok(&dir, &["reset", "--hard", "HEAD@{1}"]);
+    commit("c");
+    server.ok(&dir, &["push", &bob_url, "main"]);
+    assert_eq!(tip("refs/heads/main"), Some(head()), "a fast-forward lands");
+
+    protect(
+        &server.db,
+        &repo,
+        Matcher::Branch("main".into()),
+        Restriction::PullRequestOnly,
+        &[],
+    )
+    .await;
+    protect(
+        &server.db,
+        &repo,
+        Matcher::Pattern("refs/tags/**".into()),
+        Restriction::ReadOnly,
+        &[],
+    )
+    .await;
+    commit("d");
+    let refused = server.fails(&dir, &["push", &bob_url, "main", "HEAD:refs/tags/v1"]);
+    for line in [
+        "refs/heads/main refused: main takes changes only through pull requests (branch permission \"main\"); push another branch and open one",
+        "refs/tags/v1 refused: v1 is read-only (branch permission \"refs/tags/**\")",
+    ] {
+        assert!(refused.contains(line), "{refused}");
+    }
+    assert_eq!(tip("refs/tags/v1"), None);
+    server.ok(&dir, &["push", &bob_url, "main:feature"]);
+    assert_eq!(tip("refs/heads/feature"), Some(head()));
+}
+
+#[test]
+fn pre_receive_refuses_the_push_when_the_database_is_down() {
+    let dir = tempfile::tempdir().unwrap();
+    let bare = dir.path().join("kibotos.git");
+    let repo = git2::Repository::init_bare(&bare).unwrap();
+    let tree = repo
+        .find_tree(repo.treebuilder(None).unwrap().write().unwrap())
+        .unwrap();
+    let who = git2::Signature::now("A", "a@example.com").unwrap();
+    let commit = repo.commit(None, &who, &who, "x", &tree, &[]).unwrap();
+
+    let mut hook = Command::new(BIN)
+        .args(["hook", "pre-receive"])
+        .current_dir(&bare)
+        .env_clear()
+        .env(
+            "KIBOTOS_DATABASE_URL",
+            "postgres://kibotos@127.0.0.1:1/kibotos",
+        )
+        .env("KIBOTOS_REPO_ID", "1")
+        .env("KIBOTOS_USER_ID", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(
+        hook.stdin.take().unwrap(),
+        "{} {commit} refs/heads/main",
+        "0".repeat(40)
+    )
+    .unwrap();
+    let output = hook.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("kibotos: could not check branch permissions"),
+        "{stderr}"
     );
 }
 

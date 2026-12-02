@@ -1,13 +1,18 @@
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use clap::{Args, ValueEnum};
+use kibotos_core::{Change, Restriction, Rule, applicable, refuse};
+use kibotos_db::branch_permissions;
 use kibotos_git::Store;
-use sqlx::PgPool;
+use sqlx::{Connection, PgConnection, PgPool};
 use tokio::sync::Semaphore;
 
 use crate::pull;
+
+const RULES_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Default)]
 pub struct HookEnv {
@@ -89,7 +94,7 @@ pub async fn run(args: HookArgs) -> ExitCode {
         }
     };
     match args.name {
-        HookName::PreReceive => pre_receive(&updates),
+        HookName::PreReceive => pre_receive(&args, &updates, Path::new(".")).await,
         HookName::PostReceive => {
             post_receive(&args, &updates, Path::new(".")).await;
             ExitCode::SUCCESS
@@ -97,19 +102,96 @@ pub async fn run(args: HookArgs) -> ExitCode {
     }
 }
 
-fn pre_receive(updates: &[RefUpdate]) -> ExitCode {
-    let mut refused = false;
+async fn pre_receive(args: &HookArgs, updates: &[RefUpdate], git_dir: &Path) -> ExitCode {
+    let mut refused: Vec<String> = updates
+        .iter()
+        .filter_map(|update| {
+            check(update)
+                .err()
+                .map(|reason| format!("{} refused: {reason}", update.name))
+        })
+        .collect();
+    if refused.is_empty() {
+        refused = match permitted(args, updates, git_dir).await {
+            Ok(refused) => refused,
+            Err(err) => {
+                eprintln!(
+                    "kibotos: could not check branch permissions ({err}); nothing was pushed, try again"
+                );
+                return ExitCode::FAILURE;
+            }
+        };
+    }
+    for line in &refused {
+        eprintln!("kibotos: {line}");
+    }
+    if refused.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+async fn load_rules(args: &HookArgs) -> Result<Vec<Rule>, String> {
+    let mut conn = PgConnection::connect(&args.database_url)
+        .await
+        .map_err(|err| err.to_string())?;
+    let rules = branch_permissions::rules(&mut conn, args.repo_id, args.user_id)
+        .await
+        .map_err(|err| err.to_string())?;
+    let _ = conn.close().await;
+    Ok(rules)
+}
+
+async fn permitted(
+    args: &HookArgs,
+    updates: &[RefUpdate],
+    git_dir: &Path,
+) -> Result<Vec<String>, String> {
+    let rules = tokio::time::timeout(RULES_TIMEOUT, load_rules(args))
+        .await
+        .map_err(|_| "the database did not answer within 5 s".to_owned())??;
+    let mut refused = Vec::new();
     for update in updates {
-        if let Err(reason) = check(update) {
-            eprintln!("kibotos: {} refused: {reason}", update.name);
-            refused = true;
+        let kinds = applicable(&rules, &update.name);
+        let change = match (&update.old, &update.new) {
+            (Some(old), Some(new)) => {
+                let forced = refuse(&kinds, Change::Update { forced: false }).is_none()
+                    && kinds.contains(&Restriction::FastForwardOnly)
+                    && !kibotos_git::is_ancestor(git_dir, old, new)
+                        .await
+                        .map_err(|err| err.to_string())?;
+                Change::Update { forced }
+            }
+            (Some(_), None) => Change::Delete,
+            (None, _) => Change::Create,
+        };
+        if let Some(kind) = refuse(&kinds, change) {
+            refused.push(refusal(&rules, &update.name, kind));
         }
     }
-    if refused {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
+    Ok(refused)
+}
+
+fn refusal(rules: &[Rule], refname: &str, kind: Restriction) -> String {
+    let short = refname
+        .strip_prefix("refs/heads/")
+        .or_else(|| refname.strip_prefix("refs/tags/"))
+        .unwrap_or(refname);
+    let rule = rules
+        .iter()
+        .find(|rule| rule.kind == kind && !rule.exempt && rule.matcher.matches(refname))
+        .map_or_else(String::new, |rule| rule.matcher.to_string());
+    let (what, advice) = match kind {
+        Restriction::ReadOnly => ("is read-only", "ask a repo admin for an exemption"),
+        Restriction::NoDeletes => ("can't be deleted", "ask a repo admin for an exemption"),
+        Restriction::FastForwardOnly => ("can't be rewritten", "pull, then push without --force"),
+        Restriction::PullRequestOnly => (
+            "takes changes only through pull requests",
+            "push another branch and open one",
+        ),
+    };
+    format!("{refname} refused: {short} {what} (branch permission \"{rule}\"); {advice}")
 }
 
 async fn post_receive(args: &HookArgs, updates: &[RefUpdate], git_dir: &Path) {
@@ -231,15 +313,82 @@ mod tests {
         }
     }
 
-    #[test]
-    fn pre_receive_refuses_the_whole_push_when_one_ref_is_refused() {
+    fn args(database_url: &str) -> HookArgs {
+        HookArgs {
+            name: HookName::PreReceive,
+            database_url: database_url.to_owned(),
+            repo_id: 1,
+            user_id: Some(1),
+            data_dir: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn pre_receive_refuses_the_whole_push_when_one_ref_is_refused() {
         let input = format!(
             "{ZERO_OID} {a} refs/heads/main\n{ZERO_OID} {a} refs/pull/1/head\n",
             a = "a".repeat(40)
         );
         let updates = read_updates(input.as_bytes()).unwrap();
-        assert_eq!(pre_receive(&updates), ExitCode::FAILURE);
-        assert_eq!(pre_receive(&updates[..1]), ExitCode::SUCCESS);
+        let unreachable = args("postgres://kibotos@127.0.0.1:1/kibotos");
+        assert_eq!(
+            pre_receive(&unreachable, &updates, Path::new(".")).await,
+            ExitCode::FAILURE
+        );
         assert!(read_updates("garbage\n".as_bytes()).is_err());
+    }
+
+    #[tokio::test]
+    async fn pre_receive_fails_closed_without_the_database() {
+        let updates = [update("refs/heads/main")];
+        for url in ["postgres://kibotos@127.0.0.1:1/kibotos", "not a url"] {
+            assert_eq!(
+                pre_receive(&args(url), &updates, Path::new(".")).await,
+                ExitCode::FAILURE,
+                "{url}"
+            );
+        }
+    }
+
+    #[test]
+    fn refusals_name_the_ref_the_reason_and_the_first_rule_by_position() {
+        let rule = |value: &str, kind, exempt| Rule {
+            matcher: kibotos_core::Matcher::Pattern(value.to_owned()),
+            kind,
+            exempt,
+        };
+        let rules = [
+            rule("ma*", Restriction::ReadOnly, true),
+            rule("m*", Restriction::ReadOnly, false),
+            rule("main", Restriction::ReadOnly, false),
+            rule("main", Restriction::NoDeletes, false),
+            rule("v*", Restriction::FastForwardOnly, false),
+            rule("*", Restriction::PullRequestOnly, false),
+        ];
+        let cases = [
+            (
+                "refs/heads/main",
+                Restriction::ReadOnly,
+                "refs/heads/main refused: main is read-only (branch permission \"m*\"); ask a repo admin for an exemption",
+            ),
+            (
+                "refs/heads/main",
+                Restriction::NoDeletes,
+                "refs/heads/main refused: main can't be deleted (branch permission \"main\"); ask a repo admin for an exemption",
+            ),
+            (
+                "refs/tags/v1",
+                Restriction::FastForwardOnly,
+                "refs/tags/v1 refused: v1 can't be rewritten (branch permission \"v*\"); pull, then push without --force",
+            ),
+            (
+                "refs/heads/a/b",
+                Restriction::PullRequestOnly,
+                "refs/heads/a/b refused: a/b takes changes only through pull requests (branch permission \"*\"); push another branch and open one",
+            ),
+        ];
+        for (refname, kind, want) in cases {
+            assert_eq!(refusal(&rules, refname, kind), want);
+        }
     }
 }

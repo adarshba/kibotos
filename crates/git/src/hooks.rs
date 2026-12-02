@@ -2,9 +2,11 @@ use std::fs::Permissions;
 use std::io::{self, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
+use std::process::Stdio;
 
 use git2::Repository;
 use tempfile::NamedTempFile;
+use tokio::process::Command;
 use tokio::task;
 
 use crate::{Error, Store};
@@ -95,9 +97,43 @@ pub fn adopt_head(git_dir: &Path, pushed: &[&str]) -> Result<String, Error> {
     }
 }
 
+// No env_clear(): inside pre-receive, receive-pack points GIT_OBJECT_DIRECTORY at the quarantine
+// that holds the pushed objects. See git-receive-pack(1), "QUARANTINE ENVIRONMENT".
+pub async fn is_ancestor(git_dir: &Path, old: &str, new: &str) -> Result<bool, Error> {
+    let git = |args: &[&str]| {
+        Command::new("git")
+            .arg("--git-dir")
+            .arg(git_dir)
+            .args(args)
+            .stdin(Stdio::null())
+            .kill_on_drop(true)
+            .output()
+    };
+    for oid in [old, new] {
+        let peeled = git(&["cat-file", "-t", &format!("{oid}^{{}}")]).await?;
+        if !peeled.status.success() {
+            return Err(Error::MergeBase(
+                String::from_utf8_lossy(&peeled.stderr).trim().to_owned(),
+            ));
+        }
+        if peeled.stdout.trim_ascii() != b"commit" {
+            return Ok(false);
+        }
+    }
+    let output = git(&["merge-base", "--is-ancestor", old, new]).await?;
+    match output.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(Error::MergeBase(
+            String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Sandbox;
 
     async fn repo() -> (tempfile::TempDir, Store, std::path::PathBuf) {
         let dir = tempfile::tempdir().unwrap();
@@ -235,6 +271,46 @@ mod tests {
             "feature/x",
             "converges"
         );
+    }
+
+    #[tokio::test]
+    async fn is_ancestor_tells_fast_forwards_from_rewrites() {
+        let sandbox = Sandbox::new().await;
+        let base = sandbox.commit("main", &[], &[], 1, "base");
+        let next = sandbox.commit("main", &[base], &[], 2, "next");
+        let other = sandbox.commit("other", &[base], &[], 3, "other");
+        let path = sandbox.repo.path().to_owned();
+        let check = |old: git2::Oid, new: git2::Oid| {
+            let path = path.clone();
+            async move {
+                is_ancestor(&path, &old.to_string(), &new.to_string())
+                    .await
+                    .unwrap()
+            }
+        };
+        assert!(check(base, next).await);
+        assert!(check(next, next).await);
+        assert!(!check(next, base).await);
+        assert!(!check(next, other).await);
+        let repo = Repository::open(&path).unwrap();
+        let tree = repo.find_commit(next).unwrap().tree_id();
+        let tag = repo
+            .tag_annotation_create(
+                "t",
+                &repo.find_object(tree, None).unwrap(),
+                &git2::Signature::now("A", "a@example.com").unwrap(),
+                "t",
+            )
+            .unwrap();
+        let blob = repo.blob(b"blob\n").unwrap();
+        for (old, new) in [(tree, next), (next, tree), (tag, next), (next, blob)] {
+            assert!(
+                !check(old, new).await,
+                "{old} -> {new} is not a fast-forward"
+            );
+        }
+        let missing = is_ancestor(&path, &"1".repeat(40), &next.to_string()).await;
+        assert!(matches!(missing, Err(Error::MergeBase(_))), "{missing:?}");
     }
 
     #[tokio::test]

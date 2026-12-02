@@ -100,6 +100,70 @@ export interface paths {
 		patch: operations['update'];
 		trace?: never;
 	};
+	'/api/v1/repos/{owner}/{name}/branch-permissions': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_branch_permissions'];
+		put?: never;
+		post: operations['create_branch_permission'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/branch-permissions/order': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put: operations['reorder_branch_permissions'];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/branch-permissions/preview': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['preview_branch_permission'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/branch-permissions/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete: operations['delete_branch_permission'];
+		options?: never;
+		head?: never;
+		patch: operations['update_branch_permission'];
+		trace?: never;
+	};
 	'/api/v1/repos/{owner}/{name}/branches': {
 		parameters: {
 			query?: never;
@@ -194,6 +258,38 @@ export interface paths {
 		options?: never;
 		head?: never;
 		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/default-reviewers': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get: operations['list_default_reviewers'];
+		put?: never;
+		post: operations['create_default_reviewers'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/repos/{owner}/{name}/default-reviewers/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		delete: operations['delete_default_reviewers'];
+		options?: never;
+		head?: never;
+		patch: operations['update_default_reviewers'];
 		trace?: never;
 	};
 	'/api/v1/repos/{owner}/{name}/issues': {
@@ -888,7 +984,7 @@ export interface components {
 			name: string;
 		};
 		BranchPage: {
-			branches: components['schemas']['Branch'][];
+			branches: components['schemas']['ListedBranch'][];
 			more: boolean;
 		};
 		Can: {
@@ -898,7 +994,14 @@ export interface components {
 			triage: boolean;
 		};
 		/** @enum {string} */
-		CheckKind: 'approvals' | 'tasks' | 'needs_work' | 'conflicts' | 'draft';
+		CheckKind:
+			| 'approvals'
+			| 'tasks'
+			| 'needs_work'
+			| 'default_reviewers'
+			| 'read_only'
+			| 'conflicts'
+			| 'draft';
 		CollaboratorRequest: {
 			role: components['schemas']['Role'];
 		};
@@ -1229,12 +1332,37 @@ export interface components {
 		};
 		/** @enum {string} */
 		LineKind: 'context' | 'added' | 'removed';
+		ListedBranch: components['schemas']['Branch'] & {
+			/** @description Branch permission kinds on this branch for anyone not exempt, without who is exempt */
+			restrictions: components['schemas']['RestrictionKind'][];
+		};
 		LoginRequest: {
 			login: string;
 			password: string;
 		};
 		MarkdownRequest: {
 			text: string;
+		};
+		Matcher:
+			| {
+					/** @enum {string} */
+					kind: 'any';
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'branch';
+					value: string;
+			  }
+			| {
+					/** @enum {string} */
+					kind: 'pattern';
+					value: string;
+			  };
+		MatcherPreview: {
+			branches: string[];
+			/** @description More than 100 refs match */
+			more: boolean;
+			tags: string[];
 		};
 		Member: {
 			display_name: string;
@@ -1244,16 +1372,18 @@ export interface components {
 		MergeCheck: {
 			/**
 			 * Format: int32
-			 * @description Approvals given, open tasks or needs-work reviews; null for conflicts and draft
+			 * @description Approvals given (all, or by default reviewers), open tasks or needs-work reviews; null for `read_only`, conflicts and draft
 			 */
 			have: number | null;
 			kind: components['schemas']['CheckKind'];
 			/**
 			 * Format: int32
-			 * @description Approvals needed, or 0 for tasks and needs work; null for conflicts and draft
+			 * @description Approvals needed, or 0 for tasks and needs work; null for `read_only`, conflicts and draft
 			 */
 			need: number | null;
 			passed: boolean;
+			/** @description The default reviewers a `default_reviewers` check counts, never the author; empty for other checks */
+			reviewers: string[];
 		};
 		MergeChecks: {
 			no_needs_work: boolean;
@@ -1522,6 +1652,34 @@ export interface components {
 			merge_checks?: components['schemas']['MergeChecks'] | null;
 			visibility?: components['schemas']['Visibility'] | null;
 		};
+		Restriction: {
+			/** Format: date-time */
+			created_at: string;
+			/** @description Usernames the restriction does not apply to */
+			exempt: string[];
+			/** Format: int64 */
+			id: number;
+			kind: components['schemas']['RestrictionKind'];
+			matcher: components['schemas']['Matcher'];
+		};
+		/** @enum {string} */
+		RestrictionKind: 'read_only' | 'no_deletes' | 'fast_forward_only' | 'pull_request_only';
+		RestrictionOrder: {
+			/** @description Every restriction id of the repository, once, in the new order */
+			ids: number[];
+		};
+		RestrictionRequest: {
+			/** @description Usernames who can read the repository, at most 50 */
+			exempt?: string[] | null;
+			kind: components['schemas']['RestrictionKind'];
+			matcher: components['schemas']['Matcher'];
+		};
+		RestrictionUpdateRequest: {
+			/** @description Replaces the exempt set */
+			exempt?: string[] | null;
+			kind?: components['schemas']['RestrictionKind'] | null;
+			matcher?: components['schemas']['Matcher'] | null;
+		};
 		ReviewRequest: {
 			state: components['schemas']['ReviewState'];
 		};
@@ -1533,6 +1691,39 @@ export interface components {
 			/** Format: date-time */
 			updated_at: string;
 			username: string;
+		};
+		ReviewerCondition: {
+			/** Format: date-time */
+			created_at: string;
+			/** Format: int64 */
+			id: number;
+			/** Format: int32 */
+			required_approvals: number;
+			/** @description Usernames, at most 20 */
+			reviewers: string[];
+			source: components['schemas']['Matcher'];
+			target: components['schemas']['Matcher'];
+		};
+		ReviewerConditionRequest: {
+			/**
+			 * Format: int32
+			 * @description How many of these reviewers must approve, at most their number; the author never counts
+			 */
+			required_approvals: number;
+			/** @description Usernames who can read the repository, 1 to 20 */
+			reviewers: string[];
+			/** @description Branches the pull request comes from */
+			source: components['schemas']['Matcher'];
+			/** @description Branches the pull request goes into */
+			target: components['schemas']['Matcher'];
+		};
+		ReviewerConditionUpdateRequest: {
+			/** Format: int32 */
+			required_approvals?: number | null;
+			/** @description Replaces the reviewers */
+			reviewers?: string[] | null;
+			source?: components['schemas']['Matcher'] | null;
+			target?: components['schemas']['Matcher'] | null;
 		};
 		/** @enum {string} */
 		Role: 'reporter' | 'developer' | 'maintainer' | 'owner';
@@ -2234,6 +2425,499 @@ export interface operations {
 			};
 		};
 	};
+	list_branch_permissions: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Restrictions in order; every one that matches a ref applies to everyone not exempt from it, owners and admins included */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Restriction'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_branch_permission: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RestrictionRequest'];
+			};
+		};
+		responses: {
+			/** @description Restriction added last; pushes and merges honour it at once */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Restriction'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description restriction_exists: the same matcher and kind */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid matcher (empty, whitespace or NUL, over 255 characters, not a branch name, or the repository has 100), or exempt (unknown, cannot read, over 50) */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	reorder_branch_permissions: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RestrictionOrder'];
+			};
+		};
+		responses: {
+			/** @description Restrictions in the new order, which decides the rule a refused push names */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Restriction'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid ids: not exactly the current restriction ids */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	preview_branch_permission: {
+		parameters: {
+			query?: {
+				/** @description any, branch or pattern */
+				kind?: string;
+				/** @description The branch name or pattern; empty for any */
+				value?: string;
+			};
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The first 100 branches, then tags, that the matcher catches, by name */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['MatcherPreview'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid matcher */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	delete_branch_permission: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Restriction id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Restriction removed */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the restriction */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	update_branch_permission: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Restriction id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RestrictionUpdateRequest'];
+			};
+		};
+		responses: {
+			/** @description Updated restriction; exempt, when sent, replaces the set */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['Restriction'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the restriction */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description restriction_exists: the same matcher and kind */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid matcher or exempt */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
 	branches: {
 		parameters: {
 			query?: {
@@ -2250,7 +2934,7 @@ export interface operations {
 		};
 		requestBody?: never;
 		responses: {
-			/** @description Branches, the default first, then by newest commit and name, 50 per page, each with its commits ahead of and behind the default branch (null for the default itself or when it does not exist) */
+			/** @description Branches, the default first, then by newest commit and name, 50 per page, each with its commits ahead of and behind the default branch (null for the default itself or when it does not exist) and the branch permission kinds on it */
 			200: {
 				headers: {
 					[name: string]: unknown;
@@ -2749,6 +3433,314 @@ export interface operations {
 				};
 			};
 			/** @description invalid ref or path */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	list_default_reviewers: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Default reviewer conditions, oldest first, with every configured reviewer; only those who can still read the repository are added to pull requests */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ReviewerCondition'][];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	create_default_reviewers: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ReviewerConditionRequest'];
+			};
+		};
+		responses: {
+			/** @description Condition added; new and retargeted pull requests from source into target get its reviewers, and merging waits for required_approvals of them */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ReviewerCondition'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid source or target (the repository has 50 conditions), reviewers (empty, unknown, cannot read, over 20) or required_approvals (over the reviewers) */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	delete_default_reviewers: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Condition id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Condition removed; reviewers it added stay on their pull requests */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the condition */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description internal */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+		};
+	};
+	update_default_reviewers: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Owner name */
+				owner: string;
+				/** @description Repository name */
+				name: string;
+				/** @description Condition id */
+				id: number;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ReviewerConditionUpdateRequest'];
+			};
+		};
+		responses: {
+			/** @description Updated condition; open pull requests are checked against it at once */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ReviewerCondition'];
+				};
+			};
+			/** @description bad_request: malformed JSON, path or query */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description unauthenticated */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description forbidden: below maintainer, or the token lacks repo:write; or csrf_required */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description not_found: the repository or the condition */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ErrorBody'];
+				};
+			};
+			/** @description invalid source, target, reviewers or required_approvals */
 			422: {
 				headers: {
 					[name: string]: unknown;

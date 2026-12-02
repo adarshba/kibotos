@@ -20,7 +20,7 @@ pub use self::history::{
     Annotation, Branch, Commit, CommitSummary, Comparison, Divergence, Listing, Log, Person, Sha,
     Stats, Tag,
 };
-pub use self::hooks::adopt_head;
+pub use self::hooks::{adopt_head, is_ancestor};
 pub use self::pull::{MergeRequest, Placed, Push, Signer, Snapshot, Tips};
 pub use self::service::{Mode, Service, version};
 
@@ -52,6 +52,8 @@ pub enum Error {
     NotFastForward,
     #[error("the branch moved while it was being updated")]
     RefMoved,
+    #[error("git merge-base failed: {0}")]
+    MergeBase(String),
 }
 
 #[derive(Debug, Clone)]

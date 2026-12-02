@@ -357,6 +357,17 @@ pub async fn readers(
     Ok(readers)
 }
 
+pub async fn named(conn: &mut PgConnection, usernames: &[String]) -> Result<Vec<Reader>, Error> {
+    let users = sqlx::query_as(
+        "select u.id, o.name as username from users u join owners o on o.id = u.id
+        where o.name = any($1) order by username",
+    )
+    .bind(usernames)
+    .fetch_all(conn)
+    .await?;
+    Ok(users)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

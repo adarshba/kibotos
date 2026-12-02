@@ -733,6 +733,705 @@
 				]
 			}
 		},
+		"/api/v1/repos/{owner}/{name}/branch-permissions": {
+			"get": {
+				"tags": ["branch-permissions"],
+				"operationId": "list_branch_permissions",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Restrictions in order; every one that matches a ref applies to everyone not exempt from it, owners and admins included",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Restriction"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["branch-permissions"],
+				"operationId": "create_branch_permission",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RestrictionRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Restriction added last; pushes and merges honour it at once",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Restriction"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "restriction_exists: the same matcher and kind",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid matcher (empty, whitespace or NUL, over 255 characters, not a branch name, or the repository has 100), or exempt (unknown, cannot read, over 50)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/branch-permissions/order": {
+			"put": {
+				"tags": ["branch-permissions"],
+				"operationId": "reorder_branch_permissions",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RestrictionOrder"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Restrictions in the new order, which decides the rule a refused push names",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/Restriction"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid ids: not exactly the current restriction ids",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/branch-permissions/preview": {
+			"get": {
+				"tags": ["branch-permissions"],
+				"operationId": "preview_branch_permission",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "kind",
+						"in": "query",
+						"description": "any, branch or pattern",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "value",
+						"in": "query",
+						"description": "The branch name or pattern; empty for any",
+						"required": false,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The first 100 branches, then tags, that the matcher catches, by name",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MatcherPreview"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid matcher",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/branch-permissions/{id}": {
+			"delete": {
+				"tags": ["branch-permissions"],
+				"operationId": "delete_branch_permission",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Restriction id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Restriction removed"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the restriction",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"patch": {
+				"tags": ["branch-permissions"],
+				"operationId": "update_branch_permission",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Restriction id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RestrictionUpdateRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Updated restriction; exempt, when sent, replaces the set",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Restriction"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the restriction",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "restriction_exists: the same matcher and kind",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid matcher or exempt",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
 		"/api/v1/repos/{owner}/{name}/branches": {
 			"get": {
 				"tags": ["history"],
@@ -769,7 +1468,7 @@
 				],
 				"responses": {
 					"200": {
-						"description": "Branches, the default first, then by newest commit and name, 50 per page, each with its commits ahead of and behind the default branch (null for the default itself or when it does not exist)",
+						"description": "Branches, the default first, then by newest commit and name, 50 per page, each with its commits ahead of and behind the default branch (null for the default itself or when it does not exist) and the branch permission kinds on it",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1523,6 +2222,442 @@
 				},
 				"security": [
 					{},
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/default-reviewers": {
+			"get": {
+				"tags": ["default-reviewers"],
+				"operationId": "list_default_reviewers",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Default reviewer conditions, oldest first, with every configured reviewer; only those who can still read the repository are added to pull requests",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/ReviewerCondition"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"post": {
+				"tags": ["default-reviewers"],
+				"operationId": "create_default_reviewers",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReviewerConditionRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"201": {
+						"description": "Condition added; new and retargeted pull requests from source into target get its reviewers, and merging waits for required_approvals of them",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ReviewerCondition"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid source or target (the repository has 50 conditions), reviewers (empty, unknown, cannot read, over 20) or required_approvals (over the reviewers)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			}
+		},
+		"/api/v1/repos/{owner}/{name}/default-reviewers/{id}": {
+			"delete": {
+				"tags": ["default-reviewers"],
+				"operationId": "delete_default_reviewers",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Condition id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Condition removed; reviewers it added stay on their pull requests"
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the condition",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
+					{
+						"session": []
+					},
+					{
+						"token": []
+					}
+				]
+			},
+			"patch": {
+				"tags": ["default-reviewers"],
+				"operationId": "update_default_reviewers",
+				"parameters": [
+					{
+						"name": "owner",
+						"in": "path",
+						"description": "Owner name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "name",
+						"in": "path",
+						"description": "Repository name",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"name": "id",
+						"in": "path",
+						"description": "Condition id",
+						"required": true,
+						"schema": {
+							"type": "integer",
+							"format": "int64"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ReviewerConditionUpdateRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"description": "Updated condition; open pull requests are checked against it at once",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ReviewerCondition"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "bad_request: malformed JSON, path or query",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "forbidden: below maintainer, or the token lacks repo:write; or csrf_required",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "not_found: the repository or the condition",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "invalid source, target, reviewers or required_approvals",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"500": {
+						"description": "internal",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				},
+				"security": [
 					{
 						"session": []
 					},
@@ -7433,7 +8568,7 @@
 					"branches": {
 						"type": "array",
 						"items": {
-							"$ref": "#/components/schemas/Branch"
+							"$ref": "#/components/schemas/ListedBranch"
 						}
 					},
 					"more": {
@@ -7461,7 +8596,15 @@
 			},
 			"CheckKind": {
 				"type": "string",
-				"enum": ["approvals", "tasks", "needs_work", "conflicts", "draft"]
+				"enum": [
+					"approvals",
+					"tasks",
+					"needs_work",
+					"default_reviewers",
+					"read_only",
+					"conflicts",
+					"draft"
+				]
 			},
 			"CollaboratorRequest": {
 				"type": "object",
@@ -8435,6 +9578,26 @@
 				"type": "string",
 				"enum": ["context", "added", "removed"]
 			},
+			"ListedBranch": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Branch"
+					},
+					{
+						"type": "object",
+						"required": ["restrictions"],
+						"properties": {
+							"restrictions": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/RestrictionKind"
+								},
+								"description": "Branch permission kinds on this branch for anyone not exempt, without who is exempt"
+							}
+						}
+					}
+				]
+			},
 			"LoginRequest": {
 				"type": "object",
 				"required": ["login", "password"],
@@ -8456,6 +9619,68 @@
 					}
 				}
 			},
+			"Matcher": {
+				"oneOf": [
+					{
+						"type": "object",
+						"required": ["kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["any"]
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["value", "kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["branch"]
+							},
+							"value": {
+								"type": "string"
+							}
+						}
+					},
+					{
+						"type": "object",
+						"required": ["value", "kind"],
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": ["pattern"]
+							},
+							"value": {
+								"type": "string"
+							}
+						}
+					}
+				]
+			},
+			"MatcherPreview": {
+				"type": "object",
+				"required": ["branches", "tags", "more"],
+				"properties": {
+					"branches": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"more": {
+						"type": "boolean",
+						"description": "More than 100 refs match"
+					},
+					"tags": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				}
+			},
 			"Member": {
 				"type": "object",
 				"required": ["username", "display_name", "role"],
@@ -8473,12 +9698,12 @@
 			},
 			"MergeCheck": {
 				"type": "object",
-				"required": ["kind", "passed", "have", "need"],
+				"required": ["kind", "passed", "have", "need", "reviewers"],
 				"properties": {
 					"have": {
 						"type": ["integer", "null"],
 						"format": "int32",
-						"description": "Approvals given, open tasks or needs-work reviews; null for conflicts and draft",
+						"description": "Approvals given (all, or by default reviewers), open tasks or needs-work reviews; null for `read_only`, conflicts and draft",
 						"minimum": 0
 					},
 					"kind": {
@@ -8487,11 +9712,18 @@
 					"need": {
 						"type": ["integer", "null"],
 						"format": "int32",
-						"description": "Approvals needed, or 0 for tasks and needs work; null for conflicts and draft",
+						"description": "Approvals needed, or 0 for tasks and needs work; null for `read_only`, conflicts and draft",
 						"minimum": 0
 					},
 					"passed": {
 						"type": "boolean"
+					},
+					"reviewers": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"description": "The default reviewers a `default_reviewers` check counts, never the author; empty for other checks"
 					}
 				}
 			},
@@ -9373,6 +10605,102 @@
 					}
 				}
 			},
+			"Restriction": {
+				"type": "object",
+				"required": ["id", "matcher", "kind", "exempt", "created_at"],
+				"properties": {
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"exempt": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"description": "Usernames the restriction does not apply to"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/RestrictionKind"
+					},
+					"matcher": {
+						"$ref": "#/components/schemas/Matcher"
+					}
+				}
+			},
+			"RestrictionKind": {
+				"type": "string",
+				"enum": ["read_only", "no_deletes", "fast_forward_only", "pull_request_only"]
+			},
+			"RestrictionOrder": {
+				"type": "object",
+				"required": ["ids"],
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "integer",
+							"format": "int64"
+						},
+						"description": "Every restriction id of the repository, once, in the new order"
+					}
+				}
+			},
+			"RestrictionRequest": {
+				"type": "object",
+				"required": ["matcher", "kind"],
+				"properties": {
+					"exempt": {
+						"type": ["array", "null"],
+						"items": {
+							"type": "string"
+						},
+						"description": "Usernames who can read the repository, at most 50"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/RestrictionKind"
+					},
+					"matcher": {
+						"$ref": "#/components/schemas/Matcher"
+					}
+				}
+			},
+			"RestrictionUpdateRequest": {
+				"type": "object",
+				"properties": {
+					"exempt": {
+						"type": ["array", "null"],
+						"items": {
+							"type": "string"
+						},
+						"description": "Replaces the exempt set"
+					},
+					"kind": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/RestrictionKind"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"matcher": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/Matcher"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				}
+			},
 			"ReviewRequest": {
 				"type": "object",
 				"required": ["state"],
@@ -9402,6 +10730,105 @@
 					},
 					"username": {
 						"type": "string"
+					}
+				}
+			},
+			"ReviewerCondition": {
+				"type": "object",
+				"required": ["id", "source", "target", "reviewers", "required_approvals", "created_at"],
+				"properties": {
+					"created_at": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"id": {
+						"type": "integer",
+						"format": "int64"
+					},
+					"required_approvals": {
+						"type": "integer",
+						"format": "int32",
+						"maximum": 20,
+						"minimum": 0
+					},
+					"reviewers": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"description": "Usernames, at most 20"
+					},
+					"source": {
+						"$ref": "#/components/schemas/Matcher"
+					},
+					"target": {
+						"$ref": "#/components/schemas/Matcher"
+					}
+				}
+			},
+			"ReviewerConditionRequest": {
+				"type": "object",
+				"required": ["source", "target", "reviewers", "required_approvals"],
+				"properties": {
+					"required_approvals": {
+						"type": "integer",
+						"format": "int32",
+						"description": "How many of these reviewers must approve, at most their number; the author never counts",
+						"maximum": 20,
+						"minimum": 0
+					},
+					"reviewers": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"description": "Usernames who can read the repository, 1 to 20"
+					},
+					"source": {
+						"$ref": "#/components/schemas/Matcher",
+						"description": "Branches the pull request comes from"
+					},
+					"target": {
+						"$ref": "#/components/schemas/Matcher",
+						"description": "Branches the pull request goes into"
+					}
+				}
+			},
+			"ReviewerConditionUpdateRequest": {
+				"type": "object",
+				"properties": {
+					"required_approvals": {
+						"type": ["integer", "null"],
+						"format": "int32",
+						"maximum": 20,
+						"minimum": 0
+					},
+					"reviewers": {
+						"type": ["array", "null"],
+						"items": {
+							"type": "string"
+						},
+						"description": "Replaces the reviewers"
+					},
+					"source": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/Matcher"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"target": {
+						"oneOf": [
+							{
+								"$ref": "#/components/schemas/Matcher"
+							},
+							{
+								"type": "null"
+							}
+						]
 					}
 				}
 			},

@@ -1,13 +1,11 @@
-use std::collections::BTreeSet;
-
 use axum::extract::State;
 use axum::http::StatusCode;
 use kibotos_core::{
     Act, Action, Check, Mergeability, Outcome, PullState, ReviewState, Strategy, checks, permits,
 };
-use kibotos_db::issues;
 use kibotos_db::pulls::{self, Change, Filter, NewPull, PullPage, PullSummary, Snapshot};
-use kibotos_db::repos::{self, Reader, Repo, RepoAccess};
+use kibotos_db::repos::{Reader, Repo, RepoAccess};
+use kibotos_db::{branch_permissions, default_reviewers, issues};
 use kibotos_git::{CommitSummary, Rev, Sha};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -15,7 +13,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::history::{Diff, detached, number as page_number, present as present_diff};
 use super::issues::{allow, can, discussion, owns};
-use super::{Json, Page, Path, Query, check_len, check_required};
+use super::{Json, Page, Path, Query, check_len, check_required, users};
 use crate::app::AppState;
 use crate::auth::{self, Auth};
 use crate::error::{AppError, ErrorBody};
@@ -25,7 +23,6 @@ const MAX_TITLE: usize = 255;
 pub(super) const MAX_BODY: usize = 65_536;
 const MAX_BRANCH: usize = 255;
 const MAX_NAME: usize = 255;
-const MAX_USERNAME: usize = 63;
 const MAX_REVIEWERS: usize = 20;
 const COMPARE_COMMITS: usize = 100;
 const PAGE_COMMITS: usize = 50;
@@ -69,6 +66,8 @@ pub enum CheckKind {
     Approvals,
     Tasks,
     NeedsWork,
+    DefaultReviewers,
+    ReadOnly,
     Conflicts,
     Draft,
 }
@@ -77,12 +76,14 @@ pub enum CheckKind {
 pub struct MergeCheck {
     kind: CheckKind,
     passed: bool,
-    /// Approvals given, open tasks or needs-work reviews; null for conflicts and draft
+    /// Approvals given (all, or by default reviewers), open tasks or needs-work reviews; null for `read_only`, conflicts and draft
     #[schema(required = true)]
     have: Option<u32>,
-    /// Approvals needed, or 0 for tasks and needs work; null for conflicts and draft
+    /// Approvals needed, or 0 for tasks and needs work; null for `read_only`, conflicts and draft
     #[schema(required = true)]
     need: Option<u32>,
+    /// The default reviewers a `default_reviewers` check counts, never the author; empty for other checks
+    reviewers: Vec<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -230,20 +231,35 @@ impl From<Mergeability> for MergeState {
 
 impl From<Outcome> for MergeCheck {
     fn from(outcome: Outcome) -> Self {
-        let (kind, have, need) = match outcome.check {
-            Check::Approvals { have, need } => {
-                (CheckKind::Approvals, Some(have), Some(need.into()))
-            }
-            Check::Tasks { open } => (CheckKind::Tasks, Some(open), Some(0)),
-            Check::NeedsWork { count } => (CheckKind::NeedsWork, Some(count), Some(0)),
-            Check::Conflicts => (CheckKind::Conflicts, None, None),
-            Check::Draft => (CheckKind::Draft, None, None),
+        let (kind, have, need, reviewers) = match outcome.check {
+            Check::Approvals { have, need } => (
+                CheckKind::Approvals,
+                Some(have),
+                Some(need.into()),
+                Vec::new(),
+            ),
+            Check::Tasks { open } => (CheckKind::Tasks, Some(open), Some(0), Vec::new()),
+            Check::NeedsWork { count } => (CheckKind::NeedsWork, Some(count), Some(0), Vec::new()),
+            Check::DefaultReviewers {
+                have,
+                need,
+                reviewers,
+            } => (
+                CheckKind::DefaultReviewers,
+                Some(have),
+                Some(need),
+                reviewers,
+            ),
+            Check::ReadOnly => (CheckKind::ReadOnly, None, None, Vec::new()),
+            Check::Conflicts => (CheckKind::Conflicts, None, None, Vec::new()),
+            Check::Draft => (CheckKind::Draft, None, None, Vec::new()),
         };
         MergeCheck {
             kind,
             passed: outcome.passed,
             have,
             need,
+            reviewers,
         }
     }
 }
@@ -284,12 +300,19 @@ async fn present(
         .remove(0);
     let own = owns(auth, pull.summary.author_id);
     let open = pull.summary.state == PullState::Open;
-    let checks = match pull::facts(&pull) {
-        Some(facts) if open => checks(&access.rules, &facts)
-            .into_iter()
-            .map(MergeCheck::from)
-            .collect(),
-        _ => Vec::new(),
+    let checks = if open {
+        let mut conn = state.db.acquire().await?;
+        let viewer = auth.map(|auth| auth.user.id);
+        let rules = branch_permissions::rules(&mut conn, access.repo.id, viewer).await?;
+        let conditions = default_reviewers::conditions(&mut conn, access.repo.id).await?;
+        pull::facts(&pull, &rules, &conditions).map_or_else(Vec::new, |facts| {
+            checks(&access.rules, &facts)
+                .into_iter()
+                .map(MergeCheck::from)
+                .collect()
+        })
+    } else {
+        Vec::new()
     };
     Ok(Pull {
         html,
@@ -340,32 +363,9 @@ async fn reviewers(
     repo_id: i64,
     author: Option<i64>,
     names: &[String],
+    held: &[String],
 ) -> Result<Vec<Reader>, AppError> {
-    for name in names {
-        check_len("reviewers", name, MAX_USERNAME)?;
-    }
-    let names: Vec<String> = names
-        .iter()
-        .cloned()
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    if names.len() > MAX_REVIEWERS {
-        return Err(AppError::invalid(
-            "reviewers",
-            format!("a pull request takes at most {MAX_REVIEWERS} reviewers"),
-        ));
-    }
-    let readers = repos::readers(conn, repo_id, &names).await?;
-    if let Some(missing) = names
-        .iter()
-        .find(|name| !readers.iter().any(|reader| &reader.username == *name))
-    {
-        return Err(AppError::invalid(
-            "reviewers",
-            format!("{missing} is not a user who can read this repository"),
-        ));
-    }
+    let readers = users(conn, repo_id, "reviewers", names, held, MAX_REVIEWERS).await?;
     if let Some(reader) = readers.iter().find(|reader| Some(reader.id) == author) {
         return Err(AppError::invalid(
             "reviewers",
@@ -579,16 +579,28 @@ pub async fn create(
     }
     let repo = access.repo.clone();
     let mut tx = state.db.begin().await?;
-    let reviewer_ids: Vec<i64> = reviewers(
+    let mut reviewer_ids: Vec<i64> = reviewers(
         &mut tx,
         repo.id,
         Some(auth.user.id),
         &request.reviewers.unwrap_or_default(),
+        &[],
     )
     .await?
     .into_iter()
     .map(|reader| reader.id)
     .collect();
+    let defaults = pull::defaults(
+        &mut tx,
+        repo.id,
+        &request.source,
+        &request.target,
+        Some(auth.user.id),
+    )
+    .await?;
+    reviewer_ids.extend(defaults.into_iter().map(|reader| reader.id));
+    reviewer_ids.sort_unstable();
+    reviewer_ids.dedup();
     let (head, snapshot) = compared(&state, &repo, &request.source, &request.target).await?;
     let number = pulls::create(
         &mut tx,
@@ -670,6 +682,32 @@ pub async fn show(
     Ok(Json(present(&state, &access, auth.as_ref(), pull).await?))
 }
 
+async fn retarget(
+    state: &AppState,
+    repo: &Repo,
+    source: &str,
+    target: &str,
+) -> Result<(), AppError> {
+    branch("target", target)?;
+    if target == source {
+        return Err(AppError::invalid(
+            "target",
+            "target must differ from source",
+        ));
+    }
+    let tips = state
+        .repos
+        .tips(&repo.owner, &repo.name, source, target)
+        .await?;
+    if tips.target.is_none() {
+        return Err(AppError::invalid(
+            "target",
+            format!("no branch named {target}"),
+        ));
+    }
+    Ok(())
+}
+
 #[utoipa::path(
     patch,
     path = "/repos/{owner}/{name}/pulls/{number}",
@@ -719,43 +757,31 @@ pub async fn update(
         check_len("body", body, MAX_BODY)?;
     }
     if let Some(target) = &request.target {
-        branch("target", target)?;
-        if *target == current.source {
-            return Err(AppError::invalid(
-                "target",
-                "target must differ from source",
-            ));
-        }
-        let tips = state
-            .repos
-            .tips(&repo.owner, &repo.name, &current.source, target)
-            .await?;
-        if tips.target.is_none() {
-            return Err(AppError::invalid(
-                "target",
-                format!("no branch named {target}"),
-            ));
-        }
+        retarget(&state, &repo, &current.source, target).await?;
     }
     let reviewers = match &request.reviewers {
         Some(names) => {
-            let readers = reviewers(&mut tx, repo.id, current.author_id, names).await?;
-            if !permits(repo.visibility, access.role, Action::Manage) {
-                let had = stored(&state, &repo, number).await?.summary.reviewers;
-                if let Some(objector) = had.iter().find(|reviewer| {
+            let had = stored(&state, &repo, number).await?.summary.reviewers;
+            let held: Vec<String> = had
+                .iter()
+                .map(|reviewer| reviewer.username.clone())
+                .collect();
+            let readers = reviewers(&mut tx, repo.id, current.author_id, names, &held).await?;
+            if !permits(repo.visibility, access.role, Action::Manage)
+                && let Some(objector) = had.iter().find(|reviewer| {
                     reviewer.state == ReviewState::NeedsWork
                         && !readers
                             .iter()
                             .any(|reader| reader.username == reviewer.username)
-                }) {
-                    return Err(AppError::invalid(
-                        "reviewers",
-                        format!(
-                            "{} marked needs work, so only a repository admin can remove them",
-                            objector.username
-                        ),
-                    ));
-                }
+                })
+            {
+                return Err(AppError::invalid(
+                    "reviewers",
+                    format!(
+                        "{} marked needs work, so only a repository admin can remove them",
+                        objector.username
+                    ),
+                ));
             }
             Some(readers)
         }
@@ -775,6 +801,13 @@ pub async fn update(
         },
     )
     .await?;
+    if let Some(target) = request
+        .target
+        .as_deref()
+        .filter(|target| *target != current.target)
+    {
+        pull::add_defaults(&mut tx, repo.id, &current, target, auth.user.id).await?;
+    }
     if let Some(body) = &request.body {
         issues::reference(
             &mut tx,
@@ -1314,8 +1347,8 @@ pub(super) mod tests {
         assert_eq!(
             pull["checks"],
             json!([
-                { "kind": "conflicts", "passed": true, "have": null, "need": null },
-                { "kind": "draft", "passed": true, "have": null, "need": null },
+                { "kind": "conflicts", "passed": true, "have": null, "need": null, "reviewers": [] },
+                { "kind": "draft", "passed": true, "have": null, "need": null, "reviewers": [] },
             ])
         );
         assert_eq!(
@@ -1528,7 +1561,7 @@ pub(super) mod tests {
         );
         assert_eq!(
             reply.json["checks"][1],
-            json!({ "kind": "draft", "passed": false, "have": null, "need": null })
+            json!({ "kind": "draft", "passed": false, "have": null, "need": null, "reviewers": [] })
         );
         let kinds: Vec<Value> = events(app, &team.alice, 1)
             .await
@@ -1712,7 +1745,7 @@ pub(super) mod tests {
         let head = pull["head_sha"].as_str().unwrap().to_owned();
         assert_eq!(
             pull["checks"][0],
-            json!({ "kind": "approvals", "passed": false, "have": 0, "need": 1 })
+            json!({ "kind": "approvals", "passed": false, "have": 0, "need": 1, "reviewers": [] })
         );
         let order =
             |strategy: &str| json!({ "strategy": strategy, "head": head, "delete_source": true });

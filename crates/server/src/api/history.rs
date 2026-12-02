@@ -1,5 +1,6 @@
 use axum::extract::State;
-use kibotos_core::Action;
+use kibotos_core::{Action, Restriction, applicable};
+use kibotos_db::branch_permissions;
 use kibotos_git::{Branch, CommitSummary, LineKind, Sha, Status, Tag};
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -20,8 +21,16 @@ pub struct CommitPage {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
+pub struct ListedBranch {
+    #[serde(flatten)]
+    branch: Branch,
+    /// Branch permission kinds on this branch for anyone not exempt, without who is exempt
+    restrictions: Vec<Restriction>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
 pub struct BranchPage {
-    branches: Vec<Branch>,
+    branches: Vec<ListedBranch>,
     more: bool,
 }
 
@@ -292,7 +301,7 @@ pub async fn commit(
         Page,
     ),
     responses(
-        (status = 200, description = "Branches, the default first, then by newest commit and name, 50 per page, each with its commits ahead of and behind the default branch (null for the default itself or when it does not exist)", body = BranchPage),
+        (status = 200, description = "Branches, the default first, then by newest commit and name, 50 per page, each with its commits ahead of and behind the default branch (null for the default itself or when it does not exist) and the branch permission kinds on it", body = BranchPage),
         (status = 403, description = "forbidden: the token lacks repo:read or repo:write", body = ErrorBody),
         (status = 404, description = "not_found, also for a private repository you cannot read", body = ErrorBody),
         (status = 422, description = "invalid page", body = ErrorBody),
@@ -308,13 +317,22 @@ pub async fn branches(
         .await?
         .repo;
     let page = number(&page)?;
+    let rules = branch_permissions::rules(&mut *state.db.acquire().await?, repo.id, None).await?;
     let repos = state.repos.clone();
     let listing = detached(&state, async move {
         Ok(repos.branches(&repo.owner, &repo.name, page).await?)
     })
     .await?;
+    let branches = listing
+        .items
+        .into_iter()
+        .map(|branch| ListedBranch {
+            restrictions: applicable(&rules, &format!("refs/heads/{}", branch.name)),
+            branch,
+        })
+        .collect();
     Ok(Json(BranchPage {
-        branches: listing.items,
+        branches,
         more: listing.more,
     }))
 }

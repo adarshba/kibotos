@@ -1,3 +1,5 @@
+pub mod branch_permissions;
+pub mod default_reviewers;
 pub mod issues;
 pub mod labels;
 pub mod pulls;
@@ -11,6 +13,7 @@ pub mod users;
 use std::str::FromStr;
 use std::time::Duration;
 
+use kibotos_core::Matcher;
 use serde::{Deserialize, Deserializer};
 use sqlx::PgPool;
 use sqlx::migrate::MigrateError;
@@ -35,6 +38,8 @@ pub enum Error {
     MilestoneTaken,
     #[error("an open pull request from this source to this target exists")]
     PullExists,
+    #[error("this restriction already exists")]
+    RestrictionExists,
     #[error(transparent)]
     Sqlx(#[from] sqlx::Error),
     #[error(transparent)]
@@ -92,6 +97,13 @@ where
 {
     text.parse().map_err(|err| sqlx::Error::ColumnDecode {
         index: column.to_owned(),
+        source: Box::new(err),
+    })
+}
+
+fn matcher(kind_column: &str, kind: &str, value: &str) -> Result<Matcher, sqlx::Error> {
+    Matcher::parse(kind, value).map_err(|err| sqlx::Error::ColumnDecode {
+        index: kind_column.to_owned(),
         source: Box::new(err),
     })
 }

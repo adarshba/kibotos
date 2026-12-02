@@ -31,7 +31,7 @@
 
 	const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
-	const describe = ({ kind, passed, have, need }: Check) => {
+	const describe = ({ kind, passed, have, need, reviewers }: Check) => {
 		switch (kind) {
 			case 'approvals':
 				return `${have ?? 0} of ${plural(need ?? 0, 'required approval')}`;
@@ -47,6 +47,12 @@
 				return passed ? `No conflicts with ${pull.target}` : `Conflicts with ${pull.target}`;
 			case 'draft':
 				return passed ? 'Ready for review' : 'Still a draft';
+			case 'default_reviewers': {
+				const names = reviewers.length ? `: ${reviewers.join(', ')}` : '';
+				return `${have ?? 0} of ${plural(need ?? 0, 'default reviewer')} approved${names}`;
+			}
+			case 'read_only':
+				return `${pull.target} is read-only for you`;
 		}
 	};
 
@@ -71,7 +77,7 @@
 	<h2 id="merge-heading" class="text-lg font-semibold">Merge checks</h2>
 
 	<ul class="flex flex-col gap-1.5" aria-label="Merge checks">
-		{#each pull.checks as check (check.kind)}
+		{#each pull.checks as check, index (index)}
 			<li class="flex items-center gap-2">
 				<span
 					class={[

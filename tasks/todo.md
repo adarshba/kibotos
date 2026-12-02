@@ -24,7 +24,7 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
 - [x] 3. History: commit log, commit diff, branches, tags
 - [x] 4. Issues: create, comment, close, labels, milestones, assignees, #refs
 - [x] 5. Pull requests: compare, inline review, approvals, tasks, merge checks, merge/squash/ff
-- [ ] 6. Branch permissions and default reviewers, enforced in hooks
+- [x] 6. Branch permissions and default reviewers, enforced in hooks
 - [ ] 7. CI: `.kibotos-ci.yml`, queue, runner on Podman, live logs, PR status
 - [ ] 8. Platform: orgs, teams, webhooks, deploy keys, OpenAPI page, search
 - [ ] 9. Bitbucket DC importer
@@ -43,3 +43,5 @@ Every subagent and workflow agent runs `model: "opus"`, `effort: "high"`. Never 
 - Request bodies ignore unknown JSON fields, so a misspelt field (`description` for `body`, flat
   `required_approvals` instead of `merge_checks`) returns 200 and does nothing. Add `deny_unknown_fields`
   to request types and a test per handler (phase 10 API review).
+- No API or UI to delete a branch; phase 3 lists branches only. Add `DELETE /repos/{owner}/{name}/branches/{branch}`
+  honouring `no_deletes`/`read_only`, the default-branch guard and PR decline (phase 6 left it out as non-trivial).

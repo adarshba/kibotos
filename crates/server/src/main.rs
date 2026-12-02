@@ -186,6 +186,7 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         .into_future(),
     );
     tokio::select! {
+        biased;
         () = stop.cancelled() => {}
         served = &mut http => {
             stop.cancel();

@@ -3,8 +3,10 @@ import type {
 	CollaboratorRequest,
 	Failure,
 	FormState,
+	MatcherKind,
 	PullState,
 	ReviewState,
+	RestrictionKind,
 	Role,
 	Scope,
 	Strategy
@@ -76,6 +78,43 @@ export const STRATEGIES = [
 
 export const MAX_REQUIRED_APPROVALS = 5;
 
+export const MATCHER_KINDS = [
+	{ kind: 'branch', label: 'Branch name', hint: 'Exactly one branch, such as main.' },
+	{
+		kind: 'pattern',
+		label: 'Pattern',
+		hint: '* and ? match within one path segment, ** across segments; a trailing / covers everything under it. Patterns match tags too.'
+	},
+	{ kind: 'any', label: 'Any branch', hint: 'Every branch, now and in the future.' }
+] as const satisfies readonly { kind: MatcherKind; label: string; hint: string }[];
+
+export const MATCHER_LIMIT = 255;
+
+export const RESTRICTIONS = [
+	{
+		kind: 'read_only',
+		label: 'Prevent all changes',
+		hint: 'No pushes, new branches or deletions, and pull requests into it can’t be merged.'
+	},
+	{
+		kind: 'no_deletes',
+		label: 'Prevent deletion',
+		hint: 'It can’t be deleted by a push or after a merge.'
+	},
+	{
+		kind: 'fast_forward_only',
+		label: 'Prevent rewriting history',
+		hint: 'Force pushes that drop commits are refused.'
+	},
+	{
+		kind: 'pull_request_only',
+		label: 'Prevent changes without a pull request',
+		hint: 'Changes land only by merging a pull request.'
+	}
+] as const satisfies readonly { kind: RestrictionKind; label: string; hint: string }[];
+
+export const MAX_DEFAULT_REVIEWERS = 20;
+
 export const ERRORS: Readonly<Partial<Record<string, Failure>>> = {
 	bad_credentials: { message: 'That username or password is wrong.' },
 	signup_closed: { message: 'Sign-up is closed. Ask an administrator to create your account.' },
@@ -97,6 +136,7 @@ export const ERRORS: Readonly<Partial<Record<string, Failure>>> = {
 		field: 'title'
 	},
 	repo_exists: { message: 'You already have a repository with that name.', field: 'name' },
+	restriction_exists: { message: 'That branch already has this restriction.' },
 	pull_exists: {
 		message: 'An open pull request already merges this source into that target.'
 	},

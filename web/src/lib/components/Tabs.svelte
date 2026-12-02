@@ -62,7 +62,7 @@
 			href: resolve('/[owner]/[repo]/settings', params),
 			label: 'Settings',
 			shown: atLeast(repo.role, 'maintainer'),
-			current: page.route.id === '/[owner]/[repo]/settings'
+			current: page.route.id?.startsWith('/[owner]/[repo]/settings') ?? false
 		}
 	]);
 
